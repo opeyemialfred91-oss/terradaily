@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
-import { Home } from 'lucide-react';
+import { Home, RefreshCw, X } from 'lucide-react';
 import { AppAnalyticsView } from './components/AppAnalyticsView';
 import { AppGuideView } from './components/AppGuideView';
 import {
@@ -39,8 +39,14 @@ import { SageSanctuaryView } from './components/SageSanctuaryView';
 import { TopNav } from './components/TopNav';
 import { WeatherGearView } from './components/WeatherGearView';
 import { WeeklyReportView } from './components/WeeklyReportView';
+import { MapLoadingSkeleton } from './components/LoadingSkeletons';
 import { WorkspaceToolbar } from './components/WorkspaceToolbar';
-import { WorldMapsView } from './components/WorldMapsView';
+
+const WorldMapsView = lazy(() =>
+  import('./components/WorldMapsView').then((mod) => ({
+    default: mod.WorldMapsView,
+  }))
+);
 import { useHealthSensors } from './hooks/useHealthSensors';
 import { getWeekSundayDateKey } from './lib/dateCalendar';
 import {
@@ -614,13 +620,47 @@ function DashboardShell() {
 
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [authInitTimedOut, setAuthInitTimedOut] = useState(false);
   const [cloudHydratedUid, setCloudHydratedUid] = useState<string | null>(null);
+  const [hydrationWaitExpired, setHydrationWaitExpired] = useState(false);
   const [authRefreshTick, setAuthRefreshTick] = useState(0);
   const [syncStatus, setSyncStatus] = useState<SyncStatusState>({
     syncing: false,
     lastSyncedAt: null,
     error: null,
   });
+
+  // Prevent infinite loading screen if Firebase Auth or initial cloud sync stalls
+  useEffect(() => {
+    if (authReady) {
+      setAuthInitTimedOut(false);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setAuthInitTimedOut(true);
+    }, 12_000);
+    return () => window.clearTimeout(timer);
+  }, [authReady]);
+
+  useEffect(() => {
+    const isInitialCloudHydrating =
+      authReady &&
+      user !== null &&
+      user.emailVerified &&
+      cloudHydratedUid !== user.uid &&
+      syncStatus.syncing;
+
+    if (!isInitialCloudHydrating) {
+      if (cloudHydratedUid !== null || !user) {
+        setHydrationWaitExpired(false);
+      }
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setHydrationWaitExpired(true);
+    }, 10_000);
+    return () => window.clearTimeout(timer);
+  }, [authReady, user, cloudHydratedUid, syncStatus.syncing]);
 
   // Weather, 12-hour rest guard, and active notification banners
   const [weather, setWeather] = useState<WeatherForecast | null>(null);
@@ -4282,13 +4322,47 @@ function DashboardShell() {
     }, 100);
   }, []);
 
-  if (!authReady || (user !== null && user.emailVerified && cloudHydratedUid !== user.uid && syncStatus.syncing)) {
+  if (!authReady) {
     return (
       <div className="min-h-screen flex items-center justify-center px-4 bg-[#FAF8F3] text-slate-900 dark:bg-[#07120C] dark:text-slate-100 transition-colors duration-150">
         <SageLoadingMotion
           variant="splash"
           title="Terra Daily"
-          message="Preparing your Terra Daily space"
+          message="Preparing your Terra Daily experience..."
+          submessage="Checking your account session"
+          error={
+            authInitTimedOut
+              ? 'Checking your account session is taking longer than expected. Please check your internet connection and try again.'
+              : null
+          }
+          onRetry={() => window.location.reload()}
+          retryLabel="Retry"
+          secondaryAction={{
+            label: 'Continue to Sign In',
+            onClick: () => {
+              setAuthInitTimedOut(false);
+              setAuthReady(true);
+            },
+          }}
+        />
+      </div>
+    );
+  }
+
+  if (
+    user !== null &&
+    user.emailVerified &&
+    cloudHydratedUid !== user.uid &&
+    syncStatus.syncing &&
+    !hydrationWaitExpired
+  ) {
+    return (
+      <div className="min-h-screen flex items-center justify-center px-4 bg-[#FAF8F3] text-slate-900 dark:bg-[#07120C] dark:text-slate-100 transition-colors duration-150">
+        <SageLoadingMotion
+          variant="splash"
+          title="Terra Daily"
+          message="Preparing your Terra Daily experience..."
+          submessage="Syncing your latest wellness data"
         />
       </div>
     );
@@ -4296,7 +4370,7 @@ function DashboardShell() {
 
   if (!user) {
     return (
-      <>
+      <div className="animate-terra-fade-in">
         <AccountGateScreen
           initialMode={authModalMode}
           prefillEmail={authPrefillEmail}
@@ -4319,13 +4393,13 @@ function DashboardShell() {
           onSignUpWithEmail={handleSignUpWithEmail}
         />
         <OfflineIndicator />
-      </>
+      </div>
     );
   }
 
   return (
     <div
-      className={`relative min-h-screen flex flex-col bg-[#FAF8F3] text-slate-900 dark:bg-[#07120C] dark:text-slate-100 transition-colors duration-150 ${
+      className={`relative min-h-screen flex flex-col bg-[#FAF8F3] text-slate-900 dark:bg-[#07120C] dark:text-slate-100 transition-colors duration-150 animate-terra-fade-in ${
         activeTab === 'home' ? 'overscroll-x-none' : ''
       }`}
     >
@@ -4394,6 +4468,63 @@ function DashboardShell() {
         />
 
         <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-12 space-y-6">
+          {user &&
+            user.emailVerified &&
+            cloudHydratedUid !== user.uid &&
+            syncStatus.syncing &&
+            hydrationWaitExpired && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-2xl border border-emerald-500/25 bg-white/85 dark:bg-[#0D1F15]/85 backdrop-blur-md px-4 py-2.5 flex items-center justify-between gap-3 text-xs animate-terra-fade-in"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <SageLoadingMotion variant="compact" />
+                  <span className="font-medium text-emerald-900 dark:text-amber-100 truncate">
+                    Still syncing your cloud data in the background...
+                  </span>
+                </div>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+                  You can keep exploring
+                </span>
+              </div>
+            )}
+
+          {user && user.emailVerified && syncStatus.error && activeTab === 'home' && (
+            <div
+              role="alert"
+              className="rounded-2xl border border-amber-500/40 bg-amber-500/10 dark:bg-amber-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs animate-terra-fade-in"
+            >
+              <div className="min-w-0 flex-1">
+                <span className="font-semibold text-slate-900 dark:text-amber-100">
+                  Cloud sync paused:{' '}
+                </span>
+                <span className="text-slate-700 dark:text-amber-200/90">
+                  {syncStatus.error}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => void handleManualSync()}
+                  disabled={syncStatus.syncing}
+                  className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 transition-colors"
+                >
+                  <RefreshCw className={`w-3.5 h-3.5 ${syncStatus.syncing ? 'animate-spin' : ''}`} />
+                  <span>{syncStatus.syncing ? 'Retrying...' : 'Retry Sync'}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setSyncStatus((prev) => ({ ...prev, error: null }))}
+                  aria-label="Dismiss sync notice"
+                  className="min-h-[34px] min-w-[34px] rounded-lg border border-amber-600/30 text-amber-800 dark:text-amber-200 hover:bg-amber-500/15 inline-flex items-center justify-center transition-colors"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
           {user && !user.emailVerified && !isOnboardingOpen && activeTab === 'home' && (
             <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 dark:bg-amber-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="min-w-0">
@@ -4666,28 +4797,30 @@ function DashboardShell() {
         )}
 
           {activeTab === 'maps' && (
-            <WorldMapsView
-              profile={wellnessProfile}
-              sensors={sensorMetrics}
-              weather={weather}
-              preferredName={callName}
-              theme={settings.theme}
-              sageAuthState={sageAuthState}
-              onRequireSignIn={() => {
-                setSyncStatus((prev) => ({ ...prev, error: null }));
-                setAuthGuidanceNotice(null);
-                setAuthModalMode('signin');
-                setIsAuthModalOpen(true);
-              }}
-              onRequireEmailVerification={() => {
-                setActiveTab('sync');
-                setSyncSection('cloud');
-                setManualScene(null);
-              }}
-              onBackToSage={() => {
-                handleOpenSageCenter();
-              }}
-            />
+            <Suspense fallback={<MapLoadingSkeleton />}>
+              <WorldMapsView
+                profile={wellnessProfile}
+                sensors={sensorMetrics}
+                weather={weather}
+                preferredName={callName}
+                theme={settings.theme}
+                sageAuthState={sageAuthState}
+                onRequireSignIn={() => {
+                  setSyncStatus((prev) => ({ ...prev, error: null }));
+                  setAuthGuidanceNotice(null);
+                  setAuthModalMode('signin');
+                  setIsAuthModalOpen(true);
+                }}
+                onRequireEmailVerification={() => {
+                  setActiveTab('sync');
+                  setSyncSection('cloud');
+                  setManualScene(null);
+                }}
+                onBackToSage={() => {
+                  handleOpenSageCenter();
+                }}
+              />
+            </Suspense>
           )}
 
           {activeTab === 'apps' && activeSnapshot && (

@@ -610,3 +610,61 @@
   mix-blend-mode: normal;
 }
 
+@keyframes terraIndeterminate {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes terraShimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes terraFadeIn {
+  0% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-terra-indeterminate {
+  animation: terraIndeterminate 1.45s cubic-bezier(0.42, 0, 0.58, 1) infinite;
+}
+
+.animate-terra-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    rgba(229, 222, 201, 0.45) 0%,
+    rgba(250, 248, 243, 0.9) 50%,
+    rgba(229, 222, 201, 0.45) 100%
+  );
+  background-size: 200% 100%;
+  animation: terraShimmer 1.6s ease-in-out infinite;
+}
+
+.dark .animate-terra-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    rgba(20, 83, 45, 0.28) 0%,
+    rgba(29, 122, 70, 0.34) 50%,
+    rgba(20, 83, 45, 0.28) 100%
+  );
+}
+
+.animate-terra-fade-in {
+  animation: terraFadeIn 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+

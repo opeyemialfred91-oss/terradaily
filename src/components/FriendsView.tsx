@@ -51,6 +51,7 @@ import {
   ToolSpaceLauncherGrid,
   ToolSpaceShell,
 } from './ToolSpaceGrid';
+import { FriendsCircleSkeleton } from './LoadingSkeletons';
 import { SageLoadingMotion } from './SageLoadingMotion';
 
 export type FriendsToolSpace = 'feed' | 'goals' | 'find' | 'privacy';
@@ -689,12 +690,20 @@ export function FriendsView({
         </button>
       </div>
 
-      {loading && (
+      {loading && acceptedFriendships.length === 0 ? (
+        <div className="space-y-3">
+          <SageLoadingMotion
+            variant="inline"
+            message="Loading your Friends Circle..."
+          />
+          <FriendsCircleSkeleton />
+        </div>
+      ) : loading ? (
         <SageLoadingMotion
-          variant="panel"
-          message="Please wait, Sage is refreshing your Friends Circle..."
+          variant="inline"
+          message="Refreshing your Friends Circle..."
         />
-      )}
+      ) : null}
 
       {/* Motivation Circle Pulse Strip */}
       <section className="rounded-2xl border border-emerald-500/25 bg-gradient-to-r from-emerald-500/10 via-sky-500/8 to-indigo-500/10 backdrop-blur-md p-4 sm:p-5">

@@ -12,6 +12,7 @@
     <meta name="apple-mobile-web-app-title" content="Terra Daily" />
     <link rel="apple-touch-icon" href="/assets/aistudio/Terra_Daily_124c8731.png" />
     <link rel="icon" type="image/png" href="/assets/aistudio/Terra_Daily_124c8731.png" />
+    <link rel="preload" as="image" href="/assets/aistudio/Terra_Daily_124c8731.png" />
     <meta property="og:title" content="Terra Daily" />
     <meta property="og:description" content="Phone app screen time, mobile data telemetry, BMI/WHR & calorie tracking, daily task alarms, weather advisories, and cloud sync." />
     <meta property="og:type" content="website" />
@@ -22,9 +23,142 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Fredoka:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
       rel="stylesheet"
     />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('terra_daily_state_v3');
+          var theme = raw ? JSON.parse(raw)?.settings?.theme : null;
+          if (theme === 'dark') {
+            document.documentElement.classList.add('dark');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#07120C');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      #td-boot-splash {
+        min-height: 100vh;
+        min-height: 100dvh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 24px 16px;
+        text-align: center;
+        background: #FAF8F3;
+        color: #0E2318;
+        font-family: "DM Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+      }
+      html.dark #td-boot-splash {
+        background: #07120C;
+        color: #F3EFE3;
+      }
+      .td-boot-crest-wrap {
+        position: relative;
+        width: 96px;
+        height: 96px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .td-boot-halo {
+        position: absolute;
+        inset: -10px;
+        border-radius: 9999px;
+        background: radial-gradient(circle, rgba(212, 164, 56, 0.28) 0%, rgba(29, 122, 70, 0.14) 52%, transparent 74%);
+        animation: tdBootPulse 2.6s ease-in-out infinite;
+      }
+      .td-boot-crest {
+        position: relative;
+        width: 84px;
+        height: 84px;
+        border-radius: 22px;
+        object-fit: cover;
+        background: #FAF8F3;
+        box-shadow: 0 12px 28px -8px rgba(11, 46, 25, 0.24), 0 0 0 1px rgba(186, 135, 31, 0.4);
+      }
+      html.dark .td-boot-crest {
+        box-shadow: 0 16px 34px -8px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(212, 164, 56, 0.45);
+      }
+      .td-boot-title {
+        margin-top: 20px;
+        font-family: "Fraunces", "Fredoka", Georgia, serif;
+        font-size: 26px;
+        font-weight: 600;
+        letter-spacing: -0.01em;
+        color: #0F4022;
+        line-height: 1.2;
+      }
+      html.dark .td-boot-title {
+        color: #F5EACF;
+      }
+      .td-boot-msg {
+        margin: 6px 0 0;
+        font-family: "Fraunces", Georgia, serif;
+        font-style: italic;
+        font-size: 15px;
+        font-weight: 500;
+        color: rgba(15, 64, 34, 0.82);
+        line-height: 1.45;
+      }
+      html.dark .td-boot-msg {
+        color: rgba(234, 211, 156, 0.88);
+      }
+      .td-boot-track {
+        margin-top: 18px;
+        width: 176px;
+        height: 4px;
+        border-radius: 9999px;
+        background: rgba(20, 83, 45, 0.14);
+        overflow: hidden;
+        position: relative;
+      }
+      html.dark .td-boot-track {
+        background: rgba(212, 164, 56, 0.16);
+      }
+      .td-boot-bar {
+        position: absolute;
+        inset: 0;
+        width: 44%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, #1D7A46 0%, #D4A438 100%);
+        animation: tdBootSlide 1.45s cubic-bezier(0.42, 0, 0.58, 1) infinite;
+      }
+      @keyframes tdBootPulse {
+        0%, 100% { transform: scale(0.95); opacity: 0.55; }
+        50% { transform: scale(1.07); opacity: 0.95; }
+      }
+      @keyframes tdBootSlide {
+        0% { transform: translateX(-110%); }
+        100% { transform: translateX(250%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .td-boot-halo, .td-boot-bar { animation: none; }
+        .td-boot-bar { width: 50%; transform: translateX(50%); opacity: 0.8; }
+      }
+    </style>
   </head>
   <body class="bg-[#FAF8F3] text-slate-900 dark:bg-[#07120C] dark:text-slate-100 antialiased selection:bg-amber-500/25 selection:text-emerald-900 dark:selection:text-amber-200">
-    <div id="root"></div>
+    <div id="root">
+      <div id="td-boot-splash" role="status" aria-live="polite" aria-label="Loading Terra Daily">
+        <div class="td-boot-crest-wrap">
+          <div class="td-boot-halo" aria-hidden="true"></div>
+          <img
+            src="/assets/aistudio/Terra_Daily_124c8731.png"
+            alt="Terra Daily"
+            class="td-boot-crest"
+            width="84"
+            height="84"
+          />
+        </div>
+        <div class="td-boot-title">Terra Daily</div>
+        <p class="td-boot-msg">Preparing your Terra Daily experience...</p>
+        <div class="td-boot-track" aria-hidden="true">
+          <div class="td-boot-bar"></div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

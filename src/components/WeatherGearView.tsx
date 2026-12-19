@@ -23,6 +23,7 @@ import {
   WellnessProfile,
 } from '../types/telemetry';
 import { GuidedSettingsHelp, inferHelpTopicFromMessage } from './GuidedSettingsHelp';
+import { WeatherForecastSkeleton } from './LoadingSkeletons';
 import { SageLoadingMotion } from './SageLoadingMotion';
 import {
   ToolSpaceItem,
@@ -241,16 +242,26 @@ export function WeatherGearView({
               </div>
             )}
 
-            {weatherLoading && (
+            {weatherLoading && !weather && (
+              <div className="space-y-2.5">
+                <SageLoadingMotion
+                  variant="inline"
+                  message="Loading your local forecast & gear notes..."
+                />
+                <WeatherForecastSkeleton />
+              </div>
+            )}
+
+            {weatherLoading && weather && (
               <SageLoadingMotion
-                variant={weather ? 'inline' : 'panel'}
-                message="Please wait, Sage is loading your local forecast & gear notes..."
-                className={weather ? 'py-1' : ''}
+                variant="inline"
+                message="Refreshing your local forecast..."
+                className="py-1"
               />
             )}
 
             {weather && (
-              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center animate-terra-fade-in">
                 <div className="md:col-span-5 flex items-baseline justify-between md:justify-start md:gap-8">
                   <div>
                     <div className="font-mono tabular-nums text-4xl font-bold text-slate-900 dark:text-slate-50">
