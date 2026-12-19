@@ -196,12 +196,22 @@ export function formatFirebaseAuthError(
       return providerLabel === 'Email'
         ? 'Email/Password sign-in is not turned on yet in Firebase Console -> Authentication -> Sign-in method. Enable it there for testers, or continue with Google.'
         : `${providerLabel} sign-in is not turned on for this Firebase project yet. Enable it in Firebase Console -> Authentication -> Sign-in method, or use Google/Email.`;
-    case 'auth/unauthorized-domain':
-      return 'This app URL is not listed under Firebase Authorized Domains yet. Add both your ais-dev and ais-pre .run.app hostnames in Firebase Console -> Authentication -> Settings -> Authorized domains.';
+    case 'auth/unauthorized-domain': {
+      const currentHost =
+        typeof window !== 'undefined' && window.location.hostname
+          ? `"${window.location.hostname}"`
+          : 'this app domain';
+      return `This app URL (${currentHost}) is not listed under Firebase Authorized Domains yet. Add ${currentHost} in Firebase Console -> Authentication -> Settings -> Authorized domains.`;
+    }
     case 'auth/unauthorized-continue-uri':
     case 'auth/invalid-continue-uri':
-    case 'auth/missing-continue-uri':
-      return 'The email verification link domain is not allowlisted in Firebase Authorized Domains. Add both ais-dev and ais-pre domains in Firebase Console or sign in with Google.';
+    case 'auth/missing-continue-uri': {
+      const currentHost =
+        typeof window !== 'undefined' && window.location.hostname
+          ? `"${window.location.hostname}"`
+          : 'this app domain';
+      return `The email verification link domain (${currentHost}) is not allowlisted in Firebase Authorized Domains. Add ${currentHost} in Firebase Console -> Authentication -> Settings -> Authorized domains, or sign in with Google.`;
+    }
     case 'auth/popup-blocked':
     case 'auth/operation-not-supported-in-this-environment':
       return isStandaloneIosPwa()
@@ -647,10 +657,19 @@ export async function getSageAuthHeaders(
     }
   }
 
-  const idToken = await withClientTimeout(
-    currentUser.getIdToken(shouldForceRefresh),
-    4500
-  ).catch(() => currentUser.getIdToken(false));
+  const idToken = (
+    await withClientTimeout(
+      currentUser.getIdToken(shouldForceRefresh),
+      4500
+    ).catch(() => currentUser.getIdToken(false))
+  ).trim();
+
+  if (!idToken) {
+    throw new SageAuthRequiredError(
+      'signin',
+      'Your sign-in session could not be read. Please sign in again to use Sage AI.'
+    );
+  }
 
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -663,8 +682,9 @@ export async function getSageAuthHeaders(
         getToken(appCheck, shouldForceRefresh),
         2000
       );
-      if (appCheckResult?.token) {
-        headers['X-Firebase-AppCheck'] = appCheckResult.token;
+      const cleanAppCheck = appCheckResult?.token?.trim();
+      if (cleanAppCheck) {
+        headers['X-Firebase-AppCheck'] = cleanAppCheck;
       }
     } catch {
       // Allow verified user calls if App Check token fetch fails transiently

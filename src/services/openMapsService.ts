@@ -36,6 +36,8 @@ async function fetchOsmJsonWithRetry<T extends { error?: string }>(
     try {
       res = await fetch(apiUrl(path), {
         ...init,
+        credentials: 'same-origin',
+        redirect: 'manual',
         signal: controller.signal,
       });
     } catch (err) {
@@ -53,6 +55,18 @@ async function fetchOsmJsonWithRetry<T extends { error?: string }>(
     } finally {
       window.clearTimeout(timerId);
       options.externalSignal?.removeEventListener('abort', onExternalAbort);
+    }
+
+    if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
+      throw new Error(
+        'This app link redirected to a login or security check before reaching maps. Open your public app URL directly (or disable Deployment Protection on Vercel) and try again.'
+      );
+    }
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (contentType.includes('text/html')) {
+      throw new Error(
+        'Map server returned a sign-in/refresh page. Reload your public app URL or check Deployment Protection settings on Vercel.'
+      );
     }
 
     const data = (await res.json().catch(() => ({}))) as T;

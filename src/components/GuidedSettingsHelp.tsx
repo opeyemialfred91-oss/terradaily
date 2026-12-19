@@ -202,7 +202,7 @@ const GUIDES: Record<GuidedHelpTopic, GuideDefinition> = {
       {
         label: 'For App Testers & Shared Links (Admin Setup)',
         steps: [
-          'In Firebase Console -> Authentication -> Settings -> Authorized domains, add both your ais-dev and ais-pre .run.app hostnames.',
+          'In Firebase Console -> Authentication -> Settings -> Authorized domains, add your live app hostname (for example your .vercel.app domain, custom domain, or preview URL).',
           'In Firebase Console -> Authentication -> Sign-in method, turn ON Email/Password (and Apple if offering Apple ID).',
           'In Google Cloud Console -> APIs & Services -> OAuth consent screen, Publish the app or list testers under Test users.',
         ],

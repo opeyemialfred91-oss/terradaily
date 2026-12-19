@@ -45,7 +45,8 @@ export default defineConfig(() => {
           navigateFallbackDenylist: [/^\/api\//, /^\/__\//, /^\/maplibre-gl-worker\.mjs$/],
           runtimeCaching: [
             {
-              urlPattern: /\/api\/.*/i,
+              urlPattern: ({ sameOrigin, url }) =>
+                sameOrigin && url.pathname.startsWith('/api/'),
               handler: 'NetworkOnly',
             },
             {
@@ -81,12 +82,13 @@ export default defineConfig(() => {
               handler: 'NetworkFirst',
               options: {
                 cacheName: 'weather-forecast-cache',
+                networkTimeoutSeconds: 6,
                 expiration: {
                   maxEntries: 12,
                   maxAgeSeconds: 60 * 60 * 6,
                 },
                 cacheableResponse: {
-                  statuses: [0, 200],
+                  statuses: [200],
                 },
               },
             },

@@ -46,12 +46,62 @@ function waitMs(ms: number): Promise<void> {
   return new Promise((resolve) => window.setTimeout(resolve, ms));
 }
 
+function describeLamyFetchError(err: unknown): string {
+  if (err instanceof Error) {
+    const cleanName = err.name && err.name !== 'Error' ? err.name : '';
+    const cleanMsg = (err.message || '').replace(/\s+/g, ' ').trim();
+    if (cleanName && cleanMsg) return `${cleanName}: ${cleanMsg}`;
+    return cleanMsg || cleanName || 'network error';
+  }
+  return String(err || 'network error');
+}
+
+async function probeLamyApiHealth(): Promise<{
+  kind: 'redirect' | 'html' | 'ok' | 'http_error' | 'unreachable';
+  detail: string;
+}> {
+  const controller = new AbortController();
+  const timerId = window.setTimeout(() => controller.abort(), 4500);
+  try {
+    const res = await fetch(apiUrl('/api/health'), {
+      method: 'GET',
+      credentials: 'same-origin',
+      redirect: 'manual',
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
+      return { kind: 'redirect', detail: `redirect (type=${res.type}, status=${res.status})` };
+    }
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (contentType.includes('text/html')) {
+      return { kind: 'html', detail: `HTTP ${res.status} text/html` };
+    }
+    if (res.ok) return { kind: 'ok', detail: `HTTP ${res.status} ok` };
+    return { kind: 'http_error', detail: `HTTP ${res.status}` };
+  } catch (probeErr) {
+    return { kind: 'unreachable', detail: describeLamyFetchError(probeErr) };
+  } finally {
+    window.clearTimeout(timerId);
+  }
+}
+
 async function postToLamyWithRetry<T extends { error?: string; code?: string }>(
   endpoint: string,
   body: unknown,
   fallbackError: string,
   options: { timeoutMs?: number; maxAttempts?: number; externalSignal?: AbortSignal } = {}
 ): Promise<T> {
+  let serializedBody: string;
+  try {
+    serializedBody = JSON.stringify(body);
+  } catch (serializeErr) {
+    throw new Error(
+      `Unable to prepare your Lamy request (${describeLamyFetchError(serializeErr)}).`
+    );
+  }
+  const sizeKb = Math.max(1, Math.round(serializedBody.length / 1024));
+
   const timeoutMs = options.timeoutMs ?? 24_000;
   const maxAttempts = options.maxAttempts ?? 3;
   let forceRefresh = false;
@@ -72,10 +122,11 @@ async function postToLamyWithRetry<T extends { error?: string; code?: string }>(
       res = await fetch(apiUrl(endpoint), {
         method: 'POST',
         headers,
-        body: JSON.stringify(body),
+        body: serializedBody,
         signal: controller.signal,
         credentials: 'same-origin',
-        cache: 'no-store',
+        redirect: 'manual',
+        ...(attempt < maxAttempts ? { cache: 'no-store' as RequestCache } : {}),
       });
     } catch (err) {
       window.clearTimeout(timerId);
@@ -90,10 +141,47 @@ async function postToLamyWithRetry<T extends { error?: string; code?: string }>(
       if (err instanceof DOMException && err.name === 'AbortError') {
         throw new Error('Lamy took a bit too long scanning nearby routes. Please tap Retry.');
       }
-      throw new Error('Connection drop reaching Lamy. Please check your internet and try again.');
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error('Your device appears to be offline. Reconnect and tap Retry.');
+      }
+      const probe = await probeLamyApiHealth();
+      if (probe.kind === 'redirect' || probe.kind === 'html') {
+        throw new Error(
+          'This app link redirected to a login or security check before reaching Lamy. Open your public app URL directly in a browser tab (or turn off Vercel Deployment Protection for testers) and try again.'
+        );
+      }
+      if (probe.kind === 'http_error') {
+        throw new Error(
+          `Lamy could not reach the app server right now (${probe.detail}). Please refresh the page once and tap Retry.`
+        );
+      }
+      if (probe.kind === 'ok') {
+        throw new Error(
+          `The server is online, but your browser blocked the Lamy request (~${sizeKb} KB). Try refreshing once or opening the app directly in a new tab.`
+        );
+      }
+      const inIframe = typeof window !== 'undefined' && window.top !== window.self;
+      throw new Error(
+        inIframe
+          ? 'This preview window is blocking connections to the app server. Open the public app URL directly in its own browser tab (and allow cookies or pause any ad blocker/VPN for this site), then try Lamy again.'
+          : 'Your browser could not connect to the app server. Check that no ad blocker, VPN, or firewall is blocking this site, refresh the page, and tap Retry.'
+      );
     } finally {
       window.clearTimeout(timerId);
       options.externalSignal?.removeEventListener('abort', onExternalAbort);
+    }
+
+    if (res.type === 'opaqueredirect' || (res.status >= 300 && res.status < 400)) {
+      throw new Error('Your session needs a quick refresh—please reload this page once and try again.');
+    }
+
+    const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    if (contentType.includes('text/html')) {
+      if (attempt < maxAttempts) {
+        await waitMs(attempt * 380 + Math.round(Math.random() * 140));
+        continue;
+      }
+      throw new Error('The server returned a web page instead of a Lamy reply. Please reload this page once and try again.');
     }
 
     const data = (await res.json().catch(() => ({}))) as T;

@@ -103,15 +103,54 @@ export function buildWeatherAdvice(params: {
   };
 }
 
+async function fetchWeatherJsonWithRetry<T>(
+  url: string,
+  fallbackError: string,
+  timeoutMs = 9000,
+  maxAttempts = 2
+): Promise<T> {
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const controller = new AbortController();
+    const timerId = window.setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { signal: controller.signal });
+      window.clearTimeout(timerId);
+      if (!res.ok) {
+        if ((res.status === 429 || res.status >= 500) && attempt < maxAttempts) {
+          await new Promise((r) => window.setTimeout(r, 400 * attempt));
+          continue;
+        }
+        throw new Error(fallbackError);
+      }
+      return (await res.json()) as T;
+    } catch (err) {
+      window.clearTimeout(timerId);
+      if (attempt < maxAttempts) {
+        await new Promise((r) => window.setTimeout(r, 400 * attempt));
+        continue;
+      }
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        throw new Error('You appear to be offline. Reconnect to load live weather.');
+      }
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        throw new Error('Weather service took too long to respond. Please tap Retry.');
+      }
+      throw err instanceof Error ? err : new Error(fallbackError);
+    }
+  }
+  throw new Error(fallbackError);
+}
+
 export async function searchWeatherCities(queryText: string): Promise<GeoCityResult[]> {
   const q = queryText.trim();
   if (q.length < 2) return [];
   const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(
     q
   )}&count=5&language=en&format=json`;
-  const res = await fetch(url);
-  if (!res.ok) throw new Error('Unable to search city coordinates.');
-  const data = (await res.json()) as { results?: GeoCityResult[] };
+  const data = await fetchWeatherJsonWithRetry<{ results?: GeoCityResult[] }>(
+    url,
+    'Unable to search city coordinates.'
+  );
   return data.results ?? [];
 }
 
@@ -125,12 +164,7 @@ export async function fetchLiveWeatherForecast(
     `&current=temperature_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m` +
     `&hourly=precipitation_probability,uv_index&forecast_days=1&timezone=auto`;
 
-  const res = await fetch(url);
-  if (!res.ok) {
-    throw new Error('Weather service request failed.');
-  }
-
-  const json = (await res.json()) as {
+  const json = await fetchWeatherJsonWithRetry<{
     current?: {
       temperature_2m?: number;
       apparent_temperature?: number;
@@ -142,7 +176,7 @@ export async function fetchLiveWeatherForecast(
       precipitation_probability?: number[];
       uv_index?: number[];
     };
-  };
+  }>(url, 'Weather service request failed.');
 
   const current = json.current ?? {};
   const hourNow = new Date().getHours();

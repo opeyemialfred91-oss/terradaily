@@ -19,12 +19,16 @@ import { getApp, getApps, initializeApp as initializeAdminApp } from 'firebase-a
 import { getAppCheck as getAdminAppCheck } from 'firebase-admin/app-check';
 import { getAuth as getAdminAuth } from 'firebase-admin/auth';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const __filename =
+  typeof import.meta !== 'undefined' && typeof import.meta.url === 'string' && import.meta.url
+    ? fileURLToPath(import.meta.url)
+    : '';
+const __dirname = __filename ? path.dirname(__filename) : process.cwd();
 
 function loadFirebaseProjectId(): string {
   const candidates = [
     path.resolve(__dirname, 'firebase-applet-config.json'),
+    path.resolve(__dirname, '..', 'firebase-applet-config.json'),
     path.resolve(process.cwd(), 'firebase-applet-config.json'),
   ];
   for (const cfgPath of candidates) {
@@ -1770,8 +1774,9 @@ function requireAllowedOrigin(req: Request, res: Response, next: () => void) {
     origin === 'https://localhost';
 
   let allowed = isCapacitor;
+  let parsedOrigin: URL | null = null;
   try {
-    const parsedOrigin = new URL(origin);
+    parsedOrigin = new URL(origin);
     const originHost = parsedOrigin.host.toLowerCase();
     const originHostname = parsedOrigin.hostname.toLowerCase();
 
@@ -1786,16 +1791,23 @@ function requireAllowedOrigin(req: Request, res: Response, next: () => void) {
       allowed = true;
     }
     if (appUrl && !appUrl.includes('MY_APP_URL')) {
-      const parsedApp = new URL(appUrl);
-      const appHost = parsedApp.host.toLowerCase();
-      if (originHost === appHost) {
-        allowed = true;
-      }
-      // Allow matching ais-dev-* / ais-pre-* preview sibling for the same AI Studio service
-      const appToken = extractAistudioServiceToken(parsedApp.hostname);
-      const originToken = extractAistudioServiceToken(originHostname);
-      if (appToken && originToken && appToken === originToken) {
-        allowed = true;
+      try {
+        const normalizedAppUrl = /^https?:\/\//i.test(appUrl)
+          ? appUrl
+          : `https://${appUrl}`;
+        const parsedApp = new URL(normalizedAppUrl);
+        const appHost = parsedApp.host.toLowerCase();
+        if (originHost === appHost) {
+          allowed = true;
+        }
+        // Allow matching ais-dev-* / ais-pre-* preview sibling for the same AI Studio service
+        const appToken = extractAistudioServiceToken(parsedApp.hostname);
+        const originToken = extractAistudioServiceToken(originHostname);
+        if (appToken && originToken && appToken === originToken) {
+          allowed = true;
+        }
+      } catch {
+        // Ignore malformed APP_URL so valid same-origin/Vercel hosts still succeed
       }
     }
     const vercelHosts = [
@@ -1814,12 +1826,16 @@ function requireAllowedOrigin(req: Request, res: Response, next: () => void) {
     }
     const referer = req.get('referer');
     if (!allowed && referer) {
-      const parsedReferer = new URL(referer);
-      if (parsedReferer.origin === parsedOrigin.origin) {
-        const refToken = extractAistudioServiceToken(parsedReferer.hostname);
-        if (refToken) {
-          allowed = true;
+      try {
+        const parsedReferer = new URL(referer);
+        if (parsedReferer.origin === parsedOrigin.origin) {
+          const refToken = extractAistudioServiceToken(parsedReferer.hostname);
+          if (refToken) {
+            allowed = true;
+          }
         }
+      } catch {
+        // Ignore malformed Referer
       }
     }
   } catch {
@@ -1831,6 +1847,7 @@ function requireAllowedOrigin(req: Request, res: Response, next: () => void) {
     return;
   }
   res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Vary', 'Origin');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader(
@@ -1903,7 +1920,8 @@ function resolveTrustedHttpsHost(req: Request): string | null {
   const appUrl = (process.env.APP_URL || '').trim();
   if (appUrl && !appUrl.includes('MY_APP_URL')) {
     try {
-      const parsed = new URL(appUrl);
+      const normalized = /^https?:\/\//i.test(appUrl) ? appUrl : `https://${appUrl}`;
+      const parsed = new URL(normalized);
       if (parsed.host) return parsed.host;
     } catch {
       // Fallback to validated host header
@@ -1946,18 +1964,11 @@ export function createApiApp(): express.Express {
     }
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
-    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self)');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(self)');
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
     res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
     next();
   });
-  app.use(express.json({ limit: '6mb' }));
-
-  const aiRateLimit = createRateLimiter(40, 60_000);
-  const monetizationRateLimit = createRateLimiter(15, 60_000);
-  const monitoringRateLimit = createRateLimiter(40, 60_000);
-  const mapsRateLimit = createRateLimiter(60, 60_000);
-  let searchQuotaCooldownUntil = 0;
   app.use('/api', (req, _res, next) => {
     if (req.url.length > 1) {
       const qIdx = req.url.indexOf('?');
@@ -1973,6 +1984,13 @@ export function createApiApp(): express.Express {
   app.options('/api/*', (_req: Request, res: Response) => {
     res.sendStatus(204);
   });
+  app.use(express.json({ limit: '6mb' }));
+
+  const aiRateLimit = createRateLimiter(40, 60_000);
+  const monetizationRateLimit = createRateLimiter(15, 60_000);
+  const monitoringRateLimit = createRateLimiter(40, 60_000);
+  const mapsRateLimit = createRateLimiter(60, 60_000);
+  let searchQuotaCooldownUntil = 0;
 
   app.post('/api/advisor/analyze', requireVerifiedFirebaseAuth, aiRateLimit, async (req: Request, res: Response) => {
     try {
@@ -5257,6 +5275,42 @@ export function createApiApp(): express.Express {
     res.status(404).json({ error: 'API endpoint not found.' });
   });
 
+  app.use((err: unknown, req: Request, res: Response, next: (e?: unknown) => void) => {
+    if (!req.path.startsWith('/api/')) {
+      next(err);
+      return;
+    }
+    const maybe = (err && typeof err === 'object' ? err : {}) as {
+      type?: string;
+      status?: number;
+      statusCode?: number;
+    };
+    const status =
+      typeof maybe.status === 'number'
+        ? maybe.status
+        : typeof maybe.statusCode === 'number'
+        ? maybe.statusCode
+        : 500;
+    if (maybe.type === 'entity.too.large' || status === 413) {
+      res.status(413).json({
+        error: 'Request payload is too large. Please attach a smaller photo and try again.',
+        code: 'payload_too_large',
+      });
+      return;
+    }
+    if (err instanceof SyntaxError && status === 400) {
+      res.status(400).json({
+        error: 'Invalid JSON request payload.',
+        code: 'invalid_json',
+      });
+      return;
+    }
+    res.status(status >= 400 && status < 600 ? status : 500).json({
+      error: 'Unexpected server error while processing your request.',
+      code: 'server_error',
+    });
+  });
+
   return app;
 }
 
@@ -5337,7 +5391,8 @@ export class ErrorOverlay extends HTMLElement {
       });
     }
 
-    const { createServer: createViteServer } = await import('vite');
+    const vitePkg = 'vite';
+    const { createServer: createViteServer } = await import(vitePkg);
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -5368,6 +5423,7 @@ export class ErrorOverlay extends HTMLElement {
 
 const isDirectEntrypoint =
   process.env.VERCEL !== '1' &&
+  Boolean(__filename) &&
   Boolean(process.argv[1]) &&
   path.resolve(process.argv[1]) === path.resolve(__filename);
 
