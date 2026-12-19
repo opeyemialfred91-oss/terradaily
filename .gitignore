@@ -1,0 +1,16 @@
+node_modules/
+build/
+dist/
+coverage/
+.DS_Store
+*.log
+.env*
+!.env.example
+*.jks
+*.keystore
+key.properties
+*.p12
+*.mobileprovision
+google-services.json
+GoogleService-Info.plist
+.capacitor/

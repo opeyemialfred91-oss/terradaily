@@ -1,0 +1,945 @@
+import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  Bluetooth,
+  Footprints,
+  Heart,
+  MapPin,
+  RefreshCw,
+  RotateCcw,
+  Smartphone,
+  Upload,
+  X,
+} from 'lucide-react';
+import { SensorErrorSource } from '../hooks/useHealthSensors';
+import { AppleHealthImportSummary, parseAppleHealthExport } from '../lib/appleHealthImport';
+import { formatHourLabel } from '../lib/formatters';
+import { isNativeMobile } from '../lib/nativeBridge';
+import { SageChatRequestOptions } from '../services/advisorService';
+import {
+  AdvisorChatMessage,
+  CalorieLog,
+  DailySnapshot,
+  HealthAdvisorAnalysis,
+  HealthAdvisorTelemetry,
+  MeasurementLog,
+  PlannerTask,
+  SageProposedAction,
+  SavedSageChatSession,
+  SensorLiveMetrics,
+  UserSettings,
+  WaterLog,
+  WeatherForecast,
+  WellnessProfile,
+} from '../types/telemetry';
+import { BodyMetricsCalculator } from './BodyMetricsCalculator';
+import { HealthAdvisorPanel } from './HealthAdvisorPanel';
+import { HomeWidgetSection } from './HomeWidgetSection';
+import { HydrationTrackerCard } from './HydrationTrackerCard';
+import { MeasurementHistoryCard } from './MeasurementHistoryCard';
+import {
+  ToolSpaceItem,
+  ToolSpaceLauncherGrid,
+  ToolSpaceShell,
+} from './ToolSpaceGrid';
+
+export type HealthToolSpace =
+  | 'calories'
+  | 'hydration'
+  | 'sage'
+  | 'body'
+  | 'sensors';
+
+export type HealthCheckupSection = 'all' | 'vitals' | 'body' | 'sensors' | HealthToolSpace;
+
+interface HealthSensorsViewProps {
+  snapshot: DailySnapshot;
+  yesterdaySnapshot?: DailySnapshot | null;
+  settings: UserSettings;
+  todayKey: string;
+  dailyTasks: PlannerTask[];
+  caloriesBurntOnly: number;
+  stepsToday: number;
+  distanceKmToday: number;
+  waterIntakeMl: number;
+  weather: WeatherForecast | null;
+  continuousScreenMinutes: number;
+  notificationPermission: 'default' | 'granted' | 'denied' | 'unsupported';
+  onGrantWidgetAccess: () => void;
+  onRequestLockScreenPermission: () => void;
+  onRevokeWidgetAccess: () => void;
+  onOpenGuide?: () => void;
+  sensors: SensorLiveMetrics;
+  sensorNotice: string | null;
+  sensorErrorSource: SensorErrorSource;
+  browserNeedsMotionTap?: boolean;
+  onEnableAccelerometer?: () => void;
+  profile: WellnessProfile;
+  calorieLogs: CalorieLog[];
+  advisorTelemetry: HealthAdvisorTelemetry;
+  advisorAnalysis: HealthAdvisorAnalysis | null;
+  advisorAnalyzing: boolean;
+  advisorError: string | null;
+  advisorMessages: AdvisorChatMessage[];
+  savedSageSessions?: SavedSageChatSession[];
+  isOnline?: boolean;
+  savedChatsRefreshing?: boolean;
+  onArchiveSageChat?: () => void;
+  onRefreshSavedSageChats?: () => void;
+  advisorChatLoading: boolean;
+  advisorChatError: string | null;
+  onRunAdvisor: () => void;
+  onSendAdvisorMessage: (text: string, options?: SageChatRequestOptions) => void;
+  onExecuteSageAction?: (action: SageProposedAction) => void;
+  onClearChatError?: () => void;
+  onToggleAccelerometer: () => void;
+  onRetryAccelerometer: () => void;
+  onToggleGps: () => void;
+  onRetryGps: () => void;
+  onConnectBleHr: () => void;
+  onAddManualSteps: (steps: number) => void;
+  onSyncHealthStore: () => void;
+  onRetryFailedSensor: () => void;
+  onClearSensorNotice: () => void;
+  onImportAppleHealth: (summary: AppleHealthImportSummary) => void;
+  onOpenGearPicks?: () => void;
+  onSaveProfile: (next: WellnessProfile) => void;
+  onAddCalorieLog: (entry: Omit<CalorieLog, 'logId' | 'ownerId'>) => void;
+  onDeleteCalorieLog: (logId: string) => void;
+  waterLogs: WaterLog[];
+  onAddWaterLog: (entry: Omit<WaterLog, 'logId' | 'ownerId'>) => void;
+  onUpdateWaterLog: (entry: WaterLog) => void;
+  onDeleteWaterLog: (logId: string) => void;
+  onUpdateWaterGoal: (goalMl: number) => void;
+  measurementLogs: MeasurementLog[];
+  onAddMeasurementLog: (entry: Omit<MeasurementLog, 'logId' | 'ownerId'>) => void;
+  onDeleteMeasurementLog: (logId: string) => void;
+  sageAuthState?: 'verified' | 'signin' | 'unverified';
+  onRequireSignIn?: () => void;
+  onRequireEmailVerification?: () => void;
+  checkupFocusRequest?: { section: HealthCheckupSection; nonce: number } | null;
+}
+
+function mapSectionToSpace(section: HealthCheckupSection): HealthToolSpace | null {
+  switch (section) {
+    case 'calories':
+      return 'calories';
+    case 'hydration':
+      return 'hydration';
+    case 'sage':
+    case 'vitals':
+      return 'sage';
+    case 'body':
+      return 'body';
+    case 'sensors':
+      return 'sensors';
+    default:
+      return null;
+  }
+}
+
+export function HealthSensorsView({
+  snapshot,
+  yesterdaySnapshot: _yesterdaySnapshot,
+  settings,
+  todayKey,
+  dailyTasks,
+  caloriesBurntOnly,
+  stepsToday,
+  distanceKmToday,
+  waterIntakeMl,
+  weather,
+  continuousScreenMinutes,
+  notificationPermission,
+  onGrantWidgetAccess,
+  onRequestLockScreenPermission,
+  onRevokeWidgetAccess,
+  onOpenGuide,
+  sensors,
+  sensorNotice,
+  sensorErrorSource,
+  browserNeedsMotionTap = false,
+  onEnableAccelerometer,
+  profile,
+  calorieLogs,
+  advisorTelemetry,
+  advisorAnalysis,
+  advisorAnalyzing,
+  advisorError,
+  advisorMessages,
+  savedSageSessions = [],
+  isOnline = true,
+  savedChatsRefreshing = false,
+  onArchiveSageChat,
+  onRefreshSavedSageChats,
+  advisorChatLoading,
+  advisorChatError,
+  onRunAdvisor,
+  onSendAdvisorMessage,
+  onExecuteSageAction,
+  onClearChatError,
+  onToggleAccelerometer,
+  onRetryAccelerometer,
+  onToggleGps,
+  onRetryGps,
+  onConnectBleHr,
+  onAddManualSteps,
+  onSyncHealthStore,
+  onRetryFailedSensor,
+  onClearSensorNotice,
+  onImportAppleHealth,
+  onOpenGearPicks,
+  onSaveProfile,
+  onAddCalorieLog,
+  onDeleteCalorieLog,
+  waterLogs,
+  onAddWaterLog,
+  onUpdateWaterLog,
+  onDeleteWaterLog,
+  onUpdateWaterGoal,
+  measurementLogs,
+  onAddMeasurementLog,
+  onDeleteMeasurementLog,
+  sageAuthState = 'verified',
+  onRequireSignIn,
+  onRequireEmailVerification,
+  checkupFocusRequest,
+}: HealthSensorsViewProps) {
+  const [activeSpace, setActiveSpace] = useState<HealthToolSpace | null>(null);
+  const [hoveredHour, setHoveredHour] = useState<number | null>(null);
+  const [appleImportMsg, setAppleImportMsg] = useState<string | null>(null);
+  const [appleImportError, setAppleImportError] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    if (checkupFocusRequest) {
+      setActiveSpace(mapSectionToSpace(checkupFocusRequest.section));
+    }
+  }, [checkupFocusRequest]);
+
+  const handleAppleHealthFile = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const text = await file.text();
+      const summary = parseAppleHealthExport(file.name, text);
+      if (summary.daysMatched === 0 && !summary.latestWeightKg && !summary.latestHeightCm) {
+        setAppleImportError(true);
+        setAppleImportMsg(
+          'No Apple Health step, energy, heart-rate, or body records matched in that file. Export from Apple Health -> Profile -> Export All Health Data (export.xml).'
+        );
+        return;
+      }
+      onImportAppleHealth(summary);
+      setAppleImportError(false);
+      setAppleImportMsg(
+        `Imported Apple Health data (${summary.daysMatched} day${
+          summary.daysMatched === 1 ? '' : 's'
+        }, ${summary.totalStepsImported.toLocaleString()} steps${
+          summary.latestWeightKg ? `, ${summary.latestWeightKg} kg` : ''
+        }).`
+      );
+    } catch {
+      setAppleImportError(true);
+      setAppleImportMsg('Unable to read that file. Please select export.xml or a health CSV file.');
+    }
+  };
+
+  const rawMaxStepHour = Math.max(0, ...snapshot.hourlySteps);
+  const maxStepHour = Math.max(1, rawMaxStepHour);
+  const peakStepHourIdx =
+    rawMaxStepHour > 0 ? snapshot.hourlySteps.indexOf(rawMaxStepHour) : 0;
+  const activeHourIdx = hoveredHour !== null ? hoveredHour : peakStepHourIdx;
+
+  const displayHr = sensors.liveHeartRate ?? snapshot.avgHeartRate;
+
+  const dayWaterMl = useMemo(
+    () =>
+      waterLogs
+        .filter((w) => w.dateKey === snapshot.dateKey)
+        .reduce((sum, w) => sum + w.amountMl, 0),
+    [waterLogs, snapshot.dateKey]
+  );
+
+  const dayCaloriesTaken = useMemo(
+    () =>
+      calorieLogs
+        .filter((l) => l.dateKey === snapshot.dateKey && l.entryType === 'intake')
+        .reduce((sum, l) => sum + l.calories, 0),
+    [calorieLogs, snapshot.dateKey]
+  );
+
+  const dayExtraWorkoutBurn = useMemo(
+    () =>
+      calorieLogs
+        .filter((l) => l.dateKey === snapshot.dateKey && l.entryType === 'burn')
+        .reduce((sum, l) => sum + l.calories, 0),
+    [calorieLogs, snapshot.dateKey]
+  );
+
+  const dayActiveBurn = snapshot.caloriesKcal + dayExtraWorkoutBurn;
+  const waterGoalMl = settings.dailyWaterGoalMl || 2500;
+
+  const toolItems: ToolSpaceItem<HealthToolSpace>[] = useMemo(
+    () => [
+      {
+        id: 'calories',
+        title: 'Calories',
+        description:
+          'Log the meals you ate or any workouts that burned energy today.',
+        statText: `${dayCaloriesTaken.toLocaleString()} in · ${dayActiveBurn.toLocaleString()} out`,
+        artwork: 'calories',
+        tone: 'amber',
+      },
+      {
+        id: 'hydration',
+        title: 'Hydration',
+        description:
+          'Record the litres and types of fluids you drank across each hour of the day.',
+        statText: `${(dayWaterMl / 1000).toFixed(2)} / ${(waterGoalMl / 1000).toFixed(2)} L`,
+        artwork: 'hydration',
+        tone: 'sky',
+      },
+      {
+        id: 'sage',
+        title: 'Sage Chat',
+        description:
+          'Chat with Sage about your day, check symptoms, or look back at saved talks.',
+        statText:
+          advisorMessages.length > 0
+            ? `${advisorMessages.length} msg${advisorMessages.length === 1 ? '' : 's'}`
+            : `${savedSageSessions.length} saved`,
+        artwork: 'sage',
+        tone: 'emerald',
+      },
+      {
+        id: 'body',
+        title: 'Body Measurements',
+        description:
+          'Update your weight, height, waist, and hips, or check your 12-month trend.',
+        statText:
+          advisorTelemetry.bmi > 0
+            ? `BMI ${advisorTelemetry.bmi.toFixed(1)}`
+            : 'Add stats',
+        artwork: 'body',
+        tone: 'indigo',
+      },
+      {
+        id: 'sensors',
+        title: 'Steps & Sensors',
+        description:
+          'Connect phone motion, GPS walks, heart rate straps, or import Apple Health.',
+        statText: `${snapshot.totalSteps.toLocaleString()} steps`,
+        artwork: 'sensors',
+        tone: 'rose',
+      },
+    ],
+    [
+      dayCaloriesTaken,
+      dayActiveBurn,
+      dayWaterMl,
+      waterGoalMl,
+      advisorMessages.length,
+      savedSageSessions.length,
+      advisorTelemetry.bmi,
+      snapshot.totalSteps,
+    ]
+  );
+
+  const activeToolItem = useMemo(
+    () => toolItems.find((item) => item.id === activeSpace) ?? null,
+    [toolItems, activeSpace]
+  );
+
+  const openSpace = (space: HealthToolSpace) => {
+    setActiveSpace(space);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* Focused Tool Space View */}
+      {activeToolItem ? (
+        <ToolSpaceShell
+          activeTool={activeToolItem}
+          items={toolItems}
+          parentTab="health"
+          backLabel="Back to Health Summary"
+          onBack={() => setActiveSpace(null)}
+          onSelectTool={openSpace}
+        >
+          {activeToolItem.id === 'calories' && (
+            <BodyMetricsCalculator
+              section="calories"
+              profile={profile}
+              selectedDate={snapshot.dateKey}
+              stepCaloriesBurnt={snapshot.caloriesKcal}
+              calorieLogs={calorieLogs}
+              onSaveProfile={onSaveProfile}
+              onRecordMeasurementHistory={(entry) => onAddMeasurementLog(entry)}
+              onAddCalorieLog={onAddCalorieLog}
+              onDeleteCalorieLog={onDeleteCalorieLog}
+              onRequireSignIn={onRequireSignIn}
+              onRequireEmailVerification={onRequireEmailVerification}
+            />
+          )}
+
+          {activeToolItem.id === 'hydration' && (
+            <HydrationTrackerCard
+              selectedDate={snapshot.dateKey}
+              dailyWaterGoalMl={settings.dailyWaterGoalMl}
+              profile={profile}
+              waterLogs={waterLogs}
+              totalSteps={stepsToday}
+              workoutCaloriesBurnt={caloriesBurntOnly}
+              onAddWaterLog={onAddWaterLog}
+              onUpdateWaterLog={onUpdateWaterLog}
+              onDeleteWaterLog={onDeleteWaterLog}
+              onUpdateWaterGoal={onUpdateWaterGoal}
+              onAskSage={() => openSpace('sage')}
+            />
+          )}
+
+          {activeToolItem.id === 'sage' && (
+            <HealthAdvisorPanel
+              displayMode="chat"
+              telemetry={advisorTelemetry}
+              analysis={advisorAnalysis}
+              analyzing={advisorAnalyzing}
+              analyzeError={advisorError}
+              chatMessages={advisorMessages}
+              savedSessions={savedSageSessions}
+              isOnline={isOnline}
+              savedChatsRefreshing={savedChatsRefreshing}
+              chatLoading={advisorChatLoading}
+              chatError={advisorChatError}
+              sageAuthState={sageAuthState}
+              onRequireSignIn={onRequireSignIn}
+              onRequireEmailVerification={onRequireEmailVerification}
+              onRunAnalysis={onRunAdvisor}
+              onSendMessage={onSendAdvisorMessage}
+              onExecuteSageAction={onExecuteSageAction}
+              onClearChatError={onClearChatError}
+              onArchiveChat={onArchiveSageChat}
+              onRefreshSavedChats={onRefreshSavedSageChats}
+            />
+          )}
+
+          {activeToolItem.id === 'body' && (
+            <div className="space-y-6">
+              <BodyMetricsCalculator
+                section="bmi"
+                profile={profile}
+                selectedDate={snapshot.dateKey}
+                stepCaloriesBurnt={snapshot.caloriesKcal}
+                calorieLogs={calorieLogs}
+                onSaveProfile={onSaveProfile}
+                onRecordMeasurementHistory={(entry) => onAddMeasurementLog(entry)}
+                onAddCalorieLog={onAddCalorieLog}
+                onDeleteCalorieLog={onDeleteCalorieLog}
+                onRequireSignIn={onRequireSignIn}
+                onRequireEmailVerification={onRequireEmailVerification}
+              />
+
+              <MeasurementHistoryCard
+                logs={measurementLogs}
+                currentProfile={profile}
+                todayKey={snapshot.dateKey}
+                onAddLog={onAddMeasurementLog}
+                onDeleteLog={onDeleteMeasurementLog}
+              />
+            </div>
+          )}
+
+          {activeToolItem.id === 'sensors' && (
+            <div className="space-y-6">
+              <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+                  <div>
+                    <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50">
+                      Phone Health &amp; Motion Sensor Integration
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      {sensors.accelerometerActive || isNativeMobile()
+                        ? 'Live step tracking stays active automatically from onboarding. Pair a heart rate strap or import Apple Health data below.'
+                        : 'Resume live step tracking, pair a heart rate strap, or import Apple Health data.'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={
+                        !sensors.accelerometerActive && sensors.permissionState === 'denied'
+                          ? onRetryAccelerometer
+                          : onToggleAccelerometer
+                      }
+                      className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                        sensors.accelerometerActive
+                          ? 'bg-emerald-600/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600/25'
+                          : sensors.permissionState === 'denied'
+                          ? 'bg-amber-600 hover:bg-amber-500 text-white'
+                          : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                      }`}
+                    >
+                      <Footprints className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {sensors.accelerometerActive
+                          ? 'Auto-Counting On (Pause)'
+                          : sensors.permissionState === 'denied'
+                          ? 'Retry Motion Access'
+                          : 'Resume Live Steps'}
+                      </span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onAddManualSteps(50)}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors tabular-nums"
+                    >
+                      +50 Steps
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onAddManualSteps(250)}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors tabular-nums"
+                    >
+                      +250 Steps
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onSyncHealthStore}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors whitespace-nowrap"
+                    >
+                      Sync HealthKit / Health Connect
+                    </button>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".xml,.csv,text/xml,text/csv"
+                      onChange={(e) => {
+                        void handleAppleHealthFile(e);
+                      }}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors whitespace-nowrap flex items-center gap-1.5"
+                    >
+                      <Upload className="w-3.5 h-3.5 text-emerald-500" />
+                      <span>Import Apple Health (.xml/.csv)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onAddManualSteps(1000)}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors tabular-nums"
+                    >
+                      +1,000 Walk Burst
+                    </button>
+                  </div>
+                </div>
+
+                {(sensorNotice || appleImportMsg) && (
+                  <div className="space-y-2">
+                    {sensorNotice && (
+                      <div className="space-y-2">
+                        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                          <span className="leading-relaxed">{sensorNotice}</span>
+                          <div className="flex flex-wrap items-center gap-2 shrink-0">
+                            {sensorErrorSource && (
+                              <button
+                                type="button"
+                                onClick={onRetryFailedSensor}
+                                className="min-h-[32px] px-3 py-1 rounded-md bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold flex items-center gap-1.5 transition-colors"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                <span>Retry</span>
+                              </button>
+                            )}
+                            {sensorErrorSource === 'motion' &&
+                              sensors.permissionState === 'denied' && (
+                                <button
+                                  type="button"
+                                  onClick={() => window.location.reload()}
+                                  className="min-h-[32px] px-3 py-1 rounded-md border border-amber-500/40 bg-white/70 dark:bg-slate-900/70 hover:bg-white dark:hover:bg-slate-900 text-[11px] font-semibold flex items-center gap-1.5 transition-colors"
+                                >
+                                  <RefreshCw className="w-3 h-3" />
+                                  <span>Reload to Re-Prompt</span>
+                                </button>
+                              )}
+                            <button
+                              type="button"
+                              onClick={onClearSensorNotice}
+                              aria-label="Dismiss sensor notice"
+                              className="min-h-[32px] min-w-[32px] rounded-md flex items-center justify-center hover:bg-amber-500/15 transition-colors"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                        {(sensorErrorSource === 'gps' ||
+                          sensorErrorSource === 'motion' ||
+                          sensorErrorSource === 'ble') &&
+                          onOpenGuide && (
+                            <div className="flex items-center justify-end">
+                              <button
+                                type="button"
+                                onClick={onOpenGuide}
+                                className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                              >
+                                View sensor setup steps in App Guide →
+                              </button>
+                            </div>
+                          )}
+                      </div>
+                    )}
+                    {appleImportMsg && (
+                      <div
+                        className={`rounded-lg border px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 ${
+                          appleImportError
+                            ? 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                            : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                        }`}
+                      >
+                        <span className="leading-relaxed">{appleImportMsg}</span>
+                        <div className="flex items-center gap-2 shrink-0">
+                          {appleImportError && (
+                            <button
+                              type="button"
+                              onClick={() => fileInputRef.current?.click()}
+                              className="min-h-[32px] px-3 py-1 rounded-md bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold flex items-center gap-1.5 transition-colors"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Retry Import</span>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setAppleImportMsg(null);
+                              setAppleImportError(false);
+                            }}
+                            aria-label="Dismiss import message"
+                            className="min-h-[32px] min-w-[32px] rounded-md flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {/* GPS Location & Distance */}
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                          <MapPin className="w-4 h-4 text-sky-500" />
+                          GPS Stride
+                        </span>
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          {sensors.gpsAcquiring
+                            ? 'Locating...'
+                            : sensors.gpsActive
+                            ? 'Tracking'
+                            : 'Idle'}
+                        </span>
+                      </div>
+                      <div className="font-mono tabular-nums text-lg font-bold text-slate-900 dark:text-slate-50">
+                        {sensors.gpsSpeedKmh.toFixed(1)} km/h
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                        Session +{sensors.gpsDistanceKm.toFixed(2)} km
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={
+                        !sensors.gpsActive && sensorErrorSource === 'gps'
+                          ? onRetryGps
+                          : onToggleGps
+                      }
+                      className={`min-h-[40px] w-full px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
+                        sensors.gpsActive
+                          ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
+                          : sensorErrorSource === 'gps'
+                          ? 'bg-amber-600 hover:bg-amber-500 text-white'
+                          : 'border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                      }`}
+                    >
+                      {sensorErrorSource === 'gps' && !sensors.gpsActive && (
+                        <RotateCcw className="w-3.5 h-3.5" />
+                      )}
+                      <span>
+                        {sensors.gpsActive
+                          ? sensors.gpsAcquiring
+                            ? 'Acquiring Fix · Stop GPS'
+                            : 'Stop GPS'
+                          : sensorErrorSource === 'gps'
+                          ? 'Retry GPS Tracking'
+                          : 'Enable GPS Tracking'}
+                      </span>
+                    </button>
+                  </div>
+
+                  {/* Web Bluetooth Heart Rate */}
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                          <Heart className="w-4 h-4 text-rose-500" />
+                          BLE Heart Rate
+                        </span>
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          {sensors.bleConnected ? 'Connected' : 'Unpaired'}
+                        </span>
+                      </div>
+                      <div className="font-mono tabular-nums text-lg font-bold text-slate-900 dark:text-slate-50">
+                        {sensors.liveHeartRate ? `${sensors.liveHeartRate} BPM` : '-- BPM'}
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        {sensors.bleDeviceName ?? 'GATT 0x180D strap / watch'}
+                      </div>
+                    </div>
+                    <div className="space-y-2">
+                      <button
+                        type="button"
+                        onClick={onConnectBleHr}
+                        className="min-h-[40px] w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center gap-1.5"
+                      >
+                        <Bluetooth className="w-3.5 h-3.5" />
+                        <span>{sensors.bleConnected ? 'Disconnect BLE' : 'Pair HR Sensor'}</span>
+                      </button>
+                      {!sensors.bleConnected && onOpenGearPicks && (
+                        <button
+                          type="button"
+                          onClick={onOpenGearPicks}
+                          className="w-full text-center text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
+                        >
+                          Browse compatible BLE straps →
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Device Radio & Power */}
+                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-4">
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                          <Smartphone className="w-4 h-4 text-slate-400" />
+                          Device Telemetry
+                        </span>
+                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                          Live
+                        </span>
+                      </div>
+                      <div className="font-mono tabular-nums text-lg font-bold text-slate-900 dark:text-slate-50">
+                        {sensors.networkType}
+                      </div>
+                      <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                        {sensors.downlinkMbps !== null
+                          ? `${sensors.downlinkMbps} Mbps`
+                          : 'Link active'}{' '}
+                        ·{' '}
+                        {sensors.batteryLevel !== null
+                          ? `${sensors.batteryLevel}%${sensors.batteryCharging ? ' (Charging)' : ''}`
+                          : 'Power nominal'}
+                      </div>
+                    </div>
+                    <div className="min-h-[40px] px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900/70 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                      <Activity className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                      <span className="truncate">Auto-sync {settings.sensorAutoSync ? 'enabled' : 'manual'}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Post-Movement Walk Summary */}
+                <div className="pt-1">
+                  <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-900/55 p-4 space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                        Walk &amp; Speed Summary
+                      </span>
+                      {sensors.lastWalkSummary && (
+                        <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
+                          {sensors.lastWalkSummary.endedAtLabel}
+                        </span>
+                      )}
+                    </div>
+                    {sensors.lastWalkSummary ? (
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                        <div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">Avg Speed</div>
+                          <div className="font-mono text-base font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                            {sensors.lastWalkSummary.avgSpeedKmh.toFixed(1)} km/h
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">Distance</div>
+                          <div className="font-mono text-base font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                            {sensors.lastWalkSummary.distanceKm.toFixed(2)} km
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">Pace</div>
+                          <div className="font-mono text-base font-bold tabular-nums text-slate-900 dark:text-slate-100">
+                            {sensors.lastWalkSummary.paceMinPerKm
+                              ? `${sensors.lastWalkSummary.paceMinPerKm} min/km`
+                              : '--'}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">Duration / Steps</div>
+                          <div className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">
+                            {Math.floor(sensors.lastWalkSummary.durationSec / 60)}m{' '}
+                            {sensors.lastWalkSummary.durationSec % 60}s ·{' '}
+                            {sensors.lastWalkSummary.steps}
+                          </div>
+                        </div>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-slate-500 dark:text-slate-400">
+                        {sensors.gpsActive || sensors.accelerometerActive
+                          ? `Recording (${Math.floor(sensors.currentWalkDurationSec / 60)}m ${sensors.currentWalkDurationSec % 60}s)`
+                          : 'No completed walk recorded yet.'}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </section>
+
+              {/* 24-Hour Hourly Step Distribution */}
+              <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-100 dark:border-slate-800">
+                  <div>
+                    <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50">
+                      24-Hour Walking Intensity
+                    </h2>
+                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                      {formatHourLabel(activeHourIdx)} —{' '}
+                      <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
+                        {(snapshot.hourlySteps[activeHourIdx] ?? 0).toLocaleString()} steps
+                      </span>{' '}
+                      recorded in this hour
+                    </p>
+                  </div>
+                  <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+                    Peak hour: {formatHourLabel(peakStepHourIdx)}
+                  </div>
+                </div>
+
+                <div className="mt-5">
+                  <div className="h-44 flex items-end gap-1 sm:gap-1.5">
+                    {snapshot.hourlySteps.map((steps, hour) => {
+                      const pct = steps > 0 ? Math.max(6, Math.round((steps / maxStepHour) * 100)) : 2;
+                      const highlighted = rawMaxStepHour > 0 && hour === activeHourIdx;
+                      return (
+                        <button
+                          key={hour}
+                          type="button"
+                          onMouseEnter={() => setHoveredHour(hour)}
+                          onFocus={() => setHoveredHour(hour)}
+                          onClick={() => setHoveredHour(hour)}
+                          aria-label={`${formatHourLabel(hour)}: ${steps} steps`}
+                          className="flex-1 h-full flex flex-col justify-end group focus:outline-none"
+                        >
+                          <div
+                            style={{ height: `${pct}%` }}
+                            className={`w-full rounded-t-md transition-colors duration-150 ${
+                              steps === 0
+                                ? 'bg-slate-200 dark:bg-slate-800'
+                                : highlighted
+                                ? 'bg-gradient-to-t from-emerald-600 to-teal-400'
+                                : 'bg-emerald-500/45 group-hover:bg-emerald-500/80'
+                            }`}
+                          />
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <div className="mt-2 flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <span>00:00</span>
+                    <span>06:00</span>
+                    <span>12:00</span>
+                    <span>18:00</span>
+                    <span>23:00</span>
+                  </div>
+                </div>
+              </section>
+            </div>
+          )}
+        </ToolSpaceShell>
+      ) : (
+        <>
+          {/* Daily Wellness Glance Widget */}
+          <HomeWidgetSection
+            settings={settings}
+            todayKey={todayKey}
+            dailyTasks={dailyTasks}
+            netCalories={advisorTelemetry.netCalories}
+            caloriesTaken={advisorTelemetry.caloriesTaken}
+            totalCaloriesBurnt={advisorTelemetry.totalCaloriesBurnt}
+            netFluidL={
+              advisorTelemetry.hydrationBreakdown?.netEffectiveHydrationL ??
+              Math.round((waterIntakeMl / 1000) * 100) / 100
+            }
+            stepsToday={stepsToday}
+            distanceKmToday={distanceKmToday}
+            waterIntakeMl={waterIntakeMl}
+            dailyWaterGoalMl={settings.dailyWaterGoalMl}
+            heartRate={displayHr}
+            restingHeartRate={snapshot.restingHeartRate}
+            bleConnected={sensors.bleConnected}
+            weather={weather}
+            continuousScreenMinutes={continuousScreenMinutes}
+            notificationPermission={notificationPermission}
+            stepsLiveActive={isNativeMobile() || sensors.accelerometerActive}
+            cadenceSpm={sensors.cadenceSpm}
+            browserNeedsMotionTap={browserNeedsMotionTap}
+            onEnableAccelerometer={onEnableAccelerometer ?? onRetryAccelerometer}
+            onGrantWidgetAccess={onGrantWidgetAccess}
+            onRequestLockScreenPermission={onRequestLockScreenPermission}
+            onRevokeWidgetAccess={onRevokeWidgetAccess}
+            onOpenGuide={onOpenGuide}
+          />
+
+          {/* Sage Announcements Always Visible in Summary Area */}
+          <HealthAdvisorPanel
+            displayMode="summary"
+            telemetry={advisorTelemetry}
+            analysis={advisorAnalysis}
+            analyzing={advisorAnalyzing}
+            analyzeError={advisorError}
+            chatMessages={advisorMessages}
+            savedSessions={savedSageSessions}
+            isOnline={isOnline}
+            savedChatsRefreshing={savedChatsRefreshing}
+            chatLoading={advisorChatLoading}
+            chatError={advisorChatError}
+            sageAuthState={sageAuthState}
+            onRequireSignIn={onRequireSignIn}
+            onRequireEmailVerification={onRequireEmailVerification}
+            onRunAnalysis={onRunAdvisor}
+            onSendMessage={onSendAdvisorMessage}
+            onExecuteSageAction={onExecuteSageAction}
+            onClearChatError={onClearChatError}
+            onArchiveChat={onArchiveSageChat}
+            onRefreshSavedChats={onRefreshSavedSageChats}
+            onOpenChatSpace={() => openSpace('sage')}
+          />
+
+          {/* Live Animated Health Tool Spaces */}
+          <ToolSpaceLauncherGrid
+            heading="Open a Health Space"
+            subheading="Pick any card to log figures or chat with Sage"
+            items={toolItems}
+            onSelect={openSpace}
+          />
+        </>
+      )}
+    </div>
+  );
+}

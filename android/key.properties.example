@@ -1,0 +1,7 @@
+# Copy this file to android/key.properties (ignored by git) before building a signed Play Store release bundle.
+# Generate your upload keystore offline with:
+# keytool -genkey -v -keystore android/app/terra-daily-upload.jks -keyalg RSA -keysize 2048 -validity 10000 -alias terra-daily-upload
+storePassword=REPLACE_WITH_STORE_PASSWORD
+keyPassword=REPLACE_WITH_KEY_PASSWORD
+keyAlias=terra-daily-upload
+storeFile=terra-daily-upload.jks

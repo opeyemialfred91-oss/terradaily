@@ -1,0 +1,12 @@
+{
+  "projectId": "terra-daily",
+  "appId": "1:849157498917:web:1468112c668b2ea55cb7cc",
+  "apiKey": "AIzaSyDEUDpxez0_3HuVaiXRL0XcLkiZeQVFoBo",
+  "authDomain": "terra-daily.firebaseapp.com",
+  "firestoreDatabaseId": "telemetry-sync",
+  "storageBucket": "terra-daily.firebasestorage.app",
+  "messagingSenderId": "849157498917",
+  "measurementId": "G-C1830DLMJ4",
+  "oAuthClientId": "849157498917-1v5iudlvd3eiov85eianqdg9hj16p7u3.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
+}

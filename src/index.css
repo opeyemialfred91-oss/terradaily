@@ -1,0 +1,612 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Fredoka", ui-sans-serif, system-ui, sans-serif;
+  --font-botanical: "Fraunces", "Fredoka", Georgia, serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  /* Warm Ivory Parchment & Botanical Forest Neutral Ramp */
+  --color-slate-50: #FAF8F3;
+  --color-slate-100: #F3EFE3;
+  --color-slate-200: #E5DEC9;
+  --color-slate-300: #CFC6AD;
+  --color-slate-400: #90A092;
+  --color-slate-500: #637567;
+  --color-slate-600: #465B4D;
+  --color-slate-700: #2B4535;
+  --color-slate-800: #1A3325;
+  --color-slate-900: #0E2318;
+  --color-slate-950: #07140D;
+
+  /* Botanical Deep Forest Green Brand Ramp */
+  --color-emerald-50: #EEF7F1;
+  --color-emerald-100: #D7EDE0;
+  --color-emerald-200: #B0DBC2;
+  --color-emerald-300: #7CD19E;
+  --color-emerald-400: #42BA76;
+  --color-emerald-500: #1D7A46;
+  --color-emerald-600: #14532D;
+  --color-emerald-700: #0F4022;
+  --color-emerald-800: #0B2E19;
+  --color-emerald-900: #082012;
+  --color-emerald-950: #05150B;
+
+  /* Burnished Metallic Gold Accent Ramp */
+  --color-amber-50: #FBF7EB;
+  --color-amber-100: #F5EACF;
+  --color-amber-200: #EAD39C;
+  --color-amber-300: #DFBC68;
+  --color-amber-400: #D4A438;
+  --color-amber-500: #BA871F;
+  --color-amber-600: #996B14;
+  --color-amber-700: #78520E;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    color-scheme: light dark;
+  }
+
+  html.dark body {
+    letter-spacing: 0.004em;
+  }
+
+  h1, h2, h3, h4, .font-display,
+  header,
+  nav,
+  [aria-label="Date and workspace controls"] {
+    font-family: var(--font-display);
+  }
+
+  h1, h2, h3, h4, .font-display {
+    letter-spacing: -0.01em;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@keyframes terraBadgeIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.82) translateY(6px);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.04) translateY(-1px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes terraArcSweep {
+  0% {
+    stroke-dashoffset: 840;
+    opacity: 0.3;
+  }
+  100% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+}
+
+@keyframes terraPulseTrace {
+  0% {
+    stroke-dashoffset: 480;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes terraWordmarkIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes terraGentleBreath {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.28;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.55;
+  }
+}
+
+@keyframes sageSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes sageSlideProgress {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes ecgTraceFlow {
+  0% {
+    stroke-dashoffset: 180;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.animate-terra-badge {
+  animation: terraBadgeIn 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-terra-arc {
+  stroke-dasharray: 840;
+  animation: terraArcSweep 0.75s cubic-bezier(0.22, 1, 0.36, 1) 0.1s both;
+}
+
+.animate-terra-pulse {
+  stroke-dasharray: 480;
+  animation: terraPulseTrace 0.65s cubic-bezier(0.22, 1, 0.36, 1) 0.38s both;
+}
+
+.animate-terra-wordmark {
+  animation: terraWordmarkIn 0.45s cubic-bezier(0.22, 1, 0.36, 1) 0.3s both;
+}
+
+.animate-terra-breath {
+  animation: terraGentleBreath 3.2s ease-in-out 1s infinite;
+}
+
+.animate-sage-slide {
+  animation: sageSlideIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-sage-progress {
+  transform-origin: left center;
+  animation: sageSlideProgress 5.5s linear forwards;
+}
+
+.animate-ecg-trace {
+  stroke-dasharray: 180;
+  animation: ecgTraceFlow 2.6s linear infinite;
+}
+
+@keyframes zodiacOrbitSpin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes zodiacOrbitReverse {
+  0% {
+    transform: rotate(360deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes zodiacGlyphFloat {
+  0%, 100% {
+    transform: scale(1) translateY(0px);
+    opacity: 0.94;
+  }
+  50% {
+    transform: scale(1.07) translateY(-0.5px);
+    opacity: 1;
+  }
+}
+
+@keyframes zodiacGlowPulse {
+  0%, 100% {
+    transform: scale(0.92);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 0.95;
+  }
+}
+
+.animate-zodiac-orbit {
+  transform-box: view-box;
+  transform-origin: 18px 18px;
+  animation: zodiacOrbitSpin 16s linear infinite;
+}
+
+.animate-zodiac-counter {
+  transform-box: view-box;
+  transform-origin: 18px 18px;
+  animation: zodiacOrbitReverse 11s linear infinite;
+}
+
+.animate-zodiac-glyph {
+  transform-box: view-box;
+  transform-origin: 18px 18px;
+  animation: zodiacGlyphFloat 3.4s ease-in-out infinite;
+}
+
+.animate-zodiac-glow {
+  transform-box: view-box;
+  transform-origin: 18px 18px;
+  animation: zodiacGlowPulse 3.4s ease-in-out infinite;
+}
+
+@keyframes leafSway {
+  0%, 100% {
+    transform: rotate(-4deg) translateY(0px);
+  }
+  50% {
+    transform: rotate(5deg) translateY(-2px);
+  }
+}
+
+@keyframes natureFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes sunBreath {
+  0%, 100% {
+    transform: scale(0.96);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.06);
+    opacity: 1;
+  }
+}
+
+.animate-leaf-sway {
+  transform-origin: bottom center;
+  animation: leafSway 3.6s ease-in-out infinite;
+}
+
+.animate-nature-float {
+  animation: natureFloat 3.2s ease-in-out infinite;
+}
+
+.animate-sun-breath {
+  animation: sunBreath 3.8s ease-in-out infinite;
+}
+
+@keyframes funOptionPop {
+  0% {
+    transform: scale(0.975);
+  }
+  55% {
+    transform: scale(1.022);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+@keyframes funIconWiggle {
+  0% {
+    transform: rotate(0deg) scale(1);
+  }
+  28% {
+    transform: rotate(-10deg) scale(1.1);
+  }
+  65% {
+    transform: rotate(7deg) scale(1.07);
+  }
+  100% {
+    transform: rotate(0deg) scale(1);
+  }
+}
+
+@keyframes funStepEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.988);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes funSparkleTwinkle {
+  0%, 100% {
+    transform: scale(0.92) rotate(-6deg);
+    opacity: 0.78;
+  }
+  50% {
+    transform: scale(1.14) rotate(8deg);
+    opacity: 1;
+  }
+}
+
+.animate-fun-step {
+  animation: funStepEnter 0.34s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.animate-fun-pop {
+  animation: funOptionPop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.animate-fun-sparkle {
+  animation: funSparkleTwinkle 2.8s ease-in-out infinite;
+}
+
+.fun-option-card {
+  transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    border-color 180ms ease, background-color 180ms ease, box-shadow 180ms ease;
+  will-change: transform;
+}
+
+.fun-option-card:hover,
+.fun-option-card:focus-visible {
+  transform: translateY(-2px) scale(1.014);
+}
+
+.fun-option-card:active {
+  transform: translateY(0) scale(0.975);
+}
+
+.fun-option-card:hover .fun-option-icon,
+.fun-option-card:focus-visible .fun-option-icon {
+  animation: funIconWiggle 0.52s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes toolDropletBob {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+    opacity: 0.9;
+  }
+  50% {
+    transform: translateY(-3px) scale(1.06);
+    opacity: 1;
+  }
+}
+
+@keyframes toolFlameDance {
+  0%, 100% {
+    transform: translateY(0px) scale(1) rotate(-2deg);
+    opacity: 0.92;
+  }
+  50% {
+    transform: translateY(-2.5px) scale(1.07) rotate(3deg);
+    opacity: 1;
+  }
+}
+
+@keyframes toolChimeSwing {
+  0%, 100% {
+    transform: rotate(-6deg);
+  }
+  50% {
+    transform: rotate(6deg);
+  }
+}
+
+@keyframes toolOrbitSpinSlow {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.animate-tool-droplet {
+  animation: toolDropletBob 2.6s ease-in-out infinite;
+}
+
+.animate-tool-flame {
+  transform-origin: bottom center;
+  animation: toolFlameDance 2.3s ease-in-out infinite;
+}
+
+.animate-tool-chime {
+  transform-origin: top center;
+  animation: toolChimeSwing 2.8s ease-in-out infinite;
+}
+
+.animate-tool-orbit {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: toolOrbitSpinSlow 14s linear infinite;
+}
+
+@keyframes toolWaveSlide {
+  0%, 100% {
+    transform: translateX(-4px);
+  }
+  50% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes toolBubbleRise {
+  0% {
+    transform: translateY(4px) scale(0.75);
+    opacity: 0.25;
+  }
+  50% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(-7px) scale(1.1);
+    opacity: 0;
+  }
+}
+
+@keyframes toolSteamRise {
+  0%, 100% {
+    transform: translateY(2px) scaleX(0.94);
+    opacity: 0.4;
+  }
+  50% {
+    transform: translateY(-4px) scaleX(1.06);
+    opacity: 0.95;
+  }
+}
+
+@keyframes toolRadarPing {
+  0% {
+    transform: scale(0.72);
+    opacity: 0.85;
+  }
+  80%, 100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+@keyframes toolClockSweep {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes toolStepBounce {
+  0%, 100% {
+    transform: translateY(0px) scale(1);
+    opacity: 0.82;
+  }
+  50% {
+    transform: translateY(-3.5px) scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes toolNeedleSwing {
+  0%, 100% {
+    transform: rotate(-22deg);
+  }
+  50% {
+    transform: rotate(22deg);
+  }
+}
+
+@keyframes toolBarPulse {
+  0%, 100% {
+    transform: scaleY(0.72);
+  }
+  50% {
+    transform: scaleY(1.08);
+  }
+}
+
+.animate-tool-wave {
+  animation: toolWaveSlide 2.6s ease-in-out infinite;
+}
+
+.animate-tool-bubble-1 {
+  animation: toolBubbleRise 2.2s ease-in infinite;
+}
+
+.animate-tool-bubble-2 {
+  animation: toolBubbleRise 2.8s ease-in 0.8s infinite;
+}
+
+.animate-tool-steam-1 {
+  animation: toolSteamRise 2.6s ease-in-out infinite;
+}
+
+.animate-tool-steam-2 {
+  animation: toolSteamRise 2.6s ease-in-out 0.9s infinite;
+}
+
+.animate-tool-radar {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: toolRadarPing 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+}
+
+.animate-tool-clock-hand {
+  transform-box: view-box;
+  transform-origin: 32px 34px;
+  animation: toolClockSweep 7s linear infinite;
+}
+
+.animate-tool-step-left {
+  animation: toolStepBounce 1.4s ease-in-out infinite;
+}
+
+.animate-tool-step-right {
+  animation: toolStepBounce 1.4s ease-in-out 0.7s infinite;
+}
+
+.animate-tool-needle {
+  transform-box: view-box;
+  transform-origin: 32px 36px;
+  animation: toolNeedleSwing 2.8s ease-in-out infinite;
+}
+
+.animate-tool-bar-1 {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: toolBarPulse 2.1s ease-in-out infinite;
+}
+
+.animate-tool-bar-2 {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: toolBarPulse 2.1s ease-in-out 0.45s infinite;
+}
+
+.animate-tool-bar-3 {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: toolBarPulse 2.1s ease-in-out 0.9s infinite;
+}
+
+.sage-video-feather {
+  -webkit-mask-image: radial-gradient(closest-side, #000 56%, rgba(0, 0, 0, 0.84) 74%, transparent 100%);
+  mask-image: radial-gradient(closest-side, #000 56%, rgba(0, 0, 0, 0.84) 74%, transparent 100%);
+}
+
+.sage-video-blend {
+  filter: brightness(1.03) contrast(1.05);
+  mix-blend-mode: multiply;
+}
+
+.dark .sage-video-blend {
+  filter: brightness(0.95) contrast(1.04) saturate(0.92);
+  mix-blend-mode: normal;
+}
+

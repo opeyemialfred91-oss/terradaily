@@ -1,0 +1,1337 @@
+{
+  "entities": {
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "User profile preferences, daily wellness and usage targets, and sync configuration.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dailyStepGoal": {
+          "type": "number",
+          "description": "Daily walking step target (1,000 to 100,000 steps)."
+        },
+        "dailyWaterGoalMl": {
+          "type": "number",
+          "description": "Daily water hydration target in milliliters (500 to 10,000 ml)."
+        },
+        "dailyScreenLimitMin": {
+          "type": "number",
+          "description": "Daily total screen time budget in minutes (15 to 1440)."
+        },
+        "dailyDataCapMb": {
+          "type": "number",
+          "description": "Daily cellular mobile data budget in MB (50 to 500000)."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["dark", "light"],
+          "description": "Preferred UI color theme."
+        },
+        "deviceName": {
+          "type": "string",
+          "description": "User label for the monitored handset.",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Preferred name or nickname Terra Daily uses to greet the user.",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "phoneNumber": {
+          "type": "string",
+          "description": "Optional user phone number for profile preferences.",
+          "minLength": 0,
+          "maxLength": 32
+        },
+        "sensorAutoSync": {
+          "type": "boolean",
+          "description": "Whether live motion sensors sync automatically when active."
+        },
+        "birthday": {
+          "type": "string",
+          "description": "Optional user birth date in ISO YYYY-MM-DD format or empty string.",
+          "minLength": 0,
+          "maxLength": 10
+        },
+        "bio": {
+          "type": "string",
+          "description": "Optional short profile bio.",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "avatarColor": {
+          "type": "string",
+          "description": "Hex color token for profile badge.",
+          "minLength": 4,
+          "maxLength": 16
+        },
+        "socialInstagram": {
+          "type": "string",
+          "description": "Instagram handle or profile URL.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "socialX": {
+          "type": "string",
+          "description": "X (Twitter) handle or profile URL.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "socialStrava": {
+          "type": "string",
+          "description": "Strava athlete handle or URL.",
+          "minLength": 0,
+          "maxLength": 80
+        },
+        "socialWebsite": {
+          "type": "string",
+          "description": "Personal website or link.",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "dailyAffirmation": {
+          "type": "string",
+          "description": "User's daily words of affirmation text.",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "dailyAffirmationDateKey": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD when the daily affirmation was set, or empty string.",
+          "minLength": 0,
+          "maxLength": 10,
+          "pattern": "^(|\\d{4}-\\d{2}-\\d{2})$"
+        },
+        "affirmationWidgetAllowed": {
+          "type": "boolean",
+          "description": "Explicit user permission to display daily affirmation on the Home widget."
+        },
+        "lockScreenAffirmationAllowed": {
+          "type": "boolean",
+          "description": "Explicit user permission to display daily affirmation via lock-screen notification."
+        },
+        "sageChatAutoCloseMin": {
+          "type": "number",
+          "description": "Minutes of inactivity before active Sage chat closes into Saved Chats (1 to 60)."
+        },
+        "sageChatClosedAtMs": {
+          "type": "number",
+          "description": "Epoch milliseconds timestamp of the last closed or archived Sage chat session."
+        },
+        "avatarPhotoDataUrl": {
+          "type": "string",
+          "description": "Compressed client-uploaded JPEG/PNG/WebP base64 profile photo data URL or empty string.",
+          "minLength": 0,
+          "maxLength": 140000
+        },
+        "onboardingCompleted": {
+          "type": "boolean",
+          "description": "Whether the user completed the multi-step onboarding flow."
+        },
+        "onboardingGoals": {
+          "type": "array",
+          "description": "Selected onboarding goal identifiers used to personalize home billboard weighting, up to 8."
+        },
+        "healthCheckInFrequency": {
+          "type": "string",
+          "enum": ["", "hourly", "daily", "weekly", "monthly_yearly"],
+          "description": "Preferred cadence for following up on health progress."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last settings update."
+        }
+      },
+      "required": [
+        "uid",
+        "dailyStepGoal",
+        "dailyWaterGoalMl",
+        "dailyScreenLimitMin",
+        "dailyDataCapMb",
+        "theme",
+        "deviceName",
+        "nickname",
+        "phoneNumber",
+        "sensorAutoSync",
+        "birthday",
+        "bio",
+        "avatarColor",
+        "socialInstagram",
+        "socialX",
+        "socialStrava",
+        "socialWebsite",
+        "dailyAffirmation",
+        "dailyAffirmationDateKey",
+        "affirmationWidgetAllowed",
+        "lockScreenAffirmationAllowed",
+        "sageChatAutoCloseMin",
+        "sageChatClosedAtMs",
+        "avatarPhotoDataUrl",
+        "onboardingCompleted",
+        "onboardingGoals",
+        "healthCheckInFrequency",
+        "updatedAt"
+      ]
+    },
+    "TrackedAppConfig": {
+      "title": "TrackedAppConfig",
+      "description": "Installed phone application metadata and per-app daily usage/data limits.",
+      "type": "object",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "description": "Stable application identifier.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Display name of the phone application.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "packageName": {
+          "type": "string",
+          "description": "Package or bundle identifier (e.g., com.spotify.music).",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Social",
+            "Productivity",
+            "Streaming",
+            "Messaging",
+            "Navigation",
+            "Fitness",
+            "Gaming",
+            "Utilities"
+          ],
+          "description": "Application category."
+        },
+        "dailyTimeLimitMin": {
+          "type": "number",
+          "description": "Optional daily screen time cap in minutes (0 means unlimited)."
+        },
+        "dailyDataCapMb": {
+          "type": "number",
+          "description": "Optional daily mobile data cap in MB (0 means unlimited)."
+        },
+        "accentColor": {
+          "type": "string",
+          "description": "Hex color token for charts.",
+          "minLength": 4,
+          "maxLength": 16
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "appId",
+        "ownerId",
+        "name",
+        "packageName",
+        "category",
+        "dailyTimeLimitMin",
+        "dailyDataCapMb",
+        "accentColor",
+        "updatedAt"
+      ]
+    },
+    "DailySnapshot": {
+      "title": "DailySnapshot",
+      "description": "24-hour aggregated phone usage, mobile data, walking steps, and health sensor telemetry for one calendar day.",
+      "type": "object",
+      "properties": {
+        "dateKey": {
+          "type": "string",
+          "description": "ISO calendar date YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "totalSteps": {
+          "type": "number",
+          "description": "Total walking steps recorded in the 24-hour window."
+        },
+        "distanceKm": {
+          "type": "number",
+          "description": "Estimated walking/running distance in kilometers."
+        },
+        "activeMinutes": {
+          "type": "number",
+          "description": "Active movement minutes recorded by sensors."
+        },
+        "caloriesKcal": {
+          "type": "number",
+          "description": "Active kilocalories burned."
+        },
+        "avgHeartRate": {
+          "type": "number",
+          "description": "Average heart rate in BPM."
+        },
+        "restingHeartRate": {
+          "type": "number",
+          "description": "Resting heart rate in BPM."
+        },
+        "totalScreenMinutes": {
+          "type": "number",
+          "description": "Total screen-on time across all apps in minutes."
+        },
+        "totalMobileDataMb": {
+          "type": "number",
+          "description": "Total cellular mobile data consumed in MB."
+        },
+        "totalWifiDataMb": {
+          "type": "number",
+          "description": "Total Wi-Fi data consumed in MB."
+        },
+        "hourlySteps": {
+          "type": "array",
+          "description": "24-element hourly step counts (00:00 to 23:00)."
+        },
+        "hourlyScreenMinutes": {
+          "type": "array",
+          "description": "24-element hourly screen time in minutes (00:00 to 23:00)."
+        },
+        "hourlyMobileDataMb": {
+          "type": "array",
+          "description": "24-element hourly cellular data in MB (00:00 to 23:00)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last sync."
+        }
+      },
+      "required": [
+        "dateKey",
+        "ownerId",
+        "totalSteps",
+        "distanceKm",
+        "activeMinutes",
+        "caloriesKcal",
+        "avgHeartRate",
+        "restingHeartRate",
+        "totalScreenMinutes",
+        "totalMobileDataMb",
+        "totalWifiDataMb",
+        "hourlySteps",
+        "hourlyScreenMinutes",
+        "hourlyMobileDataMb",
+        "updatedAt"
+      ]
+    },
+    "AppDailyUsage": {
+      "title": "AppDailyUsage",
+      "description": "Per-app 24-hour screen time, foreground/background mobile data, Wi-Fi data, and hourly distribution.",
+      "type": "object",
+      "properties": {
+        "appId": {
+          "type": "string",
+          "description": "Application identifier matching TrackedAppConfig.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "ISO calendar date YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "App display name.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Social",
+            "Productivity",
+            "Streaming",
+            "Messaging",
+            "Navigation",
+            "Fitness",
+            "Gaming",
+            "Utilities"
+          ],
+          "description": "App category."
+        },
+        "screenMinutes": {
+          "type": "number",
+          "description": "Total foreground time in minutes over 24 hours."
+        },
+        "foregroundDataMb": {
+          "type": "number",
+          "description": "Foreground cellular mobile data in MB."
+        },
+        "backgroundDataMb": {
+          "type": "number",
+          "description": "Background cellular mobile data in MB."
+        },
+        "wifiDataMb": {
+          "type": "number",
+          "description": "Wi-Fi data consumed in MB."
+        },
+        "launches": {
+          "type": "number",
+          "description": "Number of times the app was opened in 24 hours."
+        },
+        "hourlyMinutes": {
+          "type": "array",
+          "description": "24-element hourly screen minutes."
+        },
+        "hourlyDataMb": {
+          "type": "array",
+          "description": "24-element hourly cellular data in MB."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "appId",
+        "dateKey",
+        "ownerId",
+        "name",
+        "category",
+        "screenMinutes",
+        "foregroundDataMb",
+        "backgroundDataMb",
+        "wifiDataMb",
+        "launches",
+        "hourlyMinutes",
+        "hourlyDataMb",
+        "updatedAt"
+      ]
+    },
+    "WellnessProfile": {
+      "title": "WellnessProfile",
+      "description": "Body measurements for BMI/WHR/BMR calculations and saved weather city coordinates.",
+      "type": "object",
+      "properties": {
+        "profileId": {
+          "type": "string",
+          "description": "Profile identifier (default).",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "weightKg": { "type": "number", "description": "Body weight in kilograms." },
+        "heightCm": { "type": "number", "description": "Height in centimeters." },
+        "waistCm": { "type": "number", "description": "Waist circumference in centimeters." },
+        "hipCm": { "type": "number", "description": "Hip circumference in centimeters." },
+        "age": { "type": "number", "description": "Age in years for BMR estimation." },
+        "sex": {
+          "type": "string",
+          "enum": ["male", "female", "non-binary"],
+          "description": "Gender selection for wellness calculations and Sage voice tuning."
+        },
+        "weatherCity": {
+          "type": "string",
+          "description": "Saved city name for weather updates.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "weatherLat": { "type": "number", "description": "Latitude for weather forecast." },
+        "weatherLon": { "type": "number", "description": "Longitude for weather forecast." },
+        "lockedWeatherCity": {
+          "type": "string",
+          "description": "Permanently locked default location name once GPS permission is granted.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "lockedWeatherLat": { "type": "number", "description": "Locked default GPS latitude." },
+        "lockedWeatherLon": { "type": "number", "description": "Locked default GPS longitude." },
+        "weatherLocationLocked": {
+          "type": "boolean",
+          "description": "Whether the default weather location is permanently locked to the user's granted GPS coordinates."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update."
+        }
+      },
+      "required": [
+        "profileId",
+        "ownerId",
+        "weightKg",
+        "heightCm",
+        "waistCm",
+        "hipCm",
+        "age",
+        "sex",
+        "weatherCity",
+        "weatherLat",
+        "weatherLon",
+        "updatedAt"
+      ]
+    },
+    "PlannerTask": {
+      "title": "PlannerTask",
+      "description": "Scheduled daily task with alarm time and completion state.",
+      "type": "object",
+      "properties": {
+        "taskId": {
+          "type": "string",
+          "description": "Unique task identifier.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Task title.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "timeHHMM": {
+          "type": "string",
+          "description": "24-hour alarm time HH:MM.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional task notes.",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "alarmEnabled": { "type": "boolean", "description": "Whether the alarm is armed." },
+        "completed": { "type": "boolean", "description": "Whether the task is finished." },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": [
+        "taskId",
+        "ownerId",
+        "dateKey",
+        "title",
+        "timeHHMM",
+        "notes",
+        "alarmEnabled",
+        "completed",
+        "updatedAt"
+      ]
+    },
+    "CalorieLog": {
+      "title": "CalorieLog",
+      "description": "Daily food calorie intake or manual workout calorie burn entry.",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "description": "Unique calorie entry identifier.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "label": {
+          "type": "string",
+          "description": "Food item or workout description.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "entryType": {
+          "type": "string",
+          "enum": ["intake", "burn"],
+          "description": "Calorie intake vs workout burn."
+        },
+        "calories": { "type": "number", "description": "Calories in kcal." },
+        "category": {
+          "type": "string",
+          "enum": ["Breakfast", "Lunch", "Dinner", "Snack", "Workout"],
+          "description": "Meal or workout category."
+        },
+        "portion": {
+          "type": "string",
+          "description": "Portion size entered by the user (e.g. 1 plate, 250g).",
+          "minLength": 0,
+          "maxLength": 100
+        },
+        "notes": {
+          "type": "string",
+          "description": "Calorie breakdown or meal/workout note.",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": [
+        "logId",
+        "ownerId",
+        "dateKey",
+        "label",
+        "entryType",
+        "calories",
+        "category",
+        "portion",
+        "notes",
+        "updatedAt"
+      ]
+    },
+    "WaterLog": {
+      "title": "WaterLog",
+      "description": "Daily water or hydration drink intake entry logged toward the user's daily hydration goal.",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "description": "Unique hydration log identifier.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "amountMl": {
+          "type": "number",
+          "description": "Fluid intake volume in milliliters (10 to 5000 ml)."
+        },
+        "drinkLabel": {
+          "type": "string",
+          "description": "Drink label such as Water, Sparkling Water, or Herbal Tea.",
+          "minLength": 1,
+          "maxLength": 60
+        },
+        "fluidCategory": {
+          "type": "string",
+          "description": "Fluid classification modeling blood-fluid replenishment and blood-sugar load.",
+          "enum": [
+            "plain_water",
+            "electrolyte_ors",
+            "herbal_unsweetened_tea",
+            "milk_dairy_alt",
+            "coffee_caffeinated",
+            "fruit_juice",
+            "sweetened_soda",
+            "alcohol"
+          ]
+        },
+        "alcoholAbvPct": {
+          "type": "number",
+          "description": "Optional alcohol by volume percentage (0 to 95)."
+        },
+        "caffeineMg": {
+          "type": "number",
+          "description": "Optional estimated caffeine content in milligrams (0 to 1000)."
+        },
+        "sugarGPer100Ml": {
+          "type": "number",
+          "description": "Optional calculated sugar concentration in grams per 100 ml (0 to 60)."
+        },
+        "hydrationFactorOverride": {
+          "type": "number",
+          "description": "Optional net blood-fluid hydration multiplier computed from fluid class answers (-3 to 1.5)."
+        },
+        "intakeDetailsSummary": {
+          "type": "string",
+          "description": "Optional summary of fluid-specific intake parameters (e.g. ABV%, mixer, dilution, strength).",
+          "minLength": 0,
+          "maxLength": 120
+        },
+        "timeHHMM": {
+          "type": "string",
+          "description": "24-hour intake timestamp HH:MM.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^\\d{2}:\\d{2}$"
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional hydration note.",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": [
+        "logId",
+        "ownerId",
+        "dateKey",
+        "amountMl",
+        "drinkLabel",
+        "timeHHMM",
+        "notes",
+        "updatedAt"
+      ]
+    },
+    "SageChatMessage": {
+      "title": "SageChatMessage",
+      "description": "Persisted user symptom note, follow-up response, or Sage guidance turn.",
+      "type": "object",
+      "properties": {
+        "messageId": {
+          "type": "string",
+          "description": "Unique Sage chat message identifier.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "model"],
+          "description": "Author role (user or Sage model)."
+        },
+        "text": {
+          "type": "string",
+          "description": "Message body or symptom entry.",
+          "minLength": 1,
+          "maxLength": 2500
+        },
+        "timestampLabel": {
+          "type": "string",
+          "description": "Formatted local display timestamp.",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "createdAtMs": {
+          "type": "number",
+          "description": "Epoch milliseconds for chronological sorting."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": [
+        "messageId",
+        "ownerId",
+        "dateKey",
+        "role",
+        "text",
+        "timestampLabel",
+        "createdAtMs",
+        "updatedAt"
+      ]
+    },
+    "SageAnalysisReport": {
+      "title": "SageAnalysisReport",
+      "description": "Saved Sage structured wellness assessment and recommendations for a user.",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "description": "Unique report identifier (e.g. rep_2026-12-06).",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "overallStatus": {
+          "type": "string",
+          "enum": ["optimal", "attention", "flagged"],
+          "description": "Overall Sage status rating."
+        },
+        "headline": {
+          "type": "string",
+          "description": "Assessment headline.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "summary": {
+          "type": "string",
+          "description": "Summary grounded in the user's metrics.",
+          "minLength": 1,
+          "maxLength": 1500
+        },
+        "flagEntries": {
+          "type": "array",
+          "description": "Serialized metric flags (severity||metric||observation), up to 12."
+        },
+        "doMore": {
+          "type": "array",
+          "description": "Habits or actions to increase, up to 8."
+        },
+        "doLess": {
+          "type": "array",
+          "description": "Habits or exposures to reduce, up to 8."
+        },
+        "symptomFollowUpQuestions": {
+          "type": "array",
+          "description": "Targeted symptom check-in questions, up to 8."
+        },
+        "professionalReminder": {
+          "type": "string",
+          "description": "Healthcare guidance reminder.",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": [
+        "reportId",
+        "ownerId",
+        "dateKey",
+        "overallStatus",
+        "headline",
+        "summary",
+        "flagEntries",
+        "doMore",
+        "doLess",
+        "symptomFollowUpQuestions",
+        "professionalReminder",
+        "updatedAt"
+      ]
+    },
+    "LongTermGoal": {
+      "title": "LongTermGoal",
+      "description": "Monthly or yearly personal health, fitness, nutrition, or screen-balance goal with weekly reminder tracking.",
+      "type": "object",
+      "properties": {
+        "goalId": {
+          "type": "string",
+          "description": "Unique goal identifier.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "periodType": {
+          "type": "string",
+          "enum": ["month", "year"],
+          "description": "Goal timeframe."
+        },
+        "periodKey": {
+          "type": "string",
+          "description": "YYYY-MM for monthly goals or YYYY for yearly goals.",
+          "minLength": 4,
+          "maxLength": 7,
+          "pattern": "^(\\d{4}-\\d{2}|\\d{4})$"
+        },
+        "title": {
+          "type": "string",
+          "description": "Short goal headline.",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Fitness", "Nutrition", "Screen Balance", "Weight & Body", "Habit"],
+          "description": "Goal focus area."
+        },
+        "targetDescription": {
+          "type": "string",
+          "description": "Measurable target description.",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "progressPct": {
+          "type": "number",
+          "description": "Self-reported completion percentage (0 to 100)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["on_track", "struggling", "completed"],
+          "description": "Current goal state."
+        },
+        "lastRemindedWeek": {
+          "type": "string",
+          "description": "ISO week key YYYY-Www of the last weekly reminder or empty string.",
+          "minLength": 0,
+          "maxLength": 10
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional obstacle or milestone notes.",
+          "minLength": 0,
+          "maxLength": 300
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": [
+        "goalId",
+        "ownerId",
+        "periodType",
+        "periodKey",
+        "title",
+        "category",
+        "targetDescription",
+        "progressPct",
+        "status",
+        "lastRemindedWeek",
+        "notes",
+        "updatedAt"
+      ]
+    },
+    "FriendProfile": {
+      "title": "FriendProfile",
+      "description": "Public shareable friend card without PII email, plus opt-in sharing toggles.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "nickname": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "avatarColor": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "friendCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "bio": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "shareCalories": { "type": "boolean" },
+        "shareSteps": { "type": "boolean" },
+        "shareScreenTime": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "nickname",
+        "avatarColor",
+        "friendCode",
+        "bio",
+        "shareCalories",
+        "shareSteps",
+        "shareScreenTime",
+        "updatedAt"
+      ]
+    },
+    "FriendCodeIndex": {
+      "title": "FriendCodeIndex",
+      "description": "Exact-match lookup from shareable Friend Code to UID.",
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9_\\-]+$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "uid", "displayName", "updatedAt"]
+    },
+    "FriendEmailIndex": {
+      "title": "FriendEmailIndex",
+      "description": "SHA-256 hashed email lookup to UID without storing plaintext email PII.",
+      "type": "object",
+      "properties": {
+        "emailHash": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["emailHash", "uid", "updatedAt"]
+    },
+    "SharedFriendMetrics": {
+      "title": "SharedFriendMetrics",
+      "description": "Opt-in wellness transparency snapshot readable only by accepted friends.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "caloriesTaken": { "type": "number" },
+        "caloriesBurnt": { "type": "number" },
+        "steps": { "type": "number" },
+        "stepGoal": { "type": "number" },
+        "screenMinutes": { "type": "number" },
+        "mealHighlight": { "type": "string", "minLength": 0, "maxLength": 140 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "dateKey",
+        "caloriesTaken",
+        "caloriesBurnt",
+        "steps",
+        "stepGoal",
+        "screenMinutes",
+        "mealHighlight",
+        "updatedAt"
+      ]
+    },
+    "FriendshipRecord": {
+      "title": "FriendshipRecord",
+      "description": "Canonical bilateral friend request and accepted friendship record.",
+      "type": "object",
+      "properties": {
+        "pairId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "uidLow": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uidHigh": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "participants": { "type": "array" },
+        "requesterUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recipientUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requesterName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "recipientName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["pending", "accepted"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "pairId",
+        "uidLow",
+        "uidHigh",
+        "participants",
+        "requesterUid",
+        "recipientUid",
+        "requesterName",
+        "recipientName",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SharedGoal": {
+      "title": "SharedGoal",
+      "description": "Collaborative wellness goal planned between two accepted friends.",
+      "type": "object",
+      "properties": {
+        "goalId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "friendshipPairId": {
+          "type": "string",
+          "minLength": 3,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "participants": { "type": "array" },
+        "creatorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "periodType": { "type": "string", "enum": ["week", "month", "year"] },
+        "periodKey": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "targetDescription": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "progressLow": { "type": "number" },
+        "progressHigh": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "completed"] },
+        "lastNudgeMessage": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "lastNudgeBy": { "type": "string", "minLength": 0, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "goalId",
+        "friendshipPairId",
+        "participants",
+        "creatorUid",
+        "title",
+        "periodType",
+        "periodKey",
+        "targetDescription",
+        "progressLow",
+        "progressHigh",
+        "status",
+        "lastNudgeMessage",
+        "lastNudgeBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MeasurementLog": {
+      "title": "MeasurementLog",
+      "description": "Dated body measurement checkpoint for 12-month progress tracking (BMI, WHR, weight, height, waist, hip).",
+      "type": "object",
+      "properties": {
+        "logId": {
+          "type": "string",
+          "description": "Unique measurement entry identifier.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "ISO date YYYY-MM-DD.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "weightKg": { "type": "number", "description": "Body weight in kilograms (0 or 20 to 400)." },
+        "heightCm": { "type": "number", "description": "Height in centimeters (0 or 80 to 260)." },
+        "waistCm": { "type": "number", "description": "Waist circumference in centimeters (0 or 30 to 250)." },
+        "hipCm": { "type": "number", "description": "Hip circumference in centimeters (0 or 40 to 250)." },
+        "bmi": { "type": "number", "description": "Calculated BMI (0 to 100)." },
+        "whr": { "type": "number", "description": "Calculated waist-to-hip ratio (0 to 5)." },
+        "notes": {
+          "type": "string",
+          "description": "Optional measurement checkpoint note.",
+          "minLength": 0,
+          "maxLength": 200
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": [
+        "logId",
+        "ownerId",
+        "dateKey",
+        "weightKg",
+        "heightCm",
+        "waistCm",
+        "hipCm",
+        "bmi",
+        "whr",
+        "notes",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Owner-isolated user preferences and wellness/usage goals."
+    },
+    "/users/{userId}/trackedApps/{appId}": {
+      "schema": { "$ref": "#/entities/TrackedAppConfig" },
+      "description": "Catalog of tracked phone applications and per-app limits."
+    },
+    "/users/{userId}/dailySnapshots/{dateKey}": {
+      "schema": { "$ref": "#/entities/DailySnapshot" },
+      "description": "Daily 24-hour aggregated usage and health sensor metrics."
+    },
+    "/users/{userId}/dailySnapshots/{dateKey}/appUsages/{appId}": {
+      "schema": { "$ref": "#/entities/AppDailyUsage" },
+      "description": "Daily 24-hour per-app screen time and mobile data analytics."
+    },
+    "/users/{userId}/wellnessProfile/{profileId}": {
+      "schema": { "$ref": "#/entities/WellnessProfile" },
+      "description": "Body measurements (BMI, WHR, BMR) and weather location."
+    },
+    "/users/{userId}/plannerTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/PlannerTask" },
+      "description": "Daily scheduled tasks and alarm triggers."
+    },
+    "/users/{userId}/calorieLogs/{logId}": {
+      "schema": { "$ref": "#/entities/CalorieLog" },
+      "description": "Daily calories taken (with portions/notes) and extra workout calories burnt."
+    },
+    "/users/{userId}/waterLogs/{logId}": {
+      "schema": { "$ref": "#/entities/WaterLog" },
+      "description": "Daily water and hydration intake entries."
+    },
+    "/users/{userId}/measurementLogs/{logId}": {
+      "schema": { "$ref": "#/entities/MeasurementLog" },
+      "description": "Dated body measurement checkpoints for 12-month progress tracking."
+    },
+    "/users/{userId}/sageMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/SageChatMessage" },
+      "description": "Per-user Sage symptom check-ins and advisor chat turns."
+    },
+    "/users/{userId}/sageReports/{reportId}": {
+      "schema": { "$ref": "#/entities/SageAnalysisReport" },
+      "description": "Per-user saved Sage health assessments and personalized action history."
+    },
+    "/users/{userId}/longTermGoals/{goalId}": {
+      "schema": { "$ref": "#/entities/LongTermGoal" },
+      "description": "Per-user monthly and yearly wellness goals with weekly reminder state."
+    },
+    "/friendProfiles/{userId}": {
+      "schema": { "$ref": "#/entities/FriendProfile" },
+      "description": "Non-PII public friend card and opt-in transparency preferences."
+    },
+    "/friendCodes/{code}": {
+      "schema": { "$ref": "#/entities/FriendCodeIndex" },
+      "description": "Exact-match index mapping shareable Friend Codes to UIDs."
+    },
+    "/friendEmailIndex/{emailHash}": {
+      "schema": { "$ref": "#/entities/FriendEmailIndex" },
+      "description": "Hashed email lookup to UID without storing plaintext email PII."
+    },
+    "/friendProfiles/{userId}/sharedMetrics/{metricId}": {
+      "schema": { "$ref": "#/entities/SharedFriendMetrics" },
+      "description": "Opt-in calorie, step, and screen-time snapshot readable only by accepted friends."
+    },
+    "/friendships/{pairId}": {
+      "schema": { "$ref": "#/entities/FriendshipRecord" },
+      "description": "Bilateral friend requests and accepted friendships."
+    },
+    "/sharedGoals/{goalId}": {
+      "schema": { "$ref": "#/entities/SharedGoal" },
+      "description": "Shared goals and encouragement nudges planned between accepted friends."
+    }
+  }
+}
