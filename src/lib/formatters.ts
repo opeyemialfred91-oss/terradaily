@@ -39,3 +39,38 @@ export function formatDayPill(dateKey: string): { weekday: string; day: string }
 export function formatHourLabel(hour: number): string {
   return `${String(hour).padStart(2, '0')}:00`;
 }
+
+const CALORIE_CATEGORY_ORDER: Record<string, number> = {
+  Dinner: 4,
+  Snack: 3,
+  Lunch: 2,
+  Breakfast: 1,
+  Workout: 0,
+};
+
+function extractCalorieLogTimestamp(logId: string): number {
+  const match = /^cal_(\d{10,})/.exec(logId);
+  if (!match) return 0;
+  const parsed = Number(match[1]);
+  return Number.isFinite(parsed) ? parsed : 0;
+}
+
+export function sortCalorieLogsNewestFirst<
+  T extends { logId: string; dateKey: string; category?: string }
+>(logs: T[]): T[] {
+  return [...logs].sort((a, b) => {
+    const dateCmp = b.dateKey.localeCompare(a.dateKey);
+    if (dateCmp !== 0) return dateCmp;
+
+    const tsA = extractCalorieLogTimestamp(a.logId);
+    const tsB = extractCalorieLogTimestamp(b.logId);
+    if (tsA !== tsB) return tsB - tsA;
+
+    const catA = CALORIE_CATEGORY_ORDER[a.category ?? ''] ?? 0;
+    const catB = CALORIE_CATEGORY_ORDER[b.category ?? ''] ?? 0;
+    if (catA !== catB) return catB - catA;
+
+    return b.logId.localeCompare(a.logId);
+  });
+}
+

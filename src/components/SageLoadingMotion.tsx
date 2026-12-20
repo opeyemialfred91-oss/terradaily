@@ -42,7 +42,7 @@ function CrestWithOptionalVideo({
       <img
         src={TERRA_CREST_SRC}
         alt="Terra Daily crest"
-        className={`absolute inset-0 w-full h-full ${imgClass} bg-[#FAF8F3] transition-opacity duration-300 ${
+        className={`absolute inset-0 w-full h-full ${imgClass} bg-[#F6F5EF] transition-opacity duration-300 ${
           videoReady ? 'opacity-0' : 'opacity-100'
         }`}
       />
@@ -95,7 +95,7 @@ export function SageLoadingMotion({
     return (
       <span
         aria-hidden="true"
-        className={`relative inline-flex items-center justify-center w-5 h-5 rounded-full overflow-hidden shrink-0 bg-[#FAF8F3] ring-1 ring-amber-500/30 ${className}`}
+        className={`relative inline-flex items-center justify-center w-5 h-5 rounded-full overflow-hidden shrink-0 bg-[#F6F5EF] ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] ${className}`}
       >
         <img
           src={TERRA_CREST_SRC}
@@ -142,11 +142,11 @@ export function SageLoadingMotion({
           />
         </div>
         <div className="min-w-0">
-          <div className="font-botanical italic text-xs font-medium text-emerald-900 dark:text-amber-100 leading-snug">
+          <div className="font-[family-name:var(--font-botanical)] text-xs font-medium text-[#284B38] dark:text-[#F2F0E8] leading-snug">
             {message}
           </div>
           {submessage && (
-            <div className="text-[11px] text-slate-500 dark:text-slate-400 leading-snug">
+            <div className="text-[11px] text-[#525F54] dark:text-[#A9B7AA] leading-snug">
               {submessage}
             </div>
           )}
@@ -160,12 +160,12 @@ export function SageLoadingMotion({
       <div
         role="status"
         aria-live="polite"
-        className={`flex flex-col sm:flex-row items-center gap-3.5 rounded-2xl border border-[#E5DEC9] dark:border-emerald-800/70 bg-[#FAF8F3]/95 dark:bg-[#0D1F15]/92 px-4 py-3.5 text-center sm:text-left ${className}`}
+        className={`flex flex-col sm:flex-row items-center gap-3.5 rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5]/95 dark:bg-[#132018]/92 px-4 py-3.5 text-center sm:text-left ${className}`}
       >
         <div className="relative w-16 h-16 shrink-0 flex items-center justify-center">
           <div
             aria-hidden="true"
-            className="hidden dark:block absolute -inset-1 rounded-full bg-[radial-gradient(circle,rgba(250,248,243,0.94)_0%,rgba(243,239,227,0.72)_48%,rgba(13,31,21,0.16)_78%,transparent_100%)]"
+            className="hidden dark:block absolute -inset-1 rounded-full bg-[radial-gradient(circle,rgba(246,245,239,0.92)_0%,rgba(236,234,224,0.68)_48%,rgba(19,32,24,0.16)_78%,transparent_100%)]"
           />
           <CrestWithOptionalVideo
             videoRef={videoRef}
@@ -177,11 +177,11 @@ export function SageLoadingMotion({
         </div>
 
         <div className="min-w-0 space-y-0.5">
-          <div className="font-botanical italic text-sm font-medium text-emerald-900 dark:text-amber-100">
+          <div className="font-[family-name:var(--font-botanical)] text-sm font-medium text-[#284B38] dark:text-[#F2F0E8]">
             {message}
           </div>
           {submessage && (
-            <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+            <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
               {submessage}
             </p>
           )}
@@ -200,9 +200,9 @@ export function SageLoadingMotion({
       <div className="relative w-28 h-28 sm:w-32 sm:h-32 flex items-center justify-center">
         <div
           aria-hidden="true"
-          className="absolute -inset-3 rounded-full bg-[radial-gradient(circle,rgba(212,164,56,0.28)_0%,rgba(29,122,70,0.14)_52%,transparent_75%)] animate-terra-breath"
+          className="absolute -inset-3 rounded-full bg-[radial-gradient(circle,rgba(120,151,123,0.24)_0%,rgba(40,75,56,0.1)_55%,transparent_75%)] animate-terra-breath"
         />
-        <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-3xl overflow-hidden bg-[#FAF8F3] ring-1 ring-amber-500/45 shadow-xl shadow-emerald-950/20 flex items-center justify-center">
+        <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-3xl overflow-hidden bg-[#F6F5EF] ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shadow-lg shadow-[#284B38]/10 flex items-center justify-center">
           <img
             src={TERRA_CREST_SRC}
             alt="Terra Daily crest"
@@ -230,15 +230,15 @@ export function SageLoadingMotion({
       </div>
 
       <div className="mt-5 space-y-2 animate-terra-wordmark w-full">
-        <div className="font-botanical text-2xl sm:text-[1.75rem] font-semibold tracking-tight text-emerald-900 dark:text-amber-100">
+        <div className="font-[family-name:var(--font-botanical)] text-2xl sm:text-[1.75rem] font-medium tracking-[-0.02em] text-[#284B38] dark:text-[#F2F0E8]">
           {title}
         </div>
 
         {error ? (
           <div className="space-y-3 pt-1">
-            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 dark:bg-amber-950/35 px-3.5 py-2.5 text-left flex items-start gap-2.5">
-              <AlertCircle className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
-              <p className="text-xs leading-relaxed text-slate-800 dark:text-amber-100">
+            <div className="rounded-2xl border border-[#B6985A]/50 bg-[#FAF9F5] dark:bg-[#132018] px-3.5 py-2.5 text-left flex items-start gap-2.5">
+              <AlertCircle className="w-4 h-4 text-[#7E622B] dark:text-[#DBC189] shrink-0 mt-0.5" />
+              <p className="text-xs leading-relaxed text-[#343B35] dark:text-[#F2F0E8]">
                 {error}
               </p>
             </div>
@@ -247,7 +247,7 @@ export function SageLoadingMotion({
                 <button
                   type="button"
                   onClick={onRetry}
-                  className="min-h-[40px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-sm transition-colors"
+                  className="min-h-[44px] px-5 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>{retryLabel}</span>
@@ -257,7 +257,7 @@ export function SageLoadingMotion({
                 <button
                   type="button"
                   onClick={secondaryAction.onClick}
-                  className="min-h-[40px] px-4 py-2 rounded-xl border border-[#CFC6AD] dark:border-emerald-800 bg-white/80 dark:bg-[#0D1F15]/80 hover:bg-[#F3EFE3] dark:hover:bg-emerald-900/50 text-slate-800 dark:text-slate-100 text-xs font-semibold transition-colors"
+                  className="min-h-[44px] px-5 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-[#343B35] dark:text-[#F2F0E8] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   {secondaryAction.label}
                 </button>
@@ -266,19 +266,19 @@ export function SageLoadingMotion({
           </div>
         ) : (
           <>
-            <p className="font-botanical italic text-[15px] sm:text-base font-medium tracking-[0.01em] text-emerald-800/85 dark:text-amber-200/90 leading-relaxed max-w-xs mx-auto">
+            <p className="font-[family-name:var(--font-botanical)] text-[15px] sm:text-base font-normal text-[#343B35] dark:text-[#DDE3DC] leading-relaxed max-w-xs mx-auto">
               {message}
             </p>
             {submessage && (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
                 {submessage}
               </p>
             )}
             <div
               aria-hidden="true"
-              className="mx-auto mt-3 w-44 h-1 rounded-full bg-emerald-900/12 dark:bg-amber-400/15 overflow-hidden relative"
+              className="mx-auto mt-3 w-44 h-1 rounded-full bg-[#DEDCCF] dark:bg-[#24352B] overflow-hidden relative"
             >
-              <div className="absolute inset-y-0 left-0 w-[44%] rounded-full bg-gradient-to-r from-emerald-500 to-amber-400 animate-terra-indeterminate" />
+              <div className="absolute inset-y-0 left-0 w-[44%] rounded-full bg-[#78977B] animate-terra-indeterminate" />
             </div>
           </>
         )}

@@ -38,43 +38,50 @@ export function WorkspaceToolbar({
   return (
     <section
       aria-label="Date and workspace controls"
-      className="relative z-20 border-b border-amber-700/15 dark:border-emerald-900/70 bg-[#F6F2E6]/88 dark:bg-[#0A1911]/88 backdrop-blur-md"
+      className="relative z-20 border-b border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF]/80 dark:bg-[#0D1611]/80 backdrop-blur-md"
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 sm:py-3 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-4">
-        {/* Left: Live horoscopic season emblem & active date */}
+        {/* Left: Season emblem, active date & subtle sync status */}
         <div className="flex flex-wrap items-center justify-between gap-2 min-w-0">
-          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-slate-600 dark:text-slate-400 min-w-0">
+          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA] min-w-0">
             <ZodiacSeasonEmblem dateKey={selectedDate} />
-            <span aria-hidden="true">·</span>
-            <span className="tabular-nums font-medium text-slate-700 dark:text-slate-300 whitespace-nowrap">
+            <span aria-hidden="true" className="text-[#C8C5B8] dark:text-[#354C3E]">
+              ·
+            </span>
+            <span className="font-sans font-medium tabular-nums text-[#343B35] dark:text-[#E5EBE3] whitespace-nowrap">
               {formatDateShort(selectedDate)}
             </span>
             {isSignedIn && (
               <>
-                <span aria-hidden="true" className="hidden sm:inline">·</span>
-                <span className="hidden sm:inline whitespace-nowrap">
+                <span
+                  aria-hidden="true"
+                  className="hidden sm:inline text-[#C8C5B8] dark:text-[#354C3E]"
+                >
+                  ·
+                </span>
+                <span className="hidden sm:inline whitespace-nowrap text-[#525F54] dark:text-[#98A89A] tabular-nums">
                   {lastSyncedAt
-                    ? `Cloud Synced · ${lastSyncedAt}`
-                    : 'Cloud sync pending'}
+                    ? `Synced ${lastSyncedAt}`
+                    : 'Sync pending'}
                 </span>
               </>
             )}
           </div>
 
-          {/* Compact mobile action strip aligns on top-right when toolbar stacks */}
-          <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+          {/* Mobile action strip aligned top-right when toolbar stacks */}
+          <div className="flex lg:hidden items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={onToggleTheme}
               aria-label={
                 theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
               }
-              className="min-h-[38px] min-w-[38px] px-2.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1F15] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center"
+              className="min-h-[44px] min-w-[44px] rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-transparent hover:bg-[#ECEAE0] dark:hover:bg-[#18261E] text-[#343B35] dark:text-[#E5EBE3] transition-colors flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
               {theme === 'dark' ? (
-                <Sun className="w-4 h-4 text-amber-400" />
+                <Sun className="w-4 h-4 text-[#CFB57E]" aria-hidden="true" />
               ) : (
-                <Moon className="w-4 h-4 text-slate-700" />
+                <Moon className="w-4 h-4 text-[#343B35]" aria-hidden="true" />
               )}
             </button>
 
@@ -82,13 +89,13 @@ export function WorkspaceToolbar({
               <button
                 type="button"
                 onClick={onOpenSage}
-                className="min-h-[38px] px-2.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors flex items-center gap-1.5 text-xs font-semibold whitespace-nowrap"
+                className="min-h-[44px] px-3.5 rounded-full bg-[#ECEAE0] dark:bg-[#16241C] hover:bg-[#E3E0D4] dark:hover:bg-[#1E3025] text-[#284B38] dark:text-[#DCE4DB] transition-colors flex items-center gap-2 text-xs font-semibold whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
                 <img
                   src={SAGE_PORTRAIT_IMAGE.src}
                   alt=""
                   referrerPolicy="no-referrer"
-                  className="w-4 h-4 rounded-full object-cover ring-1 ring-emerald-500/50 shrink-0"
+                  className="w-5 h-5 rounded-full object-cover ring-1 ring-[#78977B]/45 shrink-0"
                 />
                 <span>Sage</span>
               </button>
@@ -96,7 +103,7 @@ export function WorkspaceToolbar({
           </div>
         </div>
 
-        {/* Center/Right: Sleek 7-day Sunday-Sunday strip + desktop actions */}
+        {/* Center/Right: 7-day strip + desktop controls */}
         <div className="flex items-end justify-between lg:justify-end gap-3 min-w-0">
           <WeekCalendarStrip
             selectedDate={selectedDate}
@@ -115,13 +122,13 @@ export function WorkspaceToolbar({
               <button
                 type="button"
                 onClick={onOpenSage}
-                className="min-h-[42px] px-3 py-2 rounded-xl border border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-500/20 transition-colors flex items-center gap-2 text-xs font-semibold whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+                className="min-h-[44px] px-4 rounded-full bg-[#ECEAE0] dark:bg-[#16241C] hover:bg-[#E3E0D4] dark:hover:bg-[#1E3025] text-[#284B38] dark:text-[#DCE4DB] transition-colors flex items-center gap-2 text-xs font-semibold whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
                 <img
                   src={SAGE_PORTRAIT_IMAGE.src}
                   alt=""
                   referrerPolicy="no-referrer"
-                  className="w-5 h-5 rounded-full object-cover ring-1 ring-emerald-500/50 shrink-0"
+                  className="w-5 h-5 rounded-full object-cover ring-1 ring-[#78977B]/45 shrink-0"
                 />
                 <span>Ask Sage</span>
               </button>
@@ -133,16 +140,16 @@ export function WorkspaceToolbar({
               aria-label={
                 theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'
               }
-              className="min-h-[42px] min-w-[42px] px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1F15] text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-2 text-xs font-medium whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              className="min-h-[44px] px-3.5 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-transparent hover:bg-[#ECEAE0] dark:hover:bg-[#18261E] text-[#343B35] dark:text-[#E5EBE3] transition-colors flex items-center gap-2 text-xs font-medium whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
               {theme === 'dark' ? (
                 <>
-                  <Sun className="w-4 h-4 text-amber-400" />
+                  <Sun className="w-4 h-4 text-[#CFB57E]" aria-hidden="true" />
                   <span>Light</span>
                 </>
               ) : (
                 <>
-                  <Moon className="w-4 h-4 text-slate-700" />
+                  <Moon className="w-4 h-4 text-[#343B35]" aria-hidden="true" />
                   <span>Dark</span>
                 </>
               )}

@@ -1,3 +1,5 @@
+import { useState } from 'react';
+import { Droplets } from 'lucide-react';
 import alcoholWinePhoto from '../assets/images/fluid_red_wine_1797581936225.jpg';
 import coffeePhoto from '../assets/images/fluid_espresso_coffee_1797581933533.jpg';
 import electrolytePhoto from '../assets/images/fluid_electrolyte_drink_1797581933920.jpg';
@@ -11,6 +13,7 @@ import { FluidCategoryId } from '../lib/fluidClassification';
 interface FluidClassArtworkProps {
   category: FluidCategoryId;
   size?: 'sm' | 'md';
+  selected?: boolean;
 }
 
 const FLUID_CLASS_PHOTOS: Record<FluidCategoryId, { src: string; alt: string }> = {
@@ -48,34 +51,44 @@ const FLUID_CLASS_PHOTOS: Record<FluidCategoryId, { src: string; alt: string }> 
   },
 };
 
-const ARTWORK_RING_BORDER: Record<FluidCategoryId, string> = {
-  plain_water: 'ring-sky-500/35 border-sky-500/30',
-  electrolyte_ors: 'ring-teal-500/35 border-teal-500/30',
-  herbal_unsweetened_tea: 'ring-emerald-500/35 border-emerald-500/30',
-  milk_dairy_alt: 'ring-amber-500/30 border-amber-500/25',
-  coffee_caffeinated: 'ring-amber-600/35 border-amber-600/30',
-  fruit_juice: 'ring-orange-500/35 border-orange-500/30',
-  sweetened_soda: 'ring-rose-500/35 border-rose-500/30',
-  alcohol: 'ring-rose-600/40 border-rose-600/35',
-};
-
-export function FluidClassArtwork({ category, size = 'md' }: FluidClassArtworkProps) {
+export function FluidClassArtwork({
+  category,
+  size = 'md',
+  selected = false,
+}: FluidClassArtworkProps) {
+  const [imgError, setImgError] = useState(false);
   const photo = FLUID_CLASS_PHOTOS[category];
   const dim =
     size === 'sm'
       ? 'w-10 h-10 rounded-xl'
       : 'w-14 h-14 sm:w-16 sm:h-16 rounded-2xl';
+  const frameClass = selected
+    ? 'border-[#284B38] dark:border-[#91AD94]'
+    : 'border-[#DEDCCF] dark:border-[#24352B]';
 
   return (
     <div
-      className={`${dim} relative overflow-hidden border ring-1 ${ARTWORK_RING_BORDER[category]} shrink-0 bg-stone-100 dark:bg-emerald-950/60 shadow-xs`}
+      className={`${dim} relative overflow-hidden border ${frameClass} shrink-0 bg-[#ECEAE0] dark:bg-[#1E2C23] transition-colors flex items-center justify-center`}
     >
-      <img
-        src={photo.src}
-        alt={photo.alt}
-        loading="lazy"
-        className="w-full h-full object-cover object-center transition-transform duration-300 group-hover:scale-105"
-      />
+      {imgError ? (
+        <Droplets
+          className={
+            size === 'sm'
+              ? 'w-4 h-4 text-[#78977B]'
+              : 'w-6 h-6 text-[#78977B]'
+          }
+          aria-hidden="true"
+        />
+      ) : (
+        <img
+          src={photo.src}
+          alt={photo.alt}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setImgError(true)}
+          className="w-full h-full object-cover object-center transition-transform duration-200 group-hover:scale-105"
+        />
+      )}
     </div>
   );
 }

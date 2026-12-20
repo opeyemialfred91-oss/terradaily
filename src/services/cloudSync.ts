@@ -409,6 +409,15 @@ export function sanitizeLongTermGoal(goal: LongTermGoal, uid: string) {
   };
 }
 
+export interface CalorieLogSyncStatus {
+  state: 'synced' | 'pending' | 'failed';
+  error?: string;
+}
+
+export function isValidCalorieLogId(id: string | undefined | null): id is string {
+  return typeof id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
+}
+
 export function sanitizeCalorieLog(log: CalorieLog, uid: string) {
   const safeId =
     String(log.logId || '')
@@ -1343,8 +1352,18 @@ export async function syncCalorieLogToCloud(
   log: CalorieLog,
   fallbackSettings?: UserSettings
 ): Promise<void> {
+  if (!isValidCalorieLogId(log.logId)) {
+    throw new Error(
+      'Cannot sync this record because its ID format is invalid. Delete and re-log it to sync safely.'
+    );
+  }
   await ensureUserRootExists(uid, fallbackSettings);
   const clean = sanitizeCalorieLog(log, uid);
+  if (clean.logId !== log.logId) {
+    throw new Error(
+      'Cannot sync this record because its ID would change during sanitization. Delete and re-log it to sync safely.'
+    );
+  }
   const path = `users/${uid}/calorieLogs/${clean.logId}`;
   try {
     await setDoc(doc(db, path), clean);

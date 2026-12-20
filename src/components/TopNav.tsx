@@ -1,6 +1,5 @@
 import { User } from 'firebase/auth';
-import { Menu } from 'lucide-react';
-import { TOOL_IMAGES } from '../lib/toolImages';
+import { Menu, Settings } from 'lucide-react';
 import { NavTab } from '../types/telemetry';
 
 interface TopNavProps {
@@ -37,77 +36,69 @@ export function TopNav({
   onPrimaryAuthAction,
 }: TopNavProps) {
   const primarySyncLabel = syncing
-    ? 'Syncing...'
+    ? 'Syncing…'
     : !user
-    ? 'Sign In / Join'
+    ? 'Sign In'
     : !user.emailVerified
     ? 'Verify Email'
     : syncError
     ? 'Retry Sync'
     : lastSyncedAt
-    ? 'Cloud Synced'
-    : 'Sync Cloud';
+    ? 'Synced'
+    : 'Sync';
 
   return (
-    <header className="sticky top-0 z-30 border-b border-amber-700/15 dark:border-emerald-900/70 bg-[#FAF8F3]/92 dark:bg-[#07140D]/92 backdrop-blur-md">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-2.5 lg:gap-6">
-        {/* Zone 1: Top-left 3-dash Drawer button + Terra Daily crest */}
+    <header className="sticky top-0 z-30 border-b border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF]/92 dark:bg-[#0D1611]/92 backdrop-blur-md">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 lg:gap-6">
+        {/* Zone 1: Menu drawer trigger + Terra Daily wordmark */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             type="button"
             onClick={onOpenDrawer}
             aria-label="Open tools menu and app guide"
             title="Menu, Dashboard & App Guide"
-            className="min-h-[42px] min-w-[42px] -ml-1.5 rounded-xl flex items-center justify-center text-slate-700 dark:text-slate-200 hover:bg-amber-500/10 dark:hover:bg-emerald-900/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+            className="min-h-[44px] min-w-[44px] -ml-2 rounded-full flex items-center justify-center text-[#343B35] dark:text-[#E5EBE3] hover:bg-[#ECEAE0] dark:hover:bg-[#18261E] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
           >
-            <Menu className="w-5 h-5" />
+            <Menu className="w-5 h-5" aria-hidden="true" />
           </button>
 
           <button
             type="button"
             onClick={() => onSelectTab('home')}
-            className="flex items-center gap-2 sm:gap-2.5 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded-lg py-1 pr-1"
+            className="min-h-[44px] flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-full pr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
           >
             <img
               src="/assets/aistudio/Terra_Daily_124c8731.png"
               alt=""
               referrerPolicy="no-referrer"
-              className="w-8 h-8 sm:w-9 sm:h-9 rounded-lg object-cover shrink-0 bg-[#FAF8F3] ring-1 ring-amber-500/40 shadow-xs"
+              className="w-8 h-8 rounded-lg object-cover shrink-0 bg-[#F6F5EF] ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32]"
             />
-            <span className="font-display text-base sm:text-lg lg:text-xl font-bold tracking-[-0.02em] text-emerald-700 dark:text-amber-100">
+            <span className="font-[family-name:var(--font-botanical)] text-[1.125rem] sm:text-xl font-medium tracking-[-0.025em] text-[#284B38] dark:text-[#F2F0E8]">
               Terra Daily
             </span>
           </button>
         </div>
 
-        {/* Zone 2: Desktop nav links with real tool thumbnails */}
+        {/* Zone 2: Clean typographic navigation (no thumbnails or pills) */}
         <nav
           aria-label="Primary sections"
-          className="hidden lg:flex items-center gap-2.5 xl:gap-4"
+          className="hidden lg:flex items-center gap-3.5 xl:gap-5 overflow-x-auto"
         >
           {NAV_ITEMS.map((item) => {
             const active = activeTab === item.id;
-            const img = TOOL_IMAGES[item.id];
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => onSelectTab(item.id)}
-                className={`py-2 inline-flex items-center gap-1.5 font-display text-[12px] xl:text-[13px] tracking-[-0.01em] whitespace-nowrap shrink-0 border-b-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 ${
+                aria-current={active ? 'page' : undefined}
+                className={`min-h-[44px] px-0.5 inline-flex items-center font-sans text-[13px] whitespace-nowrap shrink-0 border-b-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F6F5EF] dark:focus-visible:ring-offset-[#0D1611] rounded-xs ${
                   active
-                    ? 'border-amber-500 font-semibold text-emerald-700 dark:text-amber-300'
-                    : 'border-transparent font-medium text-emerald-700/75 dark:text-emerald-200/75 hover:text-emerald-700 dark:hover:text-amber-200'
+                    ? 'border-[#284B38] dark:border-[#91AD94] font-semibold text-[#284B38] dark:text-[#F2F0E8]'
+                    : 'border-transparent font-medium text-[#525F54] dark:text-[#A9B7AA] hover:text-[#284B38] dark:hover:text-[#F2F0E8]'
                 }`}
               >
-                <img
-                  src={img.src}
-                  alt=""
-                  referrerPolicy="no-referrer"
-                  className={`w-4 h-4 rounded-sm object-cover shrink-0 ${
-                    active ? 'ring-1 ring-amber-500' : 'opacity-85'
-                  }`}
-                />
-                <span>{item.label}</span>
+                {item.label}
               </button>
             );
           })}
@@ -119,29 +110,25 @@ export function TopNav({
             type="button"
             onClick={() => onSelectTab('settings')}
             aria-label="Account and app settings"
+            aria-current={activeTab === 'settings' ? 'page' : undefined}
             title="Account & Settings"
-            className={`min-h-[40px] min-w-[40px] px-2.5 sm:px-3 rounded-lg border flex items-center justify-center gap-1.5 font-display text-xs font-semibold tracking-[-0.01em] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+            className={`min-h-[44px] min-w-[44px] xl:px-3.5 rounded-full flex items-center justify-center gap-1.5 font-sans text-xs font-medium whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
               activeTab === 'settings'
-                ? 'border-emerald-500/50 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                ? 'bg-[#ECEAE0] dark:bg-[#1A2B21] text-[#284B38] dark:text-[#F2F0E8]'
+                : 'text-[#4A564C] dark:text-[#A9B7AA] hover:bg-[#ECEAE0]/80 dark:hover:bg-[#18261E] hover:text-[#284B38] dark:hover:text-[#F2F0E8]'
             }`}
           >
-            <img
-              src={TOOL_IMAGES.settings.src}
-              alt=""
-              referrerPolicy="no-referrer"
-              className="w-5 h-5 rounded-md object-cover scale-[1.15] shrink-0"
-            />
-            <span className="hidden lg:inline">Settings</span>
+            <Settings className="w-[18px] h-[18px] shrink-0" aria-hidden="true" />
+            <span className="hidden xl:inline">Settings</span>
           </button>
 
           <button
             type="button"
             onClick={onPrimaryAuthAction}
-            className={`min-h-[40px] px-4 py-2 rounded-lg font-display text-xs font-semibold tracking-[-0.01em] whitespace-nowrap shrink-0 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400 ${
+            className={`min-h-[44px] px-4 sm:px-5 rounded-full font-sans text-xs font-semibold whitespace-nowrap shrink-0 transition-colors duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] focus-visible:ring-offset-2 focus-visible:ring-offset-[#F6F5EF] dark:focus-visible:ring-offset-[#0D1611] ${
               syncError
-                ? 'bg-rose-600 hover:bg-rose-500 text-white'
-                : 'bg-emerald-600 hover:bg-emerald-700 text-white border border-amber-400/40 shadow-xs'
+                ? 'bg-rose-700 hover:bg-rose-600 text-[#F6F5EF]'
+                : 'bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A68C] text-[#F6F5EF] dark:text-[#0D1611]'
             }`}
           >
             {primarySyncLabel}
@@ -151,4 +138,3 @@ export function TopNav({
     </header>
   );
 }
-

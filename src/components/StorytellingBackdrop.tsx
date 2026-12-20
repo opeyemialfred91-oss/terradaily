@@ -337,7 +337,7 @@ export function StorytellingBackdrop({
       aria-hidden="true"
       className="fixed inset-0 z-0 pointer-events-none overflow-hidden select-none"
     >
-      <div className="absolute inset-0 bg-gradient-to-br from-[#FAF8F3] via-[#F4EFE2] to-[#EAF3EC] dark:from-[#06110B] dark:via-[#08170F] dark:to-[#0C2115]" />
+      <div className="absolute inset-0 bg-[#F6F5EF] dark:bg-[#0D1611]" />
 
       {scenes.map((scene, idx) => {
         if (failedIds[scene.id]) return null;
@@ -351,14 +351,14 @@ export function StorytellingBackdrop({
             onError={() =>
               setFailedIds((prev) => ({ ...prev, [scene.id]: true }))
             }
-            className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-[1600ms] ease-in-out scale-[1.02] ${
-              isCurrent ? 'opacity-22 dark:opacity-34' : 'opacity-0'
+            className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-[1600ms] ease-in-out scale-[1.02] saturate-[0.65] ${
+              isCurrent ? 'opacity-[0.06] dark:opacity-[0.11]' : 'opacity-0'
             }`}
           />
         );
       })}
 
-      <div className="absolute inset-0 bg-gradient-to-b from-[#FAF8F3]/78 via-[#FAF8F3]/86 to-[#FAF8F3]/95 dark:from-[#07120C]/68 dark:via-[#07120C]/80 dark:to-[#07120C]/94" />
+      <div className="absolute inset-0 bg-gradient-to-b from-[#F6F5EF]/80 via-[#F6F5EF]/90 to-[#F6F5EF] dark:from-[#0D1611]/78 dark:via-[#0D1611]/88 dark:to-[#0D1611]" />
     </div>
   );
 }
@@ -476,137 +476,143 @@ export function StorytellingBanner({
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
-      className="relative rounded-2xl overflow-hidden border border-amber-500/35 dark:border-amber-400/30 h-[17.5rem] sm:h-[16.25rem] flex flex-col justify-between bg-emerald-950 shadow-sm"
+      className="rounded-3xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 bg-[#213B2D] dark:bg-[#132018] text-[#F6F5EF]"
     >
-      <div className="absolute inset-0 bg-gradient-to-r from-[#07190F] via-[#0D2B1B] to-[#143D24]" />
+      {/* Left: Organic editorial photography frame */}
+      <div className="relative lg:col-span-5 h-48 sm:h-56 lg:h-auto lg:min-h-[20rem] overflow-hidden bg-[#16281E]">
+        {ALL_UNIQUE_SCENES.map((scene) => {
+          if (failedIds[scene.id]) return null;
+          const isCurrent = activeBgScene?.id === scene.id;
+          return (
+            <img
+              key={scene.id}
+              src={scene.src}
+              alt={scene.alt}
+              referrerPolicy="no-referrer"
+              onError={() =>
+                setFailedIds((prev) => ({ ...prev, [scene.id]: true }))
+              }
+              className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-[1100ms] ease-in-out ${
+                isCurrent ? 'opacity-100' : 'opacity-0'
+              }`}
+            />
+          );
+        })}
+        <div className="absolute inset-0 bg-gradient-to-t from-[#16281E]/55 via-transparent to-transparent lg:bg-gradient-to-r lg:from-transparent lg:to-[#213B2D]/25 dark:lg:to-[#132018]/35" />
 
-      {ALL_UNIQUE_SCENES.map((scene) => {
-        if (failedIds[scene.id]) return null;
-        const isCurrent = activeBgScene?.id === scene.id;
-        return (
-          <img
-            key={scene.id}
-            src={scene.src}
-            alt={scene.alt}
-            referrerPolicy="no-referrer"
-            onError={() =>
-              setFailedIds((prev) => ({ ...prev, [scene.id]: true }))
-            }
-            className={`absolute inset-0 w-full h-full object-cover object-center transition-opacity duration-[1100ms] ease-in-out ${
-              isCurrent ? 'opacity-100' : 'opacity-0'
-            }`}
-          />
-        );
-      })}
-
-      <div className="absolute inset-0 bg-gradient-to-t from-[#05140C]/92 via-[#071A10]/60 to-[#071A10]/32" />
-
-      {/* Top Greeting + Live Slide Controls */}
-      <div className="relative z-20 pointer-events-none px-4 pt-3.5 sm:px-6 sm:pt-4 flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-2 text-xs font-semibold text-amber-200">
-          <img
-            src={SAGE_PORTRAIT_IMAGE.src}
-            alt=""
-            referrerPolicy="no-referrer"
-            className="w-4 h-4 rounded-full object-cover ring-1 ring-amber-400/75 shrink-0"
-          />
-          <span className="truncate max-w-[16rem] sm:max-w-md">
-            {greetingHeadline} · Live Sage Telemetry
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2 pointer-events-auto">
-          {hasSlides && slideCount > 1 && (
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handlePrev}
-                aria-label="Previous telemetry slide"
-                className="min-h-[34px] min-w-[34px] rounded-lg bg-black/40 hover:bg-black/65 border border-white/15 text-white flex items-center justify-center transition-colors"
-              >
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={handleNext}
-                aria-label="Next telemetry slide"
-                className="min-h-[34px] min-w-[34px] rounded-lg bg-black/40 hover:bg-black/65 border border-white/15 text-white flex items-center justify-center transition-colors"
-              >
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Main Animated Slide Content */}
-      <div className="relative z-20 pointer-events-none px-4 py-2 sm:px-6 sm:py-3 flex flex-col sm:flex-row sm:items-end justify-between gap-3 flex-1 min-h-0">
-        <div className="max-w-2xl space-y-1 min-w-0">
-          <p className="text-xs sm:text-sm italic font-medium text-amber-200/95 leading-snug line-clamp-1">
-            &ldquo;{constantAffirmation}&rdquo;
-          </p>
-
-          <div
-            key={`${safeSlideIdx}-${currentSlide?.id ?? 'fallback'}`}
-            className="space-y-1 animate-sage-slide"
-          >
-            <h2 className="font-display text-lg sm:text-2xl font-extrabold tracking-tight text-white line-clamp-1">
-              {currentSlide ? currentSlide.headline : greetingHeadline}
-            </h2>
-            <p className="text-xs sm:text-sm text-slate-100/95 leading-snug line-clamp-2">
-              {currentSlide ? currentSlide.advice : palMessage}
-            </p>
-          </div>
-        </div>
-
-        {currentSlide && (
-          <div className="flex items-center sm:flex-col sm:items-end justify-between gap-2.5 shrink-0">
-            <div className="rounded-xl border border-amber-400/25 bg-black/45 backdrop-blur-md px-3 py-1.5 text-left sm:text-right">
-              <div className="font-mono tabular-nums text-base sm:text-xl font-bold text-white leading-tight">
-                {currentSlide.metricValue}
-              </div>
-              <div className="text-[11px] font-mono text-amber-300 leading-tight">
-                {currentSlide.metricSub}
-              </div>
-            </div>
-
-            {onSlideAction && currentSlide.actionLabel && (
-              <button
-                type="button"
-                onClick={() => onSlideAction(currentSlide)}
-                className="pointer-events-auto min-h-[38px] px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-emerald-950 font-display text-xs font-bold whitespace-nowrap transition-colors shadow-xs"
-              >
-                {currentSlide.actionLabel}
-              </button>
-            )}
+        {hasSlides && slideCount > 1 && (
+          <div className="absolute bottom-3.5 right-3.5 z-10 flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handlePrev}
+              aria-label="Previous telemetry slide"
+              className="min-h-[44px] min-w-[44px] rounded-full bg-[#112018]/70 hover:bg-[#112018]/90 text-[#F6F5EF] flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F5EF]"
+            >
+              <ChevronLeft className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              onClick={handleNext}
+              aria-label="Next telemetry slide"
+              className="min-h-[44px] min-w-[44px] rounded-full bg-[#112018]/70 hover:bg-[#112018]/90 text-[#F6F5EF] flex items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F5EF]"
+            >
+              <ChevronRight className="w-4 h-4" />
+            </button>
           </div>
         )}
       </div>
 
-      {/* Bottom Interactive Topic Selector Strip */}
-      {uniqueTopics.length > 0 && (
-        <div className="relative z-20 pointer-events-none px-4 pb-3 sm:px-6 shrink-0">
-          <div className="pointer-events-auto flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            {uniqueTopics.map((topic) => {
-              const active = currentSlide?.id === topic.id;
-              return (
-                <button
-                  key={topic.id}
-                  type="button"
-                  onClick={() => handleSelectTopic(topic.index)}
-                  className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                    active
-                      ? 'bg-white text-slate-950'
-                      : 'bg-black/40 text-slate-200 hover:bg-black/60 border border-white/10'
-                  }`}
-                >
-                  {topic.label}
-                </button>
-              );
-            })}
+      {/* Right: Quiet Sage intelligence panel */}
+      <div className="lg:col-span-7 p-6 sm:p-8 lg:p-9 flex flex-col justify-between gap-6">
+        <div className="space-y-5">
+          {/* Attribution row */}
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img
+                src={SAGE_PORTRAIT_IMAGE.src}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="w-7 h-7 rounded-full object-cover ring-1 ring-[#F6F5EF]/25 shrink-0"
+              />
+              <span className="font-sans text-xs font-medium text-[#D8E1D6] truncate">
+                Sage
+                <span aria-hidden="true" className="mx-1.5 text-[#78977B]">
+                  ·
+                </span>
+                {currentSlide ? currentSlide.label : 'Daily insight'}
+              </span>
+            </div>
+
+            {currentSlide && (
+              <div className="text-right shrink-0 tabular-nums">
+                <span className="font-mono text-base sm:text-lg font-semibold text-[#F6F5EF]">
+                  {currentSlide.metricValue}
+                </span>
+                <span className="block font-sans text-[11px] text-[#C8D4C7] leading-tight">
+                  {currentSlide.metricSub}
+                </span>
+              </div>
+            )}
+          </div>
+
+          {/* Insight headline & advice */}
+          <div
+            key={`${safeSlideIdx}-${currentSlide?.id ?? 'fallback'}`}
+            className="space-y-2.5 animate-sage-slide"
+          >
+            <h2 className="font-[family-name:var(--font-botanical)] text-2xl sm:text-[1.85rem] font-medium tracking-[-0.02em] text-[#F6F5EF] leading-[1.18] text-balance">
+              {currentSlide ? currentSlide.headline : greetingHeadline}
+            </h2>
+            <p className="font-sans text-sm sm:text-[15px] text-[#DCE3DA] leading-relaxed max-w-xl">
+              {currentSlide ? currentSlide.advice : palMessage}
+            </p>
+          </div>
+
+          {affirmationText?.trim() && (
+            <p className="font-[family-name:var(--font-botanical)] italic text-xs sm:text-[13px] text-[#C4D3C3] leading-relaxed">
+              &ldquo;{constantAffirmation}&rdquo;
+            </p>
+          )}
+        </div>
+
+        {/* Action & topic hairline strip */}
+        <div className="space-y-4 pt-4 border-t border-[#F6F5EF]/12">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {currentSlide && onSlideAction && currentSlide.actionLabel && (
+              <button
+                type="button"
+                onClick={() => onSlideAction(currentSlide)}
+                className="min-h-[44px] px-5 py-2 rounded-full bg-[#F6F5EF] hover:bg-[#EAE7DC] text-[#284B38] font-sans text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F5EF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#213B2D] dark:focus-visible:ring-offset-[#132018]"
+              >
+                {currentSlide.actionLabel}
+              </button>
+            )}
+
+            {uniqueTopics.length > 0 && (
+              <div className="flex items-center gap-2 overflow-x-auto max-w-full">
+                {uniqueTopics.map((topic) => {
+                  const active = currentSlide?.id === topic.id;
+                  return (
+                    <button
+                      key={topic.id}
+                      type="button"
+                      onClick={() => handleSelectTopic(topic.index)}
+                      aria-current={active ? 'true' : undefined}
+                      className={`min-h-[44px] px-2 inline-flex items-center text-xs whitespace-nowrap shrink-0 border-b-2 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F5EF] focus-visible:ring-inset rounded-xs ${
+                        active
+                          ? 'border-[#F6F5EF] text-[#F6F5EF] font-semibold'
+                          : 'border-transparent text-[#C7D3C6]/85 hover:text-[#F6F5EF] font-medium'
+                      }`}
+                    >
+                      {topic.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
-      )}
+      </div>
     </section>
   );
 }

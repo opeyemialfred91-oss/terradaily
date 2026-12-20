@@ -155,7 +155,7 @@ export function ZodiacSeasonEmblem({
         onBlur={() => setShowMeaning(false)}
         aria-expanded={showMeaning}
         aria-label={`${season.seasonLabel}. Click for season meaning`}
-        className="inline-flex items-center justify-center rounded-full p-0.5 cursor-pointer hover:bg-slate-200/70 dark:hover:bg-slate-800/80 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+        className="min-h-[40px] min-w-[40px] -my-2 -ml-2 inline-flex items-center justify-center rounded-full cursor-pointer hover:bg-[#ECEAE0] dark:hover:bg-[#18261E] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
       >
         <span
           key={season.id}
@@ -222,20 +222,20 @@ export function ZodiacSeasonEmblem({
       {showMeaning && (
         <div
           role="status"
-          className="pointer-events-none absolute left-0 top-full mt-2 z-50 w-60 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-[#0D1F15]/95 backdrop-blur-md shadow-lg px-3 py-2.5 text-left"
+          className="pointer-events-none absolute left-0 top-full mt-2 z-50 w-60 rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5]/95 dark:bg-[#132018]/95 backdrop-blur-md shadow-lg px-3.5 py-3 text-left"
         >
           <div className="flex items-center justify-between gap-2">
-            <span className={`font-display text-xs font-bold ${season.accentTextClass}`}>
+            <span className={`font-sans text-xs font-semibold ${season.accentTextClass}`}>
               {season.seasonLabel}
             </span>
-            <span className="text-[10px] font-medium text-slate-500 dark:text-slate-400 tabular-nums whitespace-nowrap">
+            <span className="text-[10px] font-medium text-[#525F54] dark:text-[#A9B7AA] tabular-nums whitespace-nowrap">
               {season.dateRange}
             </span>
           </div>
-          <p className="mt-1 text-[11px] leading-snug text-slate-600 dark:text-slate-300 font-normal">
+          <p className="mt-1 text-[11px] leading-snug text-[#4A564C] dark:text-[#DCE4DB] font-normal">
             {season.meaning}
           </p>
-          <div className="mt-1 text-[10px] font-medium text-slate-400 dark:text-slate-500">
+          <div className="mt-1 text-[10px] font-medium text-[#5E6B60] dark:text-[#98A89A]">
             {season.element} sign
           </div>
         </div>

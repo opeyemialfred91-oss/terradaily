@@ -1,21 +1,28 @@
 import { ChangeEvent, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
+  ArrowUpRight,
   Bluetooth,
+  Droplets,
   Footprints,
   Heart,
   MapPin,
+  Plus,
   RefreshCw,
   RotateCcw,
+  Scale,
   Smartphone,
   Upload,
+  Utensils,
   X,
 } from 'lucide-react';
 import { SensorErrorSource } from '../hooks/useHealthSensors';
 import { AppleHealthImportSummary, parseAppleHealthExport } from '../lib/appleHealthImport';
 import { formatHourLabel } from '../lib/formatters';
 import { isNativeMobile } from '../lib/nativeBridge';
+import { SAGE_PORTRAIT_IMAGE } from '../lib/toolImages';
 import { SageChatRequestOptions } from '../services/advisorService';
+import { CalorieLogSyncStatus } from '../services/cloudSync';
 import {
   AdvisorChatMessage,
   CalorieLog,
@@ -35,11 +42,11 @@ import {
 import { BodyMetricsCalculator } from './BodyMetricsCalculator';
 import { HealthAdvisorPanel } from './HealthAdvisorPanel';
 import { HomeWidgetSection } from './HomeWidgetSection';
+import { QuickWaterResult } from './HomeHubView';
 import { HydrationTrackerCard } from './HydrationTrackerCard';
 import { MeasurementHistoryCard } from './MeasurementHistoryCard';
 import {
   ToolSpaceItem,
-  ToolSpaceLauncherGrid,
   ToolSpaceShell,
 } from './ToolSpaceGrid';
 
@@ -105,9 +112,14 @@ interface HealthSensorsViewProps {
   onOpenGearPicks?: () => void;
   onSaveProfile: (next: WellnessProfile) => void;
   onAddCalorieLog: (entry: Omit<CalorieLog, 'logId' | 'ownerId'>) => void;
+  onUpdateCalorieLog: (entry: CalorieLog) => void;
+  onRetryCalorieLogSync: (logId: string) => void;
+  calorieSyncStates: Record<string, CalorieLogSyncStatus>;
   onDeleteCalorieLog: (logId: string) => void;
   waterLogs: WaterLog[];
-  onAddWaterLog: (entry: Omit<WaterLog, 'logId' | 'ownerId'>) => void;
+  onAddWaterLog: (
+    entry: Omit<WaterLog, 'logId' | 'ownerId'>
+  ) => void | Promise<QuickWaterResult>;
   onUpdateWaterLog: (entry: WaterLog) => void;
   onDeleteWaterLog: (logId: string) => void;
   onUpdateWaterGoal: (goalMl: number) => void;
@@ -117,7 +129,13 @@ interface HealthSensorsViewProps {
   sageAuthState?: 'verified' | 'signin' | 'unverified';
   onRequireSignIn?: () => void;
   onRequireEmailVerification?: () => void;
-  checkupFocusRequest?: { section: HealthCheckupSection; nonce: number } | null;
+  checkupFocusRequest?: {
+    section: HealthCheckupSection;
+    nonce: number;
+    openSavedLogs?: boolean;
+    editLogId?: string;
+    filter?: 'all' | 'intake' | 'burn';
+  } | null;
 }
 
 function mapSectionToSpace(section: HealthCheckupSection): HealthToolSpace | null {
@@ -191,6 +209,9 @@ export function HealthSensorsView({
   onOpenGearPicks,
   onSaveProfile,
   onAddCalorieLog,
+  onUpdateCalorieLog,
+  onRetryCalorieLogSync,
+  calorieSyncStates,
   onDeleteCalorieLog,
   waterLogs,
   onAddWaterLog,
@@ -209,6 +230,10 @@ export function HealthSensorsView({
   const [hoveredHour, setHoveredHour] = useState<number | null>(null);
   const [appleImportMsg, setAppleImportMsg] = useState<string | null>(null);
   const [appleImportError, setAppleImportError] = useState(false);
+  const [quickWaterBusy, setQuickWaterBusy] = useState(false);
+  const [quickWaterNotice, setQuickWaterNotice] = useState<QuickWaterResult | null>(null);
+  const quickWaterSeqRef = useRef(0);
+  const quickWaterTimerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -216,6 +241,66 @@ export function HealthSensorsView({
       setActiveSpace(mapSectionToSpace(checkupFocusRequest.section));
     }
   }, [checkupFocusRequest]);
+
+  useEffect(() => {
+    return () => {
+      if (quickWaterTimerRef.current !== null) {
+        window.clearTimeout(quickWaterTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleQuickAddWater = (amountMl: number) => {
+    const now = new Date();
+    const timeHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(
+      now.getMinutes()
+    ).padStart(2, '0')}`;
+    const seq = ++quickWaterSeqRef.current;
+    if (quickWaterTimerRef.current !== null) {
+      window.clearTimeout(quickWaterTimerRef.current);
+      quickWaterTimerRef.current = null;
+    }
+
+    const maybeResult = onAddWaterLog({
+      dateKey: snapshot.dateKey,
+      amountMl,
+      drinkLabel: 'Water',
+      fluidCategory: 'plain_water',
+      timeHHMM,
+      notes: '',
+    });
+
+    if (
+      maybeResult &&
+      typeof (maybeResult as Promise<QuickWaterResult>).then === 'function'
+    ) {
+      setQuickWaterBusy(true);
+      setQuickWaterNotice({
+        status: 'pending',
+        message: `Saving ${amountMl} ml...`,
+      });
+      void (maybeResult as Promise<QuickWaterResult>).then((result) => {
+        if (quickWaterSeqRef.current !== seq) return;
+        setQuickWaterBusy(false);
+        setQuickWaterNotice(result);
+        quickWaterTimerRef.current = window.setTimeout(() => {
+          if (quickWaterSeqRef.current === seq) {
+            setQuickWaterNotice(null);
+          }
+        }, 4000);
+      });
+    } else {
+      setQuickWaterNotice({
+        status: 'saved_local',
+        message: `Added ${amountMl} ml.`,
+      });
+      quickWaterTimerRef.current = window.setTimeout(() => {
+        if (quickWaterSeqRef.current === seq) {
+          setQuickWaterNotice(null);
+        }
+      }, 3000);
+    }
+  };
 
   const handleAppleHealthFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -252,7 +337,10 @@ export function HealthSensorsView({
     rawMaxStepHour > 0 ? snapshot.hourlySteps.indexOf(rawMaxStepHour) : 0;
   const activeHourIdx = hoveredHour !== null ? hoveredHour : peakStepHourIdx;
 
-  const displayHr = sensors.liveHeartRate ?? snapshot.avgHeartRate;
+  const isHistoricalDate = snapshot.dateKey !== todayKey;
+  const displayHr = isHistoricalDate
+    ? snapshot.avgHeartRate
+    : sensors.liveHeartRate ?? snapshot.avgHeartRate;
 
   const dayWaterMl = useMemo(
     () =>
@@ -379,9 +467,21 @@ export function HealthSensorsView({
               onSaveProfile={onSaveProfile}
               onRecordMeasurementHistory={(entry) => onAddMeasurementLog(entry)}
               onAddCalorieLog={onAddCalorieLog}
+              onUpdateCalorieLog={onUpdateCalorieLog}
+              onRetryCalorieLogSync={onRetryCalorieLogSync}
+              calorieSyncStates={calorieSyncStates}
               onDeleteCalorieLog={onDeleteCalorieLog}
               onRequireSignIn={onRequireSignIn}
               onRequireEmailVerification={onRequireEmailVerification}
+              openSavedLogsRequest={
+                checkupFocusRequest?.openSavedLogs
+                  ? {
+                      nonce: checkupFocusRequest.nonce,
+                      editLogId: checkupFocusRequest.editLogId,
+                      filter: checkupFocusRequest.filter,
+                    }
+                  : null
+              }
             />
           )}
 
@@ -437,6 +537,9 @@ export function HealthSensorsView({
                 onSaveProfile={onSaveProfile}
                 onRecordMeasurementHistory={(entry) => onAddMeasurementLog(entry)}
                 onAddCalorieLog={onAddCalorieLog}
+                onUpdateCalorieLog={onUpdateCalorieLog}
+                onRetryCalorieLogSync={onRetryCalorieLogSync}
+                calorieSyncStates={calorieSyncStates}
                 onDeleteCalorieLog={onDeleteCalorieLog}
                 onRequireSignIn={onRequireSignIn}
                 onRequireEmailVerification={onRequireEmailVerification}
@@ -873,12 +976,13 @@ export function HealthSensorsView({
           )}
         </ToolSpaceShell>
       ) : (
-        <>
-          {/* Daily Wellness Glance Widget */}
+        <div className="space-y-8">
+          {/* Daily Wellness Glance — unboxed hairline vitals strip */}
           <HomeWidgetSection
             settings={settings}
             todayKey={todayKey}
-            dailyTasks={dailyTasks}
+            selectedDate={snapshot.dateKey}
+            dailyTasks={isHistoricalDate ? [] : dailyTasks}
             netCalories={advisorTelemetry.netCalories}
             caloriesTaken={advisorTelemetry.caloriesTaken}
             totalCaloriesBurnt={advisorTelemetry.totalCaloriesBurnt}
@@ -892,13 +996,15 @@ export function HealthSensorsView({
             dailyWaterGoalMl={settings.dailyWaterGoalMl}
             heartRate={displayHr}
             restingHeartRate={snapshot.restingHeartRate}
-            bleConnected={sensors.bleConnected}
-            weather={weather}
-            continuousScreenMinutes={continuousScreenMinutes}
+            bleConnected={!isHistoricalDate && sensors.bleConnected}
+            weather={isHistoricalDate ? null : weather}
+            continuousScreenMinutes={isHistoricalDate ? 0 : continuousScreenMinutes}
             notificationPermission={notificationPermission}
-            stepsLiveActive={isNativeMobile() || sensors.accelerometerActive}
-            cadenceSpm={sensors.cadenceSpm}
-            browserNeedsMotionTap={browserNeedsMotionTap}
+            stepsLiveActive={
+              !isHistoricalDate && (isNativeMobile() || sensors.accelerometerActive)
+            }
+            cadenceSpm={isHistoricalDate ? 0 : sensors.cadenceSpm}
+            browserNeedsMotionTap={!isHistoricalDate && browserNeedsMotionTap}
             onEnableAccelerometer={onEnableAccelerometer ?? onRetryAccelerometer}
             onGrantWidgetAccess={onGrantWidgetAccess}
             onRequestLockScreenPermission={onRequestLockScreenPermission}
@@ -906,39 +1012,252 @@ export function HealthSensorsView({
             onOpenGuide={onOpenGuide}
           />
 
-          {/* Sage Announcements Always Visible in Summary Area */}
-          <HealthAdvisorPanel
-            displayMode="summary"
-            telemetry={advisorTelemetry}
-            analysis={advisorAnalysis}
-            analyzing={advisorAnalyzing}
-            analyzeError={advisorError}
-            chatMessages={advisorMessages}
-            savedSessions={savedSageSessions}
-            isOnline={isOnline}
-            savedChatsRefreshing={savedChatsRefreshing}
-            chatLoading={advisorChatLoading}
-            chatError={advisorChatError}
-            sageAuthState={sageAuthState}
-            onRequireSignIn={onRequireSignIn}
-            onRequireEmailVerification={onRequireEmailVerification}
-            onRunAnalysis={onRunAdvisor}
-            onSendMessage={onSendAdvisorMessage}
-            onExecuteSageAction={onExecuteSageAction}
-            onClearChatError={onClearChatError}
-            onArchiveChat={onArchiveSageChat}
-            onRefreshSavedChats={onRefreshSavedSageChats}
-            onOpenChatSpace={() => openSpace('sage')}
-          />
+          {/* Instant Quick Log Bar — effortless water & meal logging */}
+          <section
+            aria-label="Quick health actions"
+            className="space-y-2.5"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#525F54] dark:text-[#A9B7AA] mr-1">
+                  Quick Log
+                </span>
+                <button
+                  type="button"
+                  disabled={quickWaterBusy}
+                  onClick={() => handleQuickAddWater(250)}
+                  className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-60 text-xs font-semibold text-[#284B38] dark:text-[#F2F0E8] inline-flex items-center gap-1.5 tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                >
+                  <Droplets className="w-3.5 h-3.5 text-[#78977B] shrink-0" />
+                  <span>+250 ml</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={quickWaterBusy}
+                  onClick={() => handleQuickAddWater(500)}
+                  className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-60 text-xs font-semibold text-[#284B38] dark:text-[#F2F0E8] inline-flex items-center gap-1.5 tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                >
+                  <Droplets className="w-3.5 h-3.5 text-[#78977B] shrink-0" />
+                  <span>+500 ml</span>
+                </button>
+              </div>
 
-          {/* Live Animated Health Tool Spaces */}
-          <ToolSpaceLauncherGrid
-            heading="Open a Health Space"
-            subheading="Pick any card to log figures or chat with Sage"
-            items={toolItems}
-            onSelect={openSpace}
-          />
-        </>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => openSpace('calories')}
+                  className="min-h-[44px] px-5 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                >
+                  <Plus className="w-3.5 h-3.5 shrink-0" />
+                  <span>Log Meal</span>
+                </button>
+              </div>
+            </div>
+
+            {quickWaterNotice && (
+              <p
+                role="status"
+                aria-live="polite"
+                className={`text-xs font-medium ${
+                  quickWaterNotice.status === 'failed'
+                    ? 'text-[#8F3F3F] dark:text-[#E2A9A9]'
+                    : quickWaterNotice.status === 'pending' ||
+                      quickWaterNotice.status === 'saved_local'
+                    ? 'text-[#7E622B] dark:text-[#DBC189]'
+                    : 'text-[#284B38] dark:text-[#A8C2AA]'
+                }`}
+              >
+                {quickWaterNotice.message}
+              </p>
+            )}
+          </section>
+
+          {/* Sage Check-Up Summary (quiet, no duplicated telemetry tiles) */}
+          <div className="border-t border-[#DEDCCF] dark:border-[#24352B] pt-6">
+            <HealthAdvisorPanel
+              displayMode="summary"
+              telemetry={advisorTelemetry}
+              analysis={advisorAnalysis}
+              analyzing={advisorAnalyzing}
+              analyzeError={advisorError}
+              chatMessages={advisorMessages}
+              savedSessions={savedSageSessions}
+              isOnline={isOnline}
+              savedChatsRefreshing={savedChatsRefreshing}
+              chatLoading={advisorChatLoading}
+              chatError={advisorChatError}
+              sageAuthState={sageAuthState}
+              onRequireSignIn={onRequireSignIn}
+              onRequireEmailVerification={onRequireEmailVerification}
+              onRunAnalysis={onRunAdvisor}
+              onSendMessage={onSendAdvisorMessage}
+              onExecuteSageAction={onExecuteSageAction}
+              onClearChatError={onClearChatError}
+              onArchiveChat={onArchiveSageChat}
+              onRefreshSavedChats={onRefreshSavedSageChats}
+              onOpenChatSpace={() => openSpace('sage')}
+            />
+          </div>
+
+          {/* 2-Tier Editorial Health Directory */}
+          <section
+            aria-label="Health & Body spaces"
+            className="space-y-8 border-t border-[#DEDCCF] dark:border-[#24352B] pt-6"
+          >
+            {/* Tier 1: Daily Essentials (Meals & Hydration) */}
+            <div className="space-y-3">
+              <h2 className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]">
+                Daily Logging
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <button
+                  type="button"
+                  onClick={() => openSpace('calories')}
+                  className="group min-h-[112px] rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] hover:border-[#78977B] dark:hover:border-[#78977B] p-5 text-left flex flex-col justify-between gap-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-10 h-10 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] flex items-center justify-center shrink-0">
+                        <Utensils className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-[family-name:var(--font-botanical)] text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                          Meals &amp; Calories
+                        </div>
+                        <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                          Log meals, workouts, or review saved history
+                        </p>
+                      </div>
+                    </div>
+                    <ArrowUpRight className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#F2F0E8] shrink-0 transition-colors" />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums text-[#284B38] dark:text-[#A8C2AA] border-t border-[#DEDCCF]/70 dark:border-[#24352B] pt-3">
+                    <span>{dayCaloriesTaken.toLocaleString()} kcal in</span>
+                    <span className="text-[#525F54] dark:text-[#A9B7AA]">
+                      {dayActiveBurn.toLocaleString()} kcal active out
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openSpace('hydration')}
+                  className="group min-h-[112px] rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] hover:border-[#78977B] dark:hover:border-[#78977B] p-5 text-left flex flex-col justify-between gap-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-10 h-10 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] flex items-center justify-center shrink-0">
+                        <Droplets className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-[family-name:var(--font-botanical)] text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                          Hydration
+                        </div>
+                        <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                          Classify drinks, track timing, and adjust your goal
+                        </p>
+                      </div>
+                    </div>
+                    <ArrowUpRight className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#F2F0E8] shrink-0 transition-colors" />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums text-[#284B38] dark:text-[#A8C2AA] border-t border-[#DEDCCF]/70 dark:border-[#24352B] pt-3">
+                    <span>
+                      {(dayWaterMl / 1000).toFixed(2)} / {(waterGoalMl / 1000).toFixed(2)} L raw
+                    </span>
+                    <span className="text-[#525F54] dark:text-[#A9B7AA]">
+                      {(
+                        advisorTelemetry.hydrationBreakdown?.netEffectiveHydrationL ??
+                        dayWaterMl / 1000
+                      ).toFixed(2)}{' '}
+                      L net
+                    </span>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {/* Tier 2: Hairline-divided secondary health tools */}
+            <div className="space-y-2">
+              <h3 className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#525F54] dark:text-[#A9B7AA]">
+                More Health Tools
+              </h3>
+              <div className="divide-y divide-[#DEDCCF] dark:divide-[#24352B] border-y border-[#DEDCCF] dark:border-[#24352B]">
+                {(
+                  [
+                    {
+                      id: 'sage' as HealthToolSpace,
+                      title: 'Sage Chat',
+                      description:
+                        'Ask health questions, review symptoms, or revisit saved conversations',
+                      stat:
+                        advisorMessages.length > 0
+                          ? `${advisorMessages.length} msg${advisorMessages.length === 1 ? '' : 's'}`
+                          : `${savedSageSessions.length} saved`,
+                    },
+                    {
+                      id: 'body' as HealthToolSpace,
+                      title: 'Body Measurements',
+                      description:
+                        'Weight, height, waist, hips, BMI/WHR, and 12-month history',
+                      stat:
+                        advisorTelemetry.bmi > 0
+                          ? `BMI ${advisorTelemetry.bmi.toFixed(1)}`
+                          : 'Add stats',
+                    },
+                    {
+                      id: 'sensors' as HealthToolSpace,
+                      title: 'Steps & Sensors',
+                      description:
+                        'Motion tracking, GPS walks, BLE heart rate, and Apple Health import',
+                      stat: `${snapshot.totalSteps.toLocaleString()} steps`,
+                    },
+                  ] as const
+                ).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => openSpace(item.id)}
+                    className="group w-full min-h-[68px] py-3.5 px-1 flex items-center justify-between gap-4 text-left hover:bg-[#ECEAE0]/45 dark:hover:bg-[#132018]/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      {item.id === 'sage' ? (
+                        <img
+                          src={SAGE_PORTRAIT_IMAGE.src}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="w-9 h-9 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0"
+                        />
+                      ) : item.id === 'body' ? (
+                        <span className="w-9 h-9 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] flex items-center justify-center shrink-0">
+                          <Scale className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" />
+                        </span>
+                      ) : (
+                        <span className="w-9 h-9 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] flex items-center justify-center shrink-0">
+                          <Activity className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" />
+                        </span>
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                          {item.title}
+                        </div>
+                        <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] truncate sm:whitespace-normal">
+                          {item.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span className="hidden sm:inline font-mono text-xs tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
+                        {item.stat}
+                      </span>
+                      <ArrowUpRight className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#F2F0E8] transition-colors" />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        </div>
       )}
     </div>
   );

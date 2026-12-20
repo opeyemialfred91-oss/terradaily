@@ -754,23 +754,23 @@ export function ToolSpaceLauncherGrid<T extends string>({
   onSelect: (id: T) => void;
 }) {
   return (
-    <section aria-label={heading || 'Tool spaces'} className="space-y-3.5">
+    <section aria-label={heading || 'Tool spaces'} className="space-y-4">
       {(heading || subheading) && (
         <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
           {heading && (
-            <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-slate-50">
+            <h2 className="font-[family-name:var(--font-botanical)] text-lg sm:text-xl font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]">
               {heading}
             </h2>
           )}
           {subheading && (
-            <p className="text-xs text-slate-600 dark:text-slate-400">
+            <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
               {subheading}
             </p>
           )}
         </div>
       )}
 
-      <div className="grid grid-cols-2 lg:grid-cols-3 gap-2.5 sm:gap-3.5">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4">
         {items.map((item) => {
           const tone = item.tone ?? 'emerald';
           const palette = TONE_CLASSES[tone];
@@ -779,28 +779,29 @@ export function ToolSpaceLauncherGrid<T extends string>({
               key={item.id}
               type="button"
               onClick={() => onSelect(item.id)}
-              className={`fun-option-card group text-left rounded-2xl border ${palette.cardBorder} bg-gradient-to-br ${palette.cardGlow} backdrop-blur-md p-3 sm:p-5 flex flex-col justify-between gap-2.5 sm:gap-3.5 shadow-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600`}
+              className="group text-left rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] hover:border-[#78977B]/65 dark:hover:border-[#78977B]/60 hover:bg-[#FFFFFF] dark:hover:bg-[#17261D] p-3.5 sm:p-5 flex flex-col justify-between gap-3 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
               <div className="flex items-start justify-between gap-2">
                 <LiveToolArtwork artwork={item.artwork} tone={tone} size="sm" />
 
-                <div className="flex items-center gap-1 text-[11px] sm:text-xs font-semibold shrink-0 pt-0.5 min-w-0">
+                <div className="flex items-center gap-1 text-[11px] sm:text-xs font-medium shrink-0 pt-0.5 min-w-0">
                   {item.statText && (
                     <span className={`font-mono tabular-nums truncate max-w-[5.2rem] sm:max-w-none ${palette.statColor}`}>
                       {item.statText}
                     </span>
                   )}
                   <ChevronRight
-                    className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${palette.arrowColor} shrink-0 transition-transform duration-200 group-hover:translate-x-0.5`}
+                    className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#78977B] shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
+                    aria-hidden="true"
                   />
                 </div>
               </div>
 
               <div className="space-y-1 min-w-0">
-                <div className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50 group-hover:text-emerald-700 dark:group-hover:text-amber-300 transition-colors leading-snug">
+                <div className="font-sans text-sm sm:text-[15px] font-semibold text-[#343B35] dark:text-[#F2F0E8] group-hover:text-[#284B38] dark:group-hover:text-[#C8DEC7] transition-colors leading-snug">
                   {item.title}
                 </div>
-                <p className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-300 leading-snug sm:leading-relaxed line-clamp-3">
+                <p className="text-[11px] sm:text-xs text-[#525F54] dark:text-[#A9B7AA] leading-snug sm:leading-relaxed line-clamp-3">
                   {item.description}
                 </p>
               </div>
@@ -834,8 +835,8 @@ export function ToolSpaceShell<T extends string>({
   const parentToolImage = parentTab ? TOOL_IMAGES[parentTab] : null;
 
   return (
-    <div className="space-y-4 animate-fun-step">
-      <div className="rounded-2xl border border-[#DFD5BC] dark:border-emerald-800/75 bg-white/92 dark:bg-[#0D1F15]/88 backdrop-blur-md p-3.5 sm:p-4 space-y-3">
+    <div className="space-y-5 animate-terra-fade-in">
+      <div className="border-b border-[#DEDCCF] dark:border-[#24352B] pb-3 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -843,28 +844,28 @@ export function ToolSpaceShell<T extends string>({
               onClick={onBack}
               aria-label={backLabel}
               title={backLabel}
-              className="min-h-[42px] px-2.5 py-1.5 rounded-xl border border-[#DFD5BC] dark:border-emerald-800 bg-[#FAF8F3] dark:bg-[#07140D] hover:bg-emerald-500/10 text-slate-800 dark:text-slate-100 inline-flex items-center gap-2 shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+              className="min-h-[44px] px-2.5 py-1.5 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1A2B21] text-[#343B35] dark:text-[#F2F0E8] inline-flex items-center gap-2 shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
-              <ArrowLeft className="w-4 h-4 text-emerald-600 dark:text-amber-300 shrink-0" />
+              <ArrowLeft className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA] shrink-0" aria-hidden="true" />
               {parentToolImage ? (
                 <img
                   src={parentToolImage.src}
                   alt=""
                   referrerPolicy="no-referrer"
-                  className="w-7 h-7 rounded-lg object-cover ring-1 ring-amber-500/45 shrink-0"
+                  className="w-6 h-6 rounded-md object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0"
                 />
               ) : (
                 <LiveToolArtwork artwork={activeTool.artwork} tone={tone} size="sm" />
               )}
             </button>
 
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
               <LiveToolArtwork artwork={activeTool.artwork} tone={tone} size="sm" />
               <div className="min-w-0">
-                <h2 className="font-display text-base sm:text-lg font-bold text-slate-900 dark:text-slate-50 truncate">
+                <h2 className="font-[family-name:var(--font-botanical)] text-lg sm:text-xl font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8] truncate">
                   {activeTool.title}
                 </h2>
-                <p className="text-xs text-slate-600 dark:text-slate-400 truncate">
+                <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] truncate">
                   {activeTool.description}
                 </p>
               </div>
@@ -872,14 +873,14 @@ export function ToolSpaceShell<T extends string>({
           </div>
 
           {activeTool.statText && (
-            <div className={`font-mono tabular-nums text-xs sm:text-sm font-bold shrink-0 ${palette.statColor}`}>
+            <div className={`font-mono tabular-nums text-xs sm:text-sm font-semibold shrink-0 ${palette.statColor}`}>
               {activeTool.statText}
             </div>
           )}
         </div>
 
         {items.length > 1 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto pt-2 border-t border-slate-100 dark:border-emerald-900/60">
+          <div className="flex items-center gap-2 overflow-x-auto pt-1">
             {items.map((item) => {
               const isCurrent = item.id === activeTool.id;
               return (
@@ -887,10 +888,11 @@ export function ToolSpaceShell<T extends string>({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectTool(item.id)}
-                  className={`min-h-[34px] px-3 py-1 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  aria-current={isCurrent ? 'true' : undefined}
+                  className={`min-h-[44px] px-3 inline-flex items-center text-xs whitespace-nowrap shrink-0 border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-xs ${
                     isCurrent
-                      ? 'bg-emerald-600 text-white dark:bg-amber-400 dark:text-slate-950'
-                      : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-emerald-900/50'
+                      ? 'border-[#284B38] dark:border-[#91AD94] text-[#284B38] dark:text-[#F2F0E8] font-semibold'
+                      : 'border-transparent text-[#525F54] dark:text-[#A9B7AA] hover:text-[#284B38] dark:hover:text-[#F2F0E8] font-medium'
                   }`}
                 >
                   {item.title}

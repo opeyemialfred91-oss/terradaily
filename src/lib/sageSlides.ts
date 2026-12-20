@@ -1,5 +1,5 @@
 import { getAgeAudienceTier } from './ageTone';
-import { formatDataSize, formatDuration } from './formatters';
+import { formatDataSize, formatDateShort, formatDuration } from './formatters';
 import {
   FriendSharingPreferences,
   HealthCheckInFrequency,
@@ -55,6 +55,7 @@ export interface BuildSageSlidesInput {
   friendSharing?: FriendSharingPreferences;
   onboardingGoals?: string[];
   healthCheckInFrequency?: HealthCheckInFrequency;
+  isHistoricalDate?: boolean;
 }
 
 export function buildSageTelemetrySlides(
@@ -85,8 +86,11 @@ export function buildSageTelemetrySlides(
     friendSharing,
     onboardingGoals = [],
     healthCheckInFrequency = '',
+    isHistoricalDate = false,
   } = input;
 
+  const dateTag = isHistoricalDate ? formatDateShort(todayKey) : '';
+  const dayPhrase = isHistoricalDate ? `on ${dateTag}` : 'today';
   const audienceTier = getAgeAudienceTier(age);
   const safeStepGoal = Math.max(1000, stepGoal || 10000);
   const stepPct = Math.round((steps / safeStepGoal) * 100);
@@ -94,22 +98,27 @@ export function buildSageTelemetrySlides(
 
   let stepsAdvice = '';
   if (steps === 0) {
-    stepsAdvice =
-      audienceTier === 'child'
-        ? `Ready to move today, ${callName}? Even a fun 5-minute walk around gets your steps started!`
-        : `No steps logged yet today, ${callName}. A short 5-minute walk will wake up your body and get things going.`;
+    stepsAdvice = isHistoricalDate
+      ? `No steps were logged on ${dateTag}, ${callName}.`
+      : audienceTier === 'child'
+      ? `Ready to move today, ${callName}? Even a fun 5-minute walk around gets your steps started!`
+      : `No steps logged yet today, ${callName}. A short 5-minute walk will wake up your body and get things going.`;
   } else if (steps >= safeStepGoal) {
-    stepsAdvice = `Awesome work reaching your movement goal today, ${callName}! Stretch a little and have a glass of water.`;
-  } else if (period === 'night' || period === 'evening') {
+    stepsAdvice = isHistoricalDate
+      ? `Awesome work reaching your movement goal on ${dateTag}, ${callName}!`
+      : `Awesome work reaching your movement goal today, ${callName}! Stretch a little and have a glass of water.`;
+  } else if (!isHistoricalDate && (period === 'night' || period === 'evening')) {
     stepsAdvice = `Nice movement today, ${callName}. An easy 10-minute evening walk or gentle stretch will wind your body down nicely.`;
   } else {
     const compareText =
-      typeof yesterdaySteps === 'number' && yesterdaySteps > 0
+      !isHistoricalDate && typeof yesterdaySteps === 'number' && yesterdaySteps > 0
         ? steps >= yesterdaySteps
           ? ' You are moving even more than yesterday!'
           : ''
         : '';
-    stepsAdvice = `You’re making steady progress today (${stepPct}% of your daily walk goal). Keep moving at a pace that feels good.${compareText}`;
+    stepsAdvice = isHistoricalDate
+      ? `You logged ${stepPct}% of your daily walk goal on ${dateTag}.`
+      : `You’re making steady progress today (${stepPct}% of your daily walk goal). Keep moving at a pace that feels good.${compareText}`;
   }
 
   let weatherHeadline = 'Weather & Gear Outlook';
@@ -144,14 +153,17 @@ export function buildSageTelemetrySlides(
   const waterRemaining = Math.max(0, safeWaterGoal - waterIntakeMl);
   let caloriesAdvice = '';
   if (caloriesTaken === 0 && waterIntakeMl === 0) {
-    caloriesAdvice = `Tell Sage what you eat and drink today in Health & Body so he can quietly help you stay nourished and hydrated.`;
+    caloriesAdvice = isHistoricalDate
+      ? `No meals or drinks were logged on ${dateTag}. Open Health & Body to add or review entries.`
+      : `Tell Sage what you eat and drink today in Health & Body so he can quietly help you stay nourished and hydrated.`;
   } else if (waterRemaining > 0) {
-    caloriesAdvice =
-      audienceTier === 'child'
-        ? `Remember to grab a fresh glass of water soon so your body stays energized and ready!`
-        : `You are doing fine—having a glass of plain water soon will keep your energy and hydration steady.`;
+    caloriesAdvice = isHistoricalDate
+      ? `${waterIntakeMl.toLocaleString()} ml logged on ${dateTag} (${waterRemaining.toLocaleString()} ml under your daily target).`
+      : audienceTier === 'child'
+      ? `Remember to grab a fresh glass of water soon so your body stays energized and ready!`
+      : `You are doing fine—having a glass of plain water soon will keep your energy and hydration steady.`;
   } else {
-    caloriesAdvice = `Well done hitting your fluid target today, ${callName}! Your body is well hydrated.`;
+    caloriesAdvice = `Well done hitting your fluid target ${dayPhrase}, ${callName}! Your body is well hydrated.`;
   }
 
   const isAffirmationFresh =
@@ -188,11 +200,15 @@ export function buildSageTelemetrySlides(
 
   let usageAdvice = '';
   if (screenMinutes === 0 && mobileDataMb === 0) {
-    usageAdvice = `No phone time logged yet today, ${callName}. Your screen balance updates quietly here.`;
+    usageAdvice = isHistoricalDate
+      ? `No phone time was logged on ${dateTag}, ${callName}.`
+      : `No phone time logged yet today, ${callName}. Your screen balance updates quietly here.`;
   } else if (screenPct > 100 || dataPct > 100) {
-    usageAdvice = `You have been on your phone a fair amount today—give your eyes a short 10-minute rest soon.`;
+    usageAdvice = isHistoricalDate
+      ? `Phone usage was above your daily limit on ${dateTag}.`
+      : `You have been on your phone a fair amount today—give your eyes a short 10-minute rest soon.`;
   } else {
-    usageAdvice = `Your screen time looks well balanced today${wifiPct > 0 ? ' (mostly on Wi-Fi)' : ''}.`;
+    usageAdvice = `Your screen time looks well balanced ${dayPhrase}${wifiPct > 0 ? ' (mostly on Wi-Fi)' : ''}.`;
   }
 
   const sharedMetrics: string[] = [];
@@ -214,29 +230,35 @@ export function buildSageTelemetrySlides(
   const baseSlides: Record<SageSlideTopic, SageSlideItem | null> = {
     steps: {
       id: 'steps',
-      label: 'Live Steps',
-      headline: `${steps.toLocaleString()} steps today, ${callName}${checkInCadenceNote}`,
+      label: isHistoricalDate ? `Steps · ${dateTag}` : 'Live Steps',
+      headline: isHistoricalDate
+        ? `${steps.toLocaleString()} steps on ${dateTag}${checkInCadenceNote}`
+        : `${steps.toLocaleString()} steps today, ${callName}${checkInCadenceNote}`,
       advice: stepsAdvice,
       metricValue: `${stepPct}%`,
       metricSub: `${distanceKm.toFixed(2)} km`,
       actionLabel: 'Open Health & Body',
       targetTab: 'health',
     },
-    weather: {
-      id: 'weather',
-      label: 'Weather & Gear',
-      headline: weatherHeadline,
-      advice: weatherAdvice,
-      metricValue: weatherMetric,
-      metricSub: weatherSub,
-      actionLabel: 'Weather & Gear',
-      targetTab: 'weather',
-      preferredPhotoIndex: preferredWeatherPhotoIndex,
-    },
+    weather: isHistoricalDate
+      ? null
+      : {
+          id: 'weather',
+          label: 'Weather & Gear',
+          headline: weatherHeadline,
+          advice: weatherAdvice,
+          metricValue: weatherMetric,
+          metricSub: weatherSub,
+          actionLabel: 'Weather & Gear',
+          targetTab: 'weather',
+          preferredPhotoIndex: preferredWeatherPhotoIndex,
+        },
     calories: {
       id: 'calories',
-      label: 'Fuel & Water',
-      headline: 'Calorie Balance & Hydration Pulse',
+      label: isHistoricalDate ? `Fuel & Water · ${dateTag}` : 'Fuel & Water',
+      headline: isHistoricalDate
+        ? `Calorie Balance & Hydration (${dateTag})`
+        : 'Calorie Balance & Hydration Pulse',
       advice: caloriesAdvice,
       metricValue: `${waterIntakeMl.toLocaleString()} ml`,
       metricSub: `${caloriesBurnt.toLocaleString()} kcal out`,
@@ -250,7 +272,7 @@ export function buildSageTelemetrySlides(
           label: 'Affirmation',
           headline: 'Daily Intention & Checkup',
           advice: `“${affirmation.trim()}”`,
-          metricValue: 'Today',
+          metricValue: isHistoricalDate ? dateTag : 'Today',
           metricSub: 'Daily anchor',
           actionLabel: 'Open Plans & Goals',
           targetTab: 'planner',
@@ -259,13 +281,15 @@ export function buildSageTelemetrySlides(
       : null,
     planner: {
       id: 'planner',
-      label: 'Today’s Plan',
+      label: isHistoricalDate ? `Plan · ${dateTag}` : 'Today’s Plan',
       headline: nextTask
-        ? `${pendingTasks.length} task${pendingTasks.length === 1 ? '' : 's'} left today`
+        ? `${pendingTasks.length} task${pendingTasks.length === 1 ? '' : 's'} left ${dayPhrase}`
         : todayTasks.length > 0
-        ? `All ${todayTasks.length} tasks done today`
-        : period === 'night'
+        ? `All ${todayTasks.length} tasks done ${dayPhrase}`
+        : !isHistoricalDate && period === 'night'
         ? `Evening Wind-Down, ${callName}`
+        : isHistoricalDate
+        ? `Plan for ${dateTag}`
         : `Plan Your Day, ${callName}`,
       advice: plannerAdvice,
       metricValue: `${todayTasks.length - pendingTasks.length}/${todayTasks.length}`,
@@ -297,7 +321,7 @@ export function buildSageTelemetrySlides(
     },
     usage: {
       id: 'usage',
-      label: 'Data & Screen',
+      label: isHistoricalDate ? `Data & Screen · ${dateTag}` : 'Data & Screen',
       headline: 'Phone Time & Mobile Data Spend',
       advice: usageAdvice,
       metricValue: formatDuration(screenMinutes),
@@ -310,7 +334,7 @@ export function buildSageTelemetrySlides(
   // Preference-weighted billboard ranking & frequency algorithm
   const weights: Record<SageSlideTopic, number> = {
     steps: 1,
-    weather: 1,
+    weather: isHistoricalDate ? 0 : 1,
     calories: 1,
     affirmation: isAffirmationFresh ? 1 : 0,
     planner: 1,
@@ -345,7 +369,7 @@ export function buildSageTelemetrySlides(
   } else if (healthCheckInFrequency === 'daily') {
     weights.planner += 1;
   }
-  if (weather?.needsUmbrella) weights.weather += 1;
+  if (!isHistoricalDate && weather?.needsUmbrella) weights.weather += 1;
   if (screenPct >= 85 || dataPct >= 85) weights.usage += 1;
   if (pendingTasks.length > 0) weights.planner += 1;
 

@@ -20,7 +20,11 @@ import {
   HealthCheckupSection,
   HealthSensorsView,
 } from './components/HealthSensorsView';
-import { ALL_TOOL_METADATA, HomeHubView } from './components/HomeHubView';
+import {
+  ALL_TOOL_METADATA,
+  HomeHubView,
+  QuickWaterResult,
+} from './components/HomeHubView';
 import { LogUsageModal } from './components/LogUsageModal';
 import { NavigationDrawer } from './components/NavigationDrawer';
 import { NotificationCenterBanner } from './components/NotificationCenterBanner';
@@ -75,7 +79,11 @@ import {
   userHasPasswordProvider,
   waitForStrictAuthCheck,
 } from './lib/firebase';
-import { inferFluidCategory } from './lib/fluidClassification';
+import {
+  computeBmiWhrFluidTargetBand,
+  inferFluidCategory,
+} from './lib/fluidClassification';
+import { sortCalorieLogsNewestFirst } from './lib/formatters';
 import {
   getPalCompanionLine,
   getTimeOfDayGreeting,
@@ -125,6 +133,7 @@ import {
   sendAdvisorChatTurn,
 } from './services/advisorService';
 import {
+  CalorieLogSyncStatus,
   clearConfirmedUserRoots,
   deleteCalorieLogFromCloud,
   deleteLongTermGoalFromCloud,
@@ -134,6 +143,7 @@ import {
   deleteWaterLogFromCloud,
   fetchSageMessagesFromCloud,
   fetchUserCloudBundle,
+  isValidCalorieLogId,
   syncAllToCloud,
   syncCalorieLogToCloud,
   syncDailyUpdateToCloud,
@@ -570,6 +580,9 @@ function DashboardShell() {
   const [healthFocusRequest, setHealthFocusRequest] = useState<{
     section: HealthCheckupSection;
     nonce: number;
+    openSavedLogs?: boolean;
+    editLogId?: string;
+    filter?: 'all' | 'intake' | 'burn';
   } | null>(null);
   const [plannerFocusRequest, setPlannerFocusRequest] = useState<{
     space: PlannerToolSpace | null;
@@ -755,6 +768,10 @@ function DashboardShell() {
   const stepSyncTimeoutRef = useRef<number | null>(null);
   const friendSyncTimeoutRef = useRef<number | null>(null);
   const lastVerificationPollRef = useRef(0);
+  const calorieEditSeqRef = useRef<Map<string, number>>(new Map());
+  const [calorieSyncStates, setCalorieSyncStates] = useState<
+    Record<string, CalorieLogSyncStatus>
+  >({});
 
   const latestStateRef = useRef({
     settings,
@@ -924,8 +941,8 @@ function DashboardShell() {
   );
 
   const runCloudSync = useCallback(
-    async (task: (uid: string) => Promise<void>) => {
-      if (!user || !user.emailVerified) return;
+    async (task: (uid: string) => Promise<void>): Promise<boolean> => {
+      if (!user || !user.emailVerified) return false;
       try {
         // Ensure Firestore receives a fresh JWT with email_verified claim
         const tokenRes = await user.getIdTokenResult().catch(() => null);
@@ -938,11 +955,13 @@ function DashboardShell() {
           lastSyncedAt: stampSyncTime(),
           error: null,
         }));
+        return true;
       } catch (err) {
         setSyncStatus((s) => ({
           ...s,
           error: formatFriendlySyncError(err, 'Unable to save update to cloud database.'),
         }));
+        return false;
       }
     },
     [user]
@@ -2340,9 +2359,122 @@ function DashboardShell() {
     [user?.uid, runCloudSync]
   );
 
+  const syncCalorieEditWithHonestStatus = useCallback(
+    (normalized: CalorieLog) => {
+      const logId = normalized.logId;
+      const seq = (calorieEditSeqRef.current.get(logId) ?? 0) + 1;
+      calorieEditSeqRef.current.set(logId, seq);
+
+      if (!isValidCalorieLogId(logId)) {
+        setCalorieSyncStates((prev) => ({
+          ...prev,
+          [logId]: {
+            state: 'failed',
+            error:
+              'Cannot sync this record because its ID format is invalid. Delete and re-log it to sync safely.',
+          },
+        }));
+        return;
+      }
+
+      if (!user || !user.emailVerified || !isOnline) {
+        setCalorieSyncStates((prev) => ({
+          ...prev,
+          [logId]: {
+            state: 'pending',
+            error: !user
+              ? 'Sign in to sync across devices.'
+              : !user.emailVerified
+              ? 'Verify your email to sync updates to the cloud.'
+              : 'Offline — saved locally until connection returns.',
+          },
+        }));
+        return;
+      }
+
+      setCalorieSyncStates((prev) => ({
+        ...prev,
+        [logId]: { state: 'pending' },
+      }));
+
+      void (async () => {
+        try {
+          const tokenRes = await user.getIdTokenResult().catch(() => null);
+          if (!tokenRes || tokenRes.claims.email_verified !== true) {
+            await user.getIdToken(true).catch(() => {});
+          }
+          if (calorieEditSeqRef.current.get(logId) !== seq) return;
+          await syncCalorieLogToCloud(
+            user.uid,
+            { ...normalized, ownerId: user.uid },
+            latestStateRef.current.settings
+          );
+          if (calorieEditSeqRef.current.get(logId) !== seq) return;
+          setSyncStatus((s) => ({
+            ...s,
+            lastSyncedAt: stampSyncTime(),
+            error: null,
+          }));
+          setCalorieSyncStates((prev) => ({
+            ...prev,
+            [logId]: { state: 'synced' },
+          }));
+        } catch (err) {
+          if (calorieEditSeqRef.current.get(logId) !== seq) return;
+          const message = formatFriendlySyncError(
+            err,
+            'Unable to save update to cloud database.'
+          );
+          setSyncStatus((s) => ({ ...s, error: message }));
+          setCalorieSyncStates((prev) => ({
+            ...prev,
+            [logId]: { state: 'failed', error: message },
+          }));
+        }
+      })();
+    },
+    [user, isOnline]
+  );
+
+  const handleUpdateCalorieLog = useCallback(
+    (updated: CalorieLog) => {
+      const normalized: CalorieLog = {
+        ...updated,
+        ownerId: user?.uid ?? updated.ownerId ?? 'local-device',
+      };
+      setCalorieLogs((prev) =>
+        prev.map((l) => (l.logId === normalized.logId ? normalized : l))
+      );
+      syncCalorieEditWithHonestStatus(normalized);
+    },
+    [user?.uid, syncCalorieEditWithHonestStatus]
+  );
+
+  const handleRetryCalorieLogSync = useCallback(
+    (logId: string) => {
+      const latest = latestStateRef.current.calorieLogs.find(
+        (l) => l.logId === logId
+      );
+      if (!latest) return;
+      const normalized: CalorieLog = {
+        ...latest,
+        ownerId: user?.uid ?? latest.ownerId ?? 'local-device',
+      };
+      syncCalorieEditWithHonestStatus(normalized);
+    },
+    [user?.uid, syncCalorieEditWithHonestStatus]
+  );
+
   const handleDeleteCalorieLog = useCallback(
     (logId: string) => {
       suppressCalorieDeleteNotifUntilRef.current = Date.now() + 2500;
+      calorieEditSeqRef.current.delete(logId);
+      setCalorieSyncStates((prev) => {
+        if (!(logId in prev)) return prev;
+        const next = { ...prev };
+        delete next[logId];
+        return next;
+      });
       setCalorieLogs((prev) => prev.filter((l) => l.logId !== logId));
       void runCloudSync((uid) => deleteCalorieLogFromCloud(uid, logId));
     },
@@ -2350,18 +2482,47 @@ function DashboardShell() {
   );
 
   const handleAddWaterLog = useCallback(
-    (entry: Omit<WaterLog, 'logId' | 'ownerId'>) => {
+    async (entry: Omit<WaterLog, 'logId' | 'ownerId'>): Promise<QuickWaterResult> => {
       const newLog: WaterLog = {
         ...entry,
         logId: `wat_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         ownerId: user?.uid ?? 'local-device',
       };
       setWaterLogs((prev) => [newLog, ...prev]);
-      void runCloudSync((uid) =>
+
+      if (!user) {
+        return {
+          status: 'saved_local',
+          message: `Saved ${entry.amountMl} ml locally — sign in to sync across devices.`,
+        };
+      }
+      if (!user.emailVerified) {
+        return {
+          status: 'pending',
+          message: `Saved ${entry.amountMl} ml locally — verify your email to sync.`,
+        };
+      }
+      if (!isOnline) {
+        return {
+          status: 'pending',
+          message: `Saved ${entry.amountMl} ml locally — offline, sync pending.`,
+        };
+      }
+
+      const synced = await runCloudSync((uid) =>
         syncWaterLogToCloud(uid, newLog, latestStateRef.current.settings)
       );
+      return synced
+        ? {
+            status: 'synced',
+            message: `Added ${entry.amountMl} ml — saved and synced.`,
+          }
+        : {
+            status: 'failed',
+            message: `Saved ${entry.amountMl} ml locally — sync failed. Check Cloud & Plus.`,
+          };
     },
-    [user?.uid, runCloudSync]
+    [user, isOnline, runCloudSync]
   );
 
   const handleUpdateWaterLog = useCallback(
@@ -4083,31 +4244,80 @@ function DashboardShell() {
     [waterLogs, latestDayKey]
   );
 
+  const selectedDayWaterSummary = useMemo(() => {
+    let totalMl = 0;
+    let count = 0;
+    for (const w of waterLogs) {
+      if (w.dateKey === selectedDate) {
+        totalMl += w.amountMl;
+        count += 1;
+      }
+    }
+    return { totalMl, count };
+  }, [waterLogs, selectedDate]);
+
+  const homeTotalRawL =
+    advisorTelemetry.hydrationBreakdown?.totalRawL ??
+    Math.round((selectedDayWaterSummary.totalMl / 1000) * 100) / 100;
+  const homeEffectiveHydrationL =
+    advisorTelemetry.hydrationBreakdown?.netEffectiveHydrationL ?? homeTotalRawL;
+  const homeHydrationBand = useMemo(
+    () =>
+      computeBmiWhrFluidTargetBand({
+        totalRawL: homeTotalRawL,
+        weightKg: wellnessProfile.weightKg,
+        heightCm: wellnessProfile.heightCm,
+        waistCm: wellnessProfile.waistCm,
+        hipCm: wellnessProfile.hipCm,
+        sex: wellnessProfile.sex,
+      }),
+    [
+      homeTotalRawL,
+      wellnessProfile.weightKg,
+      wellnessProfile.heightCm,
+      wellnessProfile.waistCm,
+      wellnessProfile.hipCm,
+      wellnessProfile.sex,
+    ]
+  );
+
+  const selectedDayMealCount = useMemo(
+    () =>
+      calorieLogs.filter(
+        (l) => l.dateKey === selectedDate && l.entryType === 'intake'
+      ).length,
+    [calorieLogs, selectedDate]
+  );
+
   const yesterdayStepsForBanner =
     dateKeys.length >= 2
       ? snapshots[dateKeys[dateKeys.length - 2]]?.totalSteps ?? null
       : null;
 
+  const isHistoricalHomeDate = selectedDate !== latestDayKey;
   const sageTelemetrySlides = useMemo(
     () =>
       buildSageTelemetrySlides({
         callName,
         age: wellnessProfile.age,
         period: greeting.period,
-        todayKey: latestDayKey,
-        steps: widgetTodaySteps,
+        todayKey: selectedDate,
+        isHistoricalDate: isHistoricalHomeDate,
+        steps: activeSnapshot?.totalSteps ?? 0,
         stepGoal: settings.dailyStepGoal,
-        distanceKm: widgetTodayDistanceKm,
+        distanceKm: isHistoricalHomeDate
+          ? activeSnapshot?.distanceKm ?? 0
+          : widgetTodayDistanceKm,
         yesterdaySteps: yesterdayStepsForBanner,
         caloriesTaken: myTodayCaloriesTaken,
-        caloriesBurnt: widgetTodayCaloriesBurnt,
-        waterIntakeMl: todayWaterIntakeMl,
+        caloriesBurnt: myTodayCaloriesBurnt,
+        waterIntakeMl: selectedDayWaterSummary.totalMl,
         waterGoalMl: settings.dailyWaterGoalMl,
-        screenMinutes: latestDaySnapshot?.totalScreenMinutes ?? 0,
+        screenMinutes: activeSnapshot?.totalScreenMinutes ?? 0,
         dailyScreenLimitMin: settings.dailyScreenLimitMin,
-        mobileDataMb: latestDaySnapshot?.totalMobileDataMb ?? 0,
+        mobileDataMb: activeSnapshot?.totalMobileDataMb ?? 0,
         dailyDataCapMb: settings.dailyDataCapMb,
-        wifiDataMb: latestDaySnapshot?.totalWifiDataMb ?? 0,
+        wifiDataMb: activeSnapshot?.totalWifiDataMb ?? 0,
         affirmation: settings.dailyAffirmation,
         affirmationDateKey: settings.dailyAffirmationDateKey,
         tasks: plannerTasks,
@@ -4120,20 +4330,22 @@ function DashboardShell() {
       callName,
       wellnessProfile.age,
       greeting.period,
-      latestDayKey,
-      widgetTodaySteps,
+      selectedDate,
+      isHistoricalHomeDate,
+      activeSnapshot?.totalSteps,
+      activeSnapshot?.distanceKm,
       settings.dailyStepGoal,
       widgetTodayDistanceKm,
       yesterdayStepsForBanner,
       myTodayCaloriesTaken,
-      widgetTodayCaloriesBurnt,
-      todayWaterIntakeMl,
+      myTodayCaloriesBurnt,
+      selectedDayWaterSummary.totalMl,
       settings.dailyWaterGoalMl,
-      latestDaySnapshot?.totalScreenMinutes,
+      activeSnapshot?.totalScreenMinutes,
       settings.dailyScreenLimitMin,
-      latestDaySnapshot?.totalMobileDataMb,
+      activeSnapshot?.totalMobileDataMb,
       settings.dailyDataCapMb,
-      latestDaySnapshot?.totalWifiDataMb,
+      activeSnapshot?.totalWifiDataMb,
       settings.dailyAffirmation,
       settings.dailyAffirmationDateKey,
       plannerTasks,
@@ -4324,7 +4536,7 @@ function DashboardShell() {
 
   if (!authReady) {
     return (
-      <div className="min-h-screen flex items-center justify-center px-4 bg-[#FAF8F3] text-slate-900 dark:bg-[#07120C] dark:text-slate-100 transition-colors duration-150">
+      <div className="min-h-screen flex items-center justify-center px-4 bg-[#F6F5EF] text-[#343B35] dark:bg-[#0D1611] dark:text-[#F2F0E8] transition-colors duration-150">
         <SageLoadingMotion
           variant="splash"
           title="Terra Daily"
@@ -4357,7 +4569,7 @@ function DashboardShell() {
     !hydrationWaitExpired
   ) {
     return (
-      <div className="min-h-screen flex items-center justify-center px-4 bg-[#FAF8F3] text-slate-900 dark:bg-[#07120C] dark:text-slate-100 transition-colors duration-150">
+      <div className="min-h-screen flex items-center justify-center px-4 bg-[#F6F5EF] text-[#343B35] dark:bg-[#0D1611] dark:text-[#F2F0E8] transition-colors duration-150">
         <SageLoadingMotion
           variant="splash"
           title="Terra Daily"
@@ -4399,7 +4611,7 @@ function DashboardShell() {
 
   return (
     <div
-      className={`relative min-h-screen flex flex-col bg-[#FAF8F3] text-slate-900 dark:bg-[#07120C] dark:text-slate-100 transition-colors duration-150 animate-terra-fade-in ${
+      className={`relative min-h-screen flex flex-col bg-[#F6F5EF] text-[#343B35] dark:bg-[#0D1611] dark:text-[#F2F0E8] transition-colors duration-150 animate-terra-fade-in ${
         activeTab === 'home' ? 'overscroll-x-none' : ''
       }`}
     >
@@ -4476,15 +4688,15 @@ function DashboardShell() {
               <div
                 role="status"
                 aria-live="polite"
-                className="rounded-2xl border border-emerald-500/25 bg-white/85 dark:bg-[#0D1F15]/85 backdrop-blur-md px-4 py-2.5 flex items-center justify-between gap-3 text-xs animate-terra-fade-in"
+                className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5]/90 dark:bg-[#132018]/90 backdrop-blur-md px-4 py-3 flex items-center justify-between gap-3 text-xs animate-terra-fade-in"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
                   <SageLoadingMotion variant="compact" />
-                  <span className="font-medium text-emerald-900 dark:text-amber-100 truncate">
+                  <span className="font-medium text-[#284B38] dark:text-[#F2F0E8] truncate">
                     Still syncing your cloud data in the background...
                   </span>
                 </div>
-                <span className="text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+                <span className="text-[11px] text-[#525F54] dark:text-[#A9B7AA] shrink-0">
                   You can keep exploring
                 </span>
               </div>
@@ -4493,13 +4705,13 @@ function DashboardShell() {
           {user && user.emailVerified && syncStatus.error && activeTab === 'home' && (
             <div
               role="alert"
-              className="rounded-2xl border border-amber-500/40 bg-amber-500/10 dark:bg-amber-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs animate-terra-fade-in"
+              className="rounded-2xl border border-[#B6985A]/50 bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs animate-terra-fade-in"
             >
               <div className="min-w-0 flex-1">
-                <span className="font-semibold text-slate-900 dark:text-amber-100">
+                <span className="font-semibold text-[#7E622B] dark:text-[#DBC189]">
                   Cloud sync paused:{' '}
                 </span>
-                <span className="text-slate-700 dark:text-amber-200/90">
+                <span className="text-[#343B35] dark:text-[#DDE3DC]">
                   {syncStatus.error}
                 </span>
               </div>
@@ -4508,7 +4720,7 @@ function DashboardShell() {
                   type="button"
                   onClick={() => void handleManualSync()}
                   disabled={syncStatus.syncing}
-                  className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-semibold inline-flex items-center gap-1.5 transition-colors"
+                  className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] disabled:opacity-60 text-[#F6F5EF] dark:text-[#0D1611] font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${syncStatus.syncing ? 'animate-spin' : ''}`} />
                   <span>{syncStatus.syncing ? 'Retrying...' : 'Retry Sync'}</span>
@@ -4517,25 +4729,25 @@ function DashboardShell() {
                   type="button"
                   onClick={() => setSyncStatus((prev) => ({ ...prev, error: null }))}
                   aria-label="Dismiss sync notice"
-                  className="min-h-[34px] min-w-[34px] rounded-lg border border-amber-600/30 text-amber-800 dark:text-amber-200 hover:bg-amber-500/15 inline-flex items-center justify-center transition-colors"
+                  className="min-h-[44px] min-w-[44px] rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] text-[#525F54] dark:text-[#A9B7AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             </div>
           )}
 
           {user && !user.emailVerified && !isOnboardingOpen && activeTab === 'home' && (
-            <div className="rounded-2xl border border-amber-500/35 bg-amber-500/10 dark:bg-amber-950/35 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="rounded-2xl border border-[#B6985A]/45 bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="min-w-0">
-                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                <span className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">
                   Verify {user.email ?? 'your email'}
                 </span>{' '}
-                <span className="text-slate-600 dark:text-slate-300">
+                <span className="text-[#525F54] dark:text-[#A9B7AA]">
                   to finish cloud sync and keep Google / Apple ID sign-in synced next time.
                 </span>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -4567,14 +4779,14 @@ function DashboardShell() {
                         }));
                       });
                   }}
-                  className="min-h-[36px] px-3 py-1.5 rounded-lg border border-amber-600/40 text-amber-800 dark:text-amber-200 hover:bg-amber-500/15 font-semibold transition-colors"
+                  className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   Resend Email
                 </button>
                 <button
                   type="button"
                   onClick={() => void handleCheckVerificationAndSync()}
-                  className="min-h-[36px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition-colors"
+                  className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   I Verified · Sync
                 </button>
@@ -4583,39 +4795,105 @@ function DashboardShell() {
           )}
 
           {activeTab === 'home' && (
-            <div className="space-y-0">
-              <StorytellingBanner
-                activeTab={activeTab}
-                sceneId={activeSceneId}
-                onSelectScene={(id) => setManualScene(id)}
-                greetingHeadline={greeting.headline}
-                palMessage={palMessage}
-                affirmationText={
-                  settings.dailyAffirmation.trim().length > 0 &&
-                  (!settings.dailyAffirmationDateKey ||
-                    settings.dailyAffirmationDateKey === latestDayKey)
-                    ? settings.dailyAffirmation
-                    : ''
+            <HomeHubView
+              greetingHeadline={greeting.headline}
+              selectedDate={selectedDate}
+              todayKey={todayKey}
+              waterIntakeMl={Math.round(homeTotalRawL * 1000)}
+              waterGoalMl={Math.round(Math.max(0.5, homeHydrationBand.maxL) * 1000)}
+              waterLogCount={selectedDayWaterSummary.count}
+              hydrationStatusLabel={homeHydrationBand.statusLabel}
+              hydrationRangeMinL={homeHydrationBand.minL}
+              hydrationRangeMaxL={homeHydrationBand.maxL}
+              effectiveHydrationL={homeEffectiveHydrationL}
+              caloriesLoggedKcal={myTodayCaloriesTaken}
+              caloriesBurntKcal={myTodayCaloriesBurnt}
+              mealLogCount={selectedDayMealCount}
+              recentMeals={sortCalorieLogsNewestFirst(
+                calorieLogs.filter(
+                  (l) => l.dateKey === selectedDate && l.entryType === 'intake'
+                )
+              ).slice(0, 4)}
+              steps={activeSnapshot?.totalSteps ?? 0}
+              stepGoal={settings.dailyStepGoal}
+              distanceKm={
+                isHistoricalHomeDate
+                  ? activeSnapshot?.distanceKm ?? 0
+                  : widgetTodayDistanceKm
+              }
+              weather={weather}
+              bannerSlot={
+                <StorytellingBanner
+                  activeTab={activeTab}
+                  sceneId={activeSceneId}
+                  onSelectScene={(id) => setManualScene(id)}
+                  greetingHeadline={greeting.headline}
+                  palMessage={palMessage}
+                  affirmationText={
+                    settings.dailyAffirmation.trim().length > 0 &&
+                    (!settings.dailyAffirmationDateKey ||
+                      settings.dailyAffirmationDateKey === selectedDate)
+                      ? settings.dailyAffirmation
+                      : ''
+                  }
+                  slides={sageTelemetrySlides}
+                  onSlideAction={handleBannerSlideAction}
+                />
+              }
+              onLogWater={() => {
+                setActiveTab('health');
+                setManualScene(null);
+                setHealthFocusRequest({ section: 'hydration', nonce: Date.now() });
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onQuickAddWater={(amountMl) => {
+                const now = new Date();
+                const timeHHMM = `${String(now.getHours()).padStart(2, '0')}:${String(
+                  now.getMinutes()
+                ).padStart(2, '0')}`;
+                return handleAddWaterLog({
+                  dateKey: selectedDate,
+                  amountMl,
+                  drinkLabel: 'Water',
+                  fluidCategory: 'plain_water',
+                  timeHHMM,
+                  notes: '',
+                });
+              }}
+              onLogMeal={() => {
+                setActiveTab('health');
+                setManualScene(null);
+                setHealthFocusRequest({ section: 'calories', nonce: Date.now() });
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenMealHistory={(editLogId) => {
+                setActiveTab('health');
+                setManualScene(null);
+                setHealthFocusRequest({
+                  section: 'calories',
+                  openSavedLogs: true,
+                  editLogId,
+                  filter: 'all',
+                  nonce: Date.now(),
+                });
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenTool={(tab) => {
+                setActiveTab(tab);
+                setManualScene(null);
+                if (tab === 'health') {
+                  setHealthFocusRequest(null);
                 }
-                slides={sageTelemetrySlides}
-                onSlideAction={handleBannerSlideAction}
-              />
-
-              <HomeHubView
-                onOpenTool={(tab) => {
-                  setActiveTab(tab);
-                  setManualScene(null);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-              />
-            </div>
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
           )}
 
           {activeTab !== 'home' && (() => {
             const currentToolMeta = ALL_TOOL_METADATA.find((t) => t.id === activeTab);
             if (!currentToolMeta) return null;
             return (
-              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-amber-700/15 dark:border-emerald-900/70">
+              <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#DEDCCF] dark:border-[#24352B]">
                 <div className="flex items-center gap-3 min-w-0">
                   <button
                     type="button"
@@ -4626,23 +4904,25 @@ function DashboardShell() {
                     }}
                     aria-label="Back to Home"
                     title="Back to Home"
-                    className="min-h-[42px] min-w-[42px] rounded-xl border border-emerald-500/35 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 inline-flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                    className="min-h-[44px] min-w-[44px] rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-[#284B38] dark:text-[#A8C2AA] inline-flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
                     <Home className="w-4 h-4 shrink-0" />
                   </button>
 
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="flex items-center gap-3 min-w-0">
                     <img
                       src={TOOL_IMAGES[activeTab].src}
                       alt={TOOL_IMAGES[activeTab].alt}
                       referrerPolicy="no-referrer"
-                      className="w-10 h-10 rounded-xl object-cover shrink-0 ring-1 ring-amber-500/30"
+                      className={`w-10 h-10 object-cover shrink-0 ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] ${
+                        activeTab === 'sage' ? 'rounded-full' : 'rounded-xl'
+                      }`}
                     />
                     <div className="min-w-0">
-                      <h1 className="font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50 truncate">
+                      <h1 className="font-[family-name:var(--font-botanical)] text-xl sm:text-2xl font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8] truncate">
                         {currentToolMeta.title}
                       </h1>
-                      <p className="text-xs text-slate-600 dark:text-slate-400 truncate">
+                      <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] truncate">
                         {currentToolMeta.subtitle}
                       </p>
                     </div>
@@ -4704,12 +4984,14 @@ function DashboardShell() {
             settings={settings}
             todayKey={latestDayKey}
             dailyTasks={plannerTasks}
-            caloriesBurntOnly={widgetTodayCaloriesBurnt}
-            stepsToday={widgetTodaySteps}
-            distanceKmToday={widgetTodayDistanceKm}
-            waterIntakeMl={waterLogs
-              .filter((w) => w.dateKey === latestDayKey)
-              .reduce((sum, w) => sum + w.amountMl, 0)}
+            caloriesBurntOnly={myTodayCaloriesBurnt}
+            stepsToday={activeSnapshot.totalSteps}
+            distanceKmToday={
+              isHistoricalHomeDate
+                ? activeSnapshot.distanceKm
+                : widgetTodayDistanceKm
+            }
+            waterIntakeMl={selectedDayWaterSummary.totalMl}
             weather={weather}
             continuousScreenMinutes={continuousScreenMinutes}
             notificationPermission={notifPermission}
@@ -4771,6 +5053,9 @@ function DashboardShell() {
             onOpenGearPicks={() => handleOpenPartnersHub('gear-picks')}
             onSaveProfile={handleSaveProfile}
             onAddCalorieLog={handleAddCalorieLog}
+            onUpdateCalorieLog={handleUpdateCalorieLog}
+            onRetryCalorieLogSync={handleRetryCalorieLogSync}
+            calorieSyncStates={calorieSyncStates}
             onDeleteCalorieLog={handleDeleteCalorieLog}
             waterLogs={waterLogs}
             onAddWaterLog={handleAddWaterLog}

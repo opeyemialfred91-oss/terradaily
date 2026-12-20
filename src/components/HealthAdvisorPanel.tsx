@@ -543,37 +543,52 @@ export function HealthAdvisorPanel({
     <section
       id="ai-health-advisor"
       aria-label="Sage — Center of Operation and Health Companion"
-      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6 space-y-5"
+      className={
+        displayMode === 'summary'
+          ? 'space-y-4'
+          : 'rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6 space-y-5'
+      }
     >
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-        <div className="space-y-1">
+      <div
+        className={
+          displayMode === 'summary'
+            ? 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5'
+            : 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800'
+        }
+      >
+        <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <h2 className="font-display text-base sm:text-lg font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-2">
+            <h2 className="font-[family-name:var(--font-botanical)] text-lg sm:text-xl font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8] flex items-center gap-2">
               <img
                 src={SAGE_AVATAR_SRC}
                 alt="Sage"
-                className="w-6 h-6 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+                className="w-7 h-7 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0"
               />
               <span>Sage</span>
             </h2>
-            <span className="text-slate-400 dark:text-slate-500" aria-hidden="true">·</span>
-            <span className="text-slate-500 dark:text-slate-400 font-medium">
-              {displayMode === 'summary' ? 'Health Announcements & Check-Up' : 'Center of Operation & Health Companion'}
+            <span className="text-[#8D9A8E]" aria-hidden="true">·</span>
+            <span className="text-[#525F54] dark:text-[#A9B7AA] font-medium">
+              {displayMode === 'summary' ? 'Wellness Check-Up' : 'Center of Operation & Health Companion'}
             </span>
-            <span className="text-slate-400 dark:text-slate-500" aria-hidden="true">·</span>
+            <span className="text-[#8D9A8E]" aria-hidden="true">·</span>
             <span
               className={`font-semibold ${
                 analysis?.overallStatus === 'flagged' || (!analysis && hasFlags)
-                  ? 'text-rose-600 dark:text-rose-400'
+                  ? 'text-[#8F3F3F] dark:text-[#E2A9A9]'
                   : analysis?.overallStatus === 'attention'
-                  ? 'text-amber-600 dark:text-amber-400'
-                  : 'text-emerald-600 dark:text-emerald-400'
+                  ? 'text-[#7E622B] dark:text-[#DBC189]'
+                  : 'text-[#284B38] dark:text-[#A8C2AA]'
               }`}
             >
               {statusLabel}
             </span>
           </div>
+          {displayMode === 'summary' && !analysis && !hasFlags && !analyzing && (
+            <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
+              No urgent alerts right now. Run a check-up anytime or open Sage Chat for questions.
+            </p>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0 self-start sm:self-auto">
@@ -581,28 +596,22 @@ export function HealthAdvisorPanel({
             <button
               type="button"
               onClick={onOpenChatSpace}
-              className="min-h-[40px] px-3.5 py-2 rounded-lg border border-amber-500/40 bg-amber-500/12 hover:bg-amber-500/20 text-amber-800 dark:text-amber-200 font-display text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-[#343B35] dark:text-[#F2F0E8] text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
-              <img
-                src={SAGE_AVATAR_SRC}
-                alt=""
-                referrerPolicy="no-referrer"
-                className="w-4 h-4 rounded-full object-cover ring-1 ring-amber-500/50 shrink-0"
-              />
               <span>Open Sage Chat</span>
-              <span aria-hidden="true">&rarr;</span>
+              <ArrowUpRight className="w-3.5 h-3.5 shrink-0" />
             </button>
           )}
           <button
             type="button"
             onClick={onRunAnalysis}
             disabled={analyzing}
-            className="min-h-[40px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-display text-xs font-semibold flex items-center justify-center gap-2 transition-colors shrink-0 whitespace-nowrap"
+            className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] disabled:opacity-60 text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold flex items-center justify-center gap-2 transition-colors shrink-0 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
           >
             {analyzing ? (
               <>
                 <SageLoadingMotion variant="compact" />
-                <span>Sage is Analyzing...</span>
+                <span>Analyzing...</span>
               </>
             ) : (
               <>
@@ -610,9 +619,9 @@ export function HealthAdvisorPanel({
                   src={SAGE_AVATAR_SRC}
                   alt=""
                   referrerPolicy="no-referrer"
-                  className="w-4 h-4 rounded-full object-cover ring-1 ring-white/60 shrink-0"
+                  className="w-4 h-4 rounded-full object-cover ring-1 ring-white/50 shrink-0"
                 />
-                <span>{analysis ? 'Re-Analyze with Sage' : 'Analyze with Sage'}</span>
+                <span>{analysis ? 'Re-Analyze' : 'Run Check-Up'}</span>
               </>
             )}
           </button>
@@ -627,16 +636,8 @@ export function HealthAdvisorPanel({
         />
       )}
 
-      {displayMode === 'summary' && !analysis && !hasFlags && !analyzing && (
-        <div className="rounded-xl border border-emerald-500/25 bg-emerald-500/8 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-200">
-          <span>
-            No urgent alerts right now. Run a check-up anytime or open Sage Chat below for questions.
-          </span>
-        </div>
-      )}
-
-      {/* Live Telemetry Snapshot Fed to AI */}
-      {displayMode !== 'chat' && (
+      {/* Live Telemetry Snapshot Fed to AI (hidden in summary mode to avoid duplicating Daily Glance) */}
+      {displayMode === 'full' && (
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
         <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3">
           <div className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -692,7 +693,7 @@ export function HealthAdvisorPanel({
       </div>
       )}
 
-      {/* Expandable "Important Update from Sage!" Space (Red for bad health sign, Green for good health sign; closes on outside click) */}
+      {/* Expandable "Important Update from Sage!" Space (closes on outside click) */}
       {showSummaryArea && (analysis || hasFlags) && (() => {
         const isBadHealthSign = analysis
           ? analysis.overallStatus === 'flagged' ||
@@ -704,19 +705,21 @@ export function HealthAdvisorPanel({
           : hasFlags;
 
         const containerTone = isBadHealthSign
-          ? 'border-rose-500/60 bg-rose-600/15 dark:bg-rose-950/60 text-rose-950 dark:text-rose-50'
-          : 'border-emerald-500/60 bg-emerald-600/15 dark:bg-emerald-950/55 text-emerald-950 dark:text-emerald-50';
+          ? 'border-[#B87B7B]/55 dark:border-[#B87B7B]/40 bg-[#FAF9F5] dark:bg-[#132018] text-[#343B35] dark:text-[#F2F0E8]'
+          : 'border-[#78977B]/55 dark:border-[#78977B]/45 bg-[#FAF9F5] dark:bg-[#132018] text-[#343B35] dark:text-[#F2F0E8]';
 
-        const headerHoverTone = isBadHealthSign
-          ? 'hover:bg-rose-600/10'
-          : 'hover:bg-emerald-600/10';
+        const headerHoverTone = 'hover:bg-[#ECEAE0]/55 dark:hover:bg-[#1E2C23]/60';
 
-        const badgeTone = isBadHealthSign
-          ? 'bg-rose-600 text-white'
-          : 'bg-emerald-600 text-white';
+        const iconTone = isBadHealthSign
+          ? 'bg-[#F4E8E8] dark:bg-[#2D1F1F] text-[#8F3F3F] dark:text-[#E2A9A9]'
+          : 'bg-[#E6EFE6] dark:bg-[#1E3125] text-[#284B38] dark:text-[#A8C2AA]';
+
+        const labelTone = isBadHealthSign
+          ? 'text-[#8F3F3F] dark:text-[#E2A9A9]'
+          : 'text-[#284B38] dark:text-[#A8C2AA]';
 
         const innerSurfaceTone =
-          'border-white/50 dark:border-white/10 bg-white/85 dark:bg-slate-950/75';
+          'border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611]';
 
         const previewLine = analysis
           ? analysis.headline
@@ -725,17 +728,17 @@ export function HealthAdvisorPanel({
         return (
           <div
             ref={importantUpdateRef}
-            className={`rounded-2xl border-2 transition-colors overflow-hidden shadow-xs ${containerTone}`}
+            className={`rounded-2xl border transition-colors overflow-hidden ${containerTone}`}
           >
             <button
               type="button"
               aria-expanded={importantUpdateOpen}
               onClick={() => setImportantUpdateOpen((prev) => !prev)}
-              className={`w-full px-4 py-3.5 sm:px-5 flex items-center justify-between gap-3 text-left transition-colors ${headerHoverTone}`}
+              className={`w-full min-h-[56px] px-4 py-3 sm:px-5 flex items-center justify-between gap-3 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${headerHoverTone}`}
             >
               <div className="flex items-start sm:items-center gap-3 min-w-0">
                 <div
-                  className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${badgeTone}`}
+                  className={`w-9 h-9 rounded-full flex items-center justify-center shrink-0 ${iconTone}`}
                 >
                   {isBadHealthSign ? (
                     <AlertTriangle className="w-4 h-4" />
@@ -745,24 +748,22 @@ export function HealthAdvisorPanel({
                 </div>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-display text-sm sm:text-base font-extrabold tracking-tight">
-                      Important Update from Sage!
+                    <span className="text-sm font-semibold tracking-tight text-[#343B35] dark:text-[#F2F0E8]">
+                      Important Update from Sage
                     </span>
-                    <span
-                      className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wide ${badgeTone}`}
-                    >
-                      {isBadHealthSign ? 'Gentle Heads-Up' : 'Doing Great'}
+                    <span className={`text-[11px] font-semibold uppercase tracking-[0.06em] ${labelTone}`}>
+                      {isBadHealthSign ? 'Heads-Up' : 'On Track'}
                     </span>
                   </div>
-                  <p className="mt-0.5 text-xs opacity-90 line-clamp-1">
+                  <p className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA] line-clamp-1">
                     {previewLine}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5 text-xs font-semibold shrink-0">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-[#525F54] dark:text-[#A9B7AA] shrink-0">
                 <span className="hidden sm:inline">
-                  {importantUpdateOpen ? 'Click outside to close' : 'Click to view'}
+                  {importantUpdateOpen ? 'Close' : 'View'}
                 </span>
                 {importantUpdateOpen ? (
                   <ChevronUp className="w-4 h-4" />
@@ -773,17 +774,17 @@ export function HealthAdvisorPanel({
             </button>
 
             {importantUpdateOpen && (
-              <div className="px-4 pb-5 pt-2 sm:px-5 space-y-4 border-t border-black/10 dark:border-white/10">
+              <div className="px-4 pb-5 pt-3 sm:px-5 space-y-4 border-t border-[#DEDCCF] dark:border-[#24352B]">
                 {hasFlags && (
                   <div
                     className={`rounded-xl border px-4 py-3 flex items-start gap-3 ${innerSurfaceTone}`}
                   >
-                    <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+                    <AlertTriangle className="w-4 h-4 text-[#8F3F3F] dark:text-[#E2A9A9] shrink-0 mt-0.5" />
                     <div className="space-y-1 text-xs flex-1">
-                      <div className="font-semibold text-slate-900 dark:text-slate-100">
+                      <div className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">
                         Things Sage noticed for you today
                       </div>
-                      <p className="text-slate-700 dark:text-slate-300 leading-relaxed">
+                      <p className="text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
                         {telemetry.flaggedMetrics.join('. ')}.
                       </p>
                     </div>
@@ -793,10 +794,10 @@ export function HealthAdvisorPanel({
                 {analysis ? (
                   <div className="space-y-4">
                     <div className={`rounded-xl border p-4 space-y-1.5 ${innerSurfaceTone}`}>
-                      <h3 className="font-display text-sm sm:text-base font-bold text-slate-900 dark:text-slate-50">
+                      <h3 className="font-[family-name:var(--font-botanical)] text-base font-medium text-[#343B35] dark:text-[#F2F0E8]">
                         {analysis.headline}
                       </h3>
-                      <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                      <p className="text-xs sm:text-sm text-[#525F54] dark:text-[#DDE3DC] leading-relaxed">
                         {analysis.summary}
                       </p>
                     </div>
@@ -806,25 +807,25 @@ export function HealthAdvisorPanel({
                         {analysis.detectedFlags.map((flag, idx) => {
                           const borderTone =
                             flag.severity === 'urgent'
-                              ? 'border-rose-500/45 bg-white/90 dark:bg-slate-950/85'
+                              ? 'border-[#B87B7B]/55 bg-[#F6F5EF] dark:bg-[#0D1611]'
                               : flag.severity === 'warning'
-                              ? 'border-amber-500/45 bg-white/90 dark:bg-slate-950/85'
-                              : 'border-sky-500/35 bg-white/90 dark:bg-slate-950/85';
-                          const labelTone =
+                              ? 'border-[#B6985A]/55 bg-[#F6F5EF] dark:bg-[#0D1611]'
+                              : 'border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611]';
+                          const flagLabelTone =
                             flag.severity === 'urgent'
-                              ? 'text-rose-700 dark:text-rose-300'
+                              ? 'text-[#8F3F3F] dark:text-[#E2A9A9]'
                               : flag.severity === 'warning'
-                              ? 'text-amber-700 dark:text-amber-300'
-                              : 'text-sky-700 dark:text-sky-300';
+                              ? 'text-[#7E622B] dark:text-[#DBC189]'
+                              : 'text-[#284B38] dark:text-[#A8C2AA]';
                           return (
                             <div
                               key={`${flag.metric}_${idx}`}
-                              className={`rounded-lg border p-3.5 space-y-1 ${borderTone}`}
+                              className={`rounded-xl border p-3.5 space-y-1 ${borderTone}`}
                             >
-                              <div className={`text-xs font-semibold ${labelTone}`}>
+                              <div className={`text-xs font-semibold ${flagLabelTone}`}>
                                 {flag.metric}
                               </div>
-                              <p className="text-xs text-slate-700 dark:text-slate-200 leading-relaxed">
+                              <p className="text-xs text-[#525F54] dark:text-[#DDE3DC] leading-relaxed">
                                 {flag.observation}
                               </p>
                             </div>
@@ -836,14 +837,14 @@ export function HealthAdvisorPanel({
                     {/* Do More vs Do Less */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                       <div className={`rounded-xl border p-4 space-y-2.5 ${innerSurfaceTone}`}>
-                        <div className="flex items-center gap-2 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA]">
                           <ArrowUpRight className="w-4 h-4 shrink-0" />
                           <span>What You Should Do More</span>
                         </div>
-                        <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-200">
+                        <ul className="space-y-2 text-xs text-[#343B35] dark:text-[#DDE3DC]">
                           {analysis.doMore.map((item, idx) => (
                             <li key={idx} className="flex items-start gap-2 leading-relaxed">
-                              <span className="text-emerald-600 dark:text-emerald-400 font-bold mt-0.5">+</span>
+                              <span className="text-[#284B38] dark:text-[#91AD94] font-bold mt-0.5">+</span>
                               <span>{item}</span>
                             </li>
                           ))}
@@ -851,14 +852,14 @@ export function HealthAdvisorPanel({
                       </div>
 
                       <div className={`rounded-xl border p-4 space-y-2.5 ${innerSurfaceTone}`}>
-                        <div className="flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
+                        <div className="flex items-center gap-2 text-xs font-semibold text-[#7E622B] dark:text-[#DBC189]">
                           <ArrowDownRight className="w-4 h-4 shrink-0" />
                           <span>What You Should Do Less</span>
                         </div>
-                        <ul className="space-y-2 text-xs text-slate-700 dark:text-slate-200">
+                        <ul className="space-y-2 text-xs text-[#343B35] dark:text-[#DDE3DC]">
                           {analysis.doLess.map((item, idx) => (
                             <li key={idx} className="flex items-start gap-2 leading-relaxed">
-                              <span className="text-amber-600 dark:text-amber-400 font-bold mt-0.5">-</span>
+                              <span className="text-[#7E622B] dark:text-[#DBC189] font-bold mt-0.5">-</span>
                               <span>{item}</span>
                             </li>
                           ))}
@@ -868,20 +869,20 @@ export function HealthAdvisorPanel({
                   </div>
                 ) : (
                   <div className={`rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${innerSurfaceTone}`}>
-                    <span className="text-xs text-slate-700 dark:text-slate-200">
-                      Run a full Sage checkup to get tailored What You Should Do More &amp; Do Less advice here.
+                    <span className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                      Run a full Sage check-up to get tailored What You Should Do More &amp; Do Less advice here.
                     </span>
                     <button
                       type="button"
                       onClick={onRunAnalysis}
                       disabled={analyzing}
-                      className="min-h-[34px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                      className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                     >
                       <img
                         src={SAGE_AVATAR_SRC}
                         alt=""
                         referrerPolicy="no-referrer"
-                        className="w-4 h-4 rounded-full object-cover ring-1 ring-white/60 shrink-0"
+                        className="w-4 h-4 rounded-full object-cover ring-1 ring-white/50 shrink-0"
                       />
                       <span>Analyze Now</span>
                     </button>
@@ -896,7 +897,7 @@ export function HealthAdvisorPanel({
       {analyzeError && (
         <div
           role="alert"
-          className="rounded-xl border border-rose-500/35 bg-rose-500/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-rose-700 dark:text-rose-300"
+          className="rounded-2xl border border-[#B87B7B]/55 bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-[#8F3F3F] dark:text-[#E2A9A9]"
         >
           <span>{analyzeError}</span>
           <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
@@ -904,7 +905,7 @@ export function HealthAdvisorPanel({
               <button
                 type="button"
                 onClick={onRequireSignIn}
-                className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition-colors"
+                className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
                 Sign In
               </button>
@@ -913,7 +914,7 @@ export function HealthAdvisorPanel({
               <button
                 type="button"
                 onClick={onRequireEmailVerification}
-                className="min-h-[34px] px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-semibold transition-colors"
+                className="min-h-[44px] px-4 py-2 rounded-full bg-[#7E622B] hover:bg-[#6A5122] dark:bg-[#C6A767] dark:hover:bg-[#D5B97C] text-[#F6F5EF] dark:text-[#1A160D] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
                 Verify Email
               </button>
@@ -921,7 +922,7 @@ export function HealthAdvisorPanel({
             <button
               type="button"
               onClick={onRunAnalysis}
-              className="min-h-[34px] px-3 py-1 rounded-lg border border-rose-500/40 font-semibold hover:bg-rose-500/15 transition-colors"
+              className="min-h-[44px] px-4 py-2 rounded-full border border-[#B87B7B]/55 font-semibold hover:bg-[#F4E8E8] dark:hover:bg-[#2D1F1F] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
               Retry Check
             </button>

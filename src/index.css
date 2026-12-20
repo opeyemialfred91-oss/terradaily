@@ -3,66 +3,70 @@
 
 @theme {
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Fredoka", ui-sans-serif, system-ui, sans-serif;
-  --font-botanical: "Fraunces", "Fredoka", Georgia, serif;
+  --font-display: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-botanical: "Fraunces", Georgia, serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 
-  /* Warm Ivory Parchment & Botanical Forest Neutral Ramp */
-  --color-slate-50: #FAF8F3;
-  --color-slate-100: #F3EFE3;
-  --color-slate-200: #E5DEC9;
-  --color-slate-300: #CFC6AD;
-  --color-slate-400: #90A092;
-  --color-slate-500: #637567;
-  --color-slate-600: #465B4D;
-  --color-slate-700: #2B4535;
-  --color-slate-800: #1A3325;
-  --color-slate-900: #0E2318;
-  --color-slate-950: #07140D;
+  /* Premium Organic Intelligence — Warm White, Stone & Charcoal Neutral Ramp */
+  --color-slate-50: #F6F5EF;
+  --color-slate-100: #ECEAE0;
+  --color-slate-200: #DEDCCF;
+  --color-slate-300: #C8C5B8;
+  --color-slate-400: #8D9A8E;
+  --color-slate-500: #5E6B60;
+  --color-slate-600: #4A564C;
+  --color-slate-700: #343B35;
+  --color-slate-800: #1E2C23;
+  --color-slate-900: #132018;
+  --color-slate-950: #0D1611;
 
-  /* Botanical Deep Forest Green Brand Ramp */
-  --color-emerald-50: #EEF7F1;
-  --color-emerald-100: #D7EDE0;
-  --color-emerald-200: #B0DBC2;
-  --color-emerald-300: #7CD19E;
-  --color-emerald-400: #42BA76;
-  --color-emerald-500: #1D7A46;
-  --color-emerald-600: #14532D;
-  --color-emerald-700: #0F4022;
-  --color-emerald-800: #0B2E19;
-  --color-emerald-900: #082012;
-  --color-emerald-950: #05150B;
+  /* Sage & Forest Green Brand Ramp */
+  --color-emerald-50: #F0F4F0;
+  --color-emerald-100: #DFEADF;
+  --color-emerald-200: #C1D5C2;
+  --color-emerald-300: #9DB89F;
+  --color-emerald-400: #78977B;
+  --color-emerald-500: #4E7358;
+  --color-emerald-600: #284B38;
+  --color-emerald-700: #1F3C2C;
+  --color-emerald-800: #183022;
+  --color-emerald-900: #132018;
+  --color-emerald-950: #0D1611;
 
-  /* Burnished Metallic Gold Accent Ramp */
-  --color-amber-50: #FBF7EB;
-  --color-amber-100: #F5EACF;
-  --color-amber-200: #EAD39C;
-  --color-amber-300: #DFBC68;
-  --color-amber-400: #D4A438;
-  --color-amber-500: #BA871F;
-  --color-amber-600: #996B14;
-  --color-amber-700: #78520E;
+  /* Muted Warm Ochre Accent Ramp */
+  --color-amber-50: #F9F6EE;
+  --color-amber-100: #F0E8D4;
+  --color-amber-200: #E2D2AF;
+  --color-amber-300: #CFB57E;
+  --color-amber-400: #B99755;
+  --color-amber-500: #9A7B3B;
+  --color-amber-600: #7E622B;
+  --color-amber-700: #634C20;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     color-scheme: light dark;
+    background-color: #F6F5EF;
+    color: #343B35;
+  }
+
+  html.dark {
+    background-color: #0D1611;
+    color: #F2F0E8;
   }
 
   html.dark body {
     letter-spacing: 0.004em;
   }
 
-  h1, h2, h3, h4, .font-display,
-  header,
-  nav,
-  [aria-label="Date and workspace controls"] {
-    font-family: var(--font-display);
+  h1, h2 {
+    text-wrap: balance;
   }
 
   h1, h2, h3, h4, .font-display {
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
   }
 
   .tabular-nums {
@@ -646,9 +650,9 @@
 .animate-terra-shimmer {
   background-image: linear-gradient(
     90deg,
-    rgba(229, 222, 201, 0.45) 0%,
-    rgba(250, 248, 243, 0.9) 50%,
-    rgba(229, 222, 201, 0.45) 100%
+    rgba(222, 220, 207, 0.45) 0%,
+    rgba(246, 245, 239, 0.92) 50%,
+    rgba(222, 220, 207, 0.45) 100%
   );
   background-size: 200% 100%;
   animation: terraShimmer 1.6s ease-in-out infinite;
@@ -657,9 +661,9 @@
 .dark .animate-terra-shimmer {
   background-image: linear-gradient(
     90deg,
-    rgba(20, 83, 45, 0.28) 0%,
-    rgba(29, 122, 70, 0.34) 50%,
-    rgba(20, 83, 45, 0.28) 100%
+    rgba(29, 46, 36, 0.42) 0%,
+    rgba(46, 70, 55, 0.52) 50%,
+    rgba(29, 46, 36, 0.42) 100%
   );
 }
 
