@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import { SensorErrorSource } from '../hooks/useHealthSensors';
 import { AppleHealthImportSummary, parseAppleHealthExport } from '../lib/appleHealthImport';
-import { formatHourLabel } from '../lib/formatters';
+import { formatDateShort, formatHourLabel } from '../lib/formatters';
 import { isNativeMobile } from '../lib/nativeBridge';
 import { SAGE_PORTRAIT_IMAGE } from '../lib/toolImages';
 import { SageChatRequestOptions } from '../services/advisorService';
@@ -420,7 +420,7 @@ export function HealthSensorsView({
           'Connect phone motion, GPS walks, heart rate straps, or import Apple Health.',
         statText: `${snapshot.totalSteps.toLocaleString()} steps`,
         artwork: 'sensors',
-        tone: 'rose',
+        tone: 'emerald',
       },
     ],
     [
@@ -555,66 +555,258 @@ export function HealthSensorsView({
             </div>
           )}
 
-          {activeToolItem.id === 'sensors' && (
-            <div className="space-y-6">
-              <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6 space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
-                  <div>
-                    <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50">
-                      Phone Health &amp; Motion Sensor Integration
-                    </h2>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                      {sensors.accelerometerActive || isNativeMobile()
-                        ? 'Live step tracking stays active automatically from onboarding. Pair a heart rate strap or import Apple Health data below.'
-                        : 'Resume live step tracking, pair a heart rate strap, or import Apple Health data.'}
-                    </p>
+          {activeToolItem.id === 'sensors' && (() => {
+            const safeStepGoal = Math.max(1, settings.dailyStepGoal);
+            const stepProgressPct = Math.round((stepsToday / safeStepGoal) * 100);
+            const stepBarPct = Math.min(100, Math.max(0, stepProgressPct));
+            const stepsRemaining = Math.max(0, settings.dailyStepGoal - stepsToday);
+            const handleMotionAction =
+              !sensors.accelerometerActive && sensors.permissionState === 'denied'
+                ? onRetryAccelerometer
+                : !sensors.accelerometerActive &&
+                  browserNeedsMotionTap &&
+                  onEnableAccelerometer
+                ? onEnableAccelerometer
+                : onToggleAccelerometer;
+
+            const motionStatusText =
+              !sensors.accelerometerSupported && !isNativeMobile()
+                ? 'Unsupported'
+                : sensors.permissionState === 'denied'
+                ? 'Permission denied'
+                : sensors.accelerometerActive
+                ? sensors.motionSignalLive
+                  ? 'Active · Signal live'
+                  : 'Active · Listening'
+                : 'Paused';
+
+            const motionActionLabel = sensors.accelerometerActive
+              ? 'Pause Auto-Counting'
+              : sensors.permissionState === 'denied'
+              ? 'Retry Motion Access'
+              : browserNeedsMotionTap
+              ? 'Tap to Enable Motion'
+              : 'Resume Live Steps';
+
+            const motionStrideDetail =
+              sensors.cadenceSpm > 0
+                ? `${sensors.cadenceSpm} spm cadence`
+                : sensors.stepLockState === 'confirming'
+                ? `Confirming stride (${sensors.pendingCadenceBeats ?? 0})`
+                : sensors.stepLockState === 'flip_rejected'
+                ? 'Pocket shake filtered'
+                : 'Stride detector ready';
+
+            return (
+              <div className="space-y-8">
+                {/* Daily Steps Hero & Activity Overview */}
+                <section
+                  aria-label="Daily step progress and activity metrics"
+                  className="border-b border-[#DEDCCF] dark:border-[#24352B] pb-7 space-y-6"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+                    <div className="space-y-2 min-w-0">
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                        <span>
+                          {isHistoricalDate
+                            ? `Saved Activity · ${formatDateShort(snapshot.dateKey)}`
+                            : `Today · ${formatDateShort(snapshot.dateKey)}`}
+                        </span>
+                        {!isHistoricalDate && sensors.cadenceSpm > 0 && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <span className="font-mono tabular-nums text-[#284B38] dark:text-[#A8C2AA]">
+                              {sensors.cadenceSpm} spm
+                            </span>
+                          </>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                        <h3 className="font-mono tabular-nums text-4xl sm:text-5xl font-semibold tracking-[-0.03em] text-[#343B35] dark:text-[#F2F0E8] leading-none">
+                          {stepsToday.toLocaleString()}
+                        </h3>
+                        <span className="font-[family-name:var(--font-botanical)] text-lg sm:text-xl text-[#525F54] dark:text-[#A9B7AA]">
+                          steps
+                        </span>
+                      </div>
+
+                      <p className="text-xs sm:text-sm text-[#525F54] dark:text-[#A9B7AA] tabular-nums">
+                        Goal {settings.dailyStepGoal.toLocaleString()} steps{' '}
+                        <span aria-hidden="true">·</span>{' '}
+                        {stepsRemaining > 0
+                          ? `${stepsRemaining.toLocaleString()} remaining`
+                          : 'Daily goal reached'}
+                      </p>
+                    </div>
+
+                    <div className="flex sm:flex-col items-baseline sm:items-end justify-between gap-1 shrink-0">
+                      <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#525F54] dark:text-[#A9B7AA]">
+                        Goal Attainment
+                      </span>
+                      <span className="font-mono tabular-nums text-2xl sm:text-3xl font-semibold text-[#284B38] dark:text-[#A8C2AA]">
+                        {stepProgressPct}%
+                      </span>
+                    </div>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2">
+
+                  {/* Restrained Progress Track */}
+                  <div
+                    role="progressbar"
+                    aria-valuenow={stepProgressPct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Daily step goal progress"
+                    className="h-2.5 w-full rounded-full bg-[#DEDCCF] dark:bg-[#24352B] overflow-hidden"
+                  >
+                    <div
+                      style={{ width: `${stepBarPct}%` }}
+                      className="h-full rounded-full bg-[#284B38] dark:bg-[#78977B] transition-all duration-300"
+                    />
+                  </div>
+
+                  {/* Unboxed 4-Column Activity Strip */}
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-y-5 gap-x-6 lg:gap-x-0 lg:divide-x lg:divide-[#DEDCCF]/80 dark:lg:divide-[#24352B] pt-1">
+                    <div className="lg:pr-6 space-y-1 min-w-0">
+                      <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+                        Distance
+                      </div>
+                      <div className="font-mono tabular-nums text-xl sm:text-2xl font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                        {distanceKmToday.toFixed(2)} km
+                      </div>
+                      <div className="text-xs text-[#525F54] dark:text-[#A9B7AA] truncate">
+                        {!isHistoricalDate && sensors.gpsActive
+                          ? `GPS +${sensors.gpsDistanceKm.toFixed(2)} km`
+                          : 'Stride distance'}
+                      </div>
+                    </div>
+
+                    <div className="lg:px-6 space-y-1 min-w-0">
+                      <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+                        Active Time
+                      </div>
+                      <div className="font-mono tabular-nums text-xl sm:text-2xl font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                        {snapshot.activeMinutes} min
+                      </div>
+                      <div className="text-xs text-[#525F54] dark:text-[#A9B7AA] font-mono tabular-nums truncate">
+                        {!isHistoricalDate && sensors.accelerometerActive
+                          ? `${sensors.sessionSteps.toLocaleString()} session steps`
+                          : 'Daily active minutes'}
+                      </div>
+                    </div>
+
+                    <div className="lg:px-6 space-y-1 min-w-0">
+                      <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+                        Step Energy
+                      </div>
+                      <div className="font-mono tabular-nums text-xl sm:text-2xl font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                        {snapshot.caloriesKcal.toLocaleString()} kcal
+                      </div>
+                      <div className="text-xs text-[#525F54] dark:text-[#A9B7AA] truncate">
+                        Walking expenditure
+                      </div>
+                    </div>
+
+                    <div className="lg:pl-6 space-y-1 min-w-0">
+                      <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+                        Heart Rate
+                      </div>
+                      <div className="font-mono tabular-nums text-xl sm:text-2xl font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                        {displayHr > 0 ? `${displayHr} bpm` : '-- bpm'}
+                      </div>
+                      <div className="text-xs text-[#525F54] dark:text-[#A9B7AA] truncate">
+                        {!isHistoricalDate && sensors.bleConnected
+                          ? `Live · ${sensors.bleDeviceName ?? 'BLE strap'}`
+                          : snapshot.restingHeartRate > 0
+                          ? `Resting ${snapshot.restingHeartRate} bpm`
+                          : 'No HR reading'}
+                      </div>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Movement Actions, Quick Step Logging & Health Import */}
+                <section aria-label="Movement controls and data import" className="space-y-4">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                    <div>
+                      <h3 className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]">
+                        Step Controls &amp; Health Sync
+                      </h3>
+                      <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] mt-0.5">
+                        {sensors.accelerometerActive || isNativeMobile()
+                          ? 'Live step counting stays active from onboarding. Add manual walks, sync HealthKit/Health Connect, or import Apple Health.'
+                          : 'Start live motion counting, add manual steps, or import Apple Health records.'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {!isHistoricalDate &&
+                    browserNeedsMotionTap &&
+                    !sensors.accelerometerActive &&
+                    sensors.permissionState !== 'denied' && (
+                      <div className="rounded-2xl border border-[#B6985A]/50 bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3 text-xs text-[#7E622B] dark:text-[#DBC189] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+                        <span className="leading-relaxed">
+                          Your mobile browser requires one direct tap to grant motion sensor access for live step counting.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={onEnableAccelerometer ?? onToggleAccelerometer}
+                          className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                        >
+                          <Footprints className="w-3.5 h-3.5 shrink-0" />
+                          <span>Grant Motion Access</span>
+                        </button>
+                      </div>
+                    )}
+
+                  <div className="flex flex-wrap items-center gap-2.5">
                     <button
                       type="button"
-                      onClick={
-                        !sensors.accelerometerActive && sensors.permissionState === 'denied'
-                          ? onRetryAccelerometer
-                          : onToggleAccelerometer
-                      }
-                      className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold inline-flex items-center gap-1.5 transition-colors ${
+                      onClick={handleMotionAction}
+                      className={`min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-2 transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
                         sensors.accelerometerActive
-                          ? 'bg-emerald-600/15 border border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-600/25'
+                          ? 'border border-[#78977B] bg-[#ECEAE0] dark:bg-[#1E2C23] text-[#284B38] dark:text-[#F2F0E8] hover:bg-[#DEDCCF]/70 dark:hover:bg-[#24352B]'
                           : sensors.permissionState === 'denied'
-                          ? 'bg-amber-600 hover:bg-amber-500 text-white'
-                          : 'bg-emerald-600 hover:bg-emerald-500 text-white'
+                          ? 'bg-[#7E622B] hover:bg-[#6A5223] text-[#F6F5EF]'
+                          : 'bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611]'
                       }`}
                     >
                       <Footprints className="w-3.5 h-3.5 shrink-0" />
-                      <span>
-                        {sensors.accelerometerActive
-                          ? 'Auto-Counting On (Pause)'
-                          : sensors.permissionState === 'denied'
-                          ? 'Retry Motion Access'
-                          : 'Resume Live Steps'}
-                      </span>
+                      <span>{motionActionLabel}</span>
                     </button>
+
                     <button
                       type="button"
                       onClick={() => onAddManualSteps(50)}
-                      className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors tabular-nums"
+                      className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-medium text-[#343B35] dark:text-[#F2F0E8] font-mono tabular-nums whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                     >
                       +50 Steps
                     </button>
+
                     <button
                       type="button"
                       onClick={() => onAddManualSteps(250)}
-                      className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors tabular-nums"
+                      className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-medium text-[#343B35] dark:text-[#F2F0E8] font-mono tabular-nums whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                     >
                       +250 Steps
                     </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onAddManualSteps(1000)}
+                      className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] font-mono tabular-nums whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                    >
+                      +1,000 Walk Burst
+                    </button>
+
                     <button
                       type="button"
                       onClick={onSyncHealthStore}
-                      className="min-h-[38px] px-3 py-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold transition-colors whitespace-nowrap"
+                      className="min-h-[44px] px-4 py-2 rounded-full border border-[#78977B]/60 bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-[#284B38] dark:text-[#A8C2AA] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                     >
                       Sync HealthKit / Health Connect
                     </button>
+
                     <input
                       ref={fileInputRef}
                       type="file"
@@ -627,353 +819,447 @@ export function HealthSensorsView({
                     <button
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
-                      className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors whitespace-nowrap flex items-center gap-1.5"
+                      className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-[#343B35] dark:text-[#F2F0E8] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                     >
-                      <Upload className="w-3.5 h-3.5 text-emerald-500" />
+                      <Upload className="w-3.5 h-3.5 text-[#78977B] shrink-0" />
                       <span>Import Apple Health (.xml/.csv)</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onAddManualSteps(1000)}
-                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors tabular-nums"
-                    >
-                      +1,000 Walk Burst
-                    </button>
                   </div>
-                </div>
 
-                {(sensorNotice || appleImportMsg) && (
-                  <div className="space-y-2">
-                    {sensorNotice && (
-                      <div className="space-y-2">
-                        <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-xs text-amber-800 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
-                          <span className="leading-relaxed">{sensorNotice}</span>
-                          <div className="flex flex-wrap items-center gap-2 shrink-0">
-                            {sensorErrorSource && (
-                              <button
-                                type="button"
-                                onClick={onRetryFailedSensor}
-                                className="min-h-[32px] px-3 py-1 rounded-md bg-amber-600 hover:bg-amber-500 text-white text-[11px] font-semibold flex items-center gap-1.5 transition-colors"
-                              >
-                                <RotateCcw className="w-3 h-3" />
-                                <span>Retry</span>
-                              </button>
-                            )}
-                            {sensorErrorSource === 'motion' &&
-                              sensors.permissionState === 'denied' && (
+                  {(sensorNotice || appleImportMsg) && (
+                    <div className="space-y-2.5">
+                      {sensorNotice && (
+                        <div className="space-y-1.5">
+                          <div
+                            role="status"
+                            className="rounded-2xl border border-[#B6985A]/50 bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3 text-xs text-[#7E622B] dark:text-[#DBC189] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+                          >
+                            <span className="leading-relaxed">{sensorNotice}</span>
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                              {sensorErrorSource && (
                                 <button
                                   type="button"
-                                  onClick={() => window.location.reload()}
-                                  className="min-h-[32px] px-3 py-1 rounded-md border border-amber-500/40 bg-white/70 dark:bg-slate-900/70 hover:bg-white dark:hover:bg-slate-900 text-[11px] font-semibold flex items-center gap-1.5 transition-colors"
+                                  onClick={onRetryFailedSensor}
+                                  className="min-h-[44px] px-3.5 py-2 rounded-full bg-[#7E622B] hover:bg-[#6A5223] text-[#F6F5EF] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                                 >
-                                  <RefreshCw className="w-3 h-3" />
-                                  <span>Reload to Re-Prompt</span>
+                                  <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                                  <span>Retry</span>
                                 </button>
                               )}
-                            <button
-                              type="button"
-                              onClick={onClearSensorNotice}
-                              aria-label="Dismiss sensor notice"
-                              className="min-h-[32px] min-w-[32px] rounded-md flex items-center justify-center hover:bg-amber-500/15 transition-colors"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                        {(sensorErrorSource === 'gps' ||
-                          sensorErrorSource === 'motion' ||
-                          sensorErrorSource === 'ble') &&
-                          onOpenGuide && (
-                            <div className="flex items-center justify-end">
+                              {sensorErrorSource === 'motion' &&
+                                sensors.permissionState === 'denied' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => window.location.reload()}
+                                    className="min-h-[44px] px-3.5 py-2 rounded-full border border-[#B6985A]/60 bg-[#F6F5EF] dark:bg-[#0D1611] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                                  >
+                                    <RefreshCw className="w-3.5 h-3.5 shrink-0" />
+                                    <span>Reload to Re-Prompt</span>
+                                  </button>
+                                )}
                               <button
                                 type="button"
-                                onClick={onOpenGuide}
-                                className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                                onClick={onClearSensorNotice}
+                                aria-label="Dismiss sensor notice"
+                                className="min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                               >
-                                View sensor setup steps in App Guide →
+                                <X className="w-4 h-4" />
                               </button>
                             </div>
-                          )}
-                      </div>
-                    )}
-                    {appleImportMsg && (
-                      <div
-                        className={`rounded-lg border px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 ${
-                          appleImportError
-                            ? 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-                            : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                        }`}
-                      >
-                        <span className="leading-relaxed">{appleImportMsg}</span>
-                        <div className="flex items-center gap-2 shrink-0">
-                          {appleImportError && (
+                          </div>
+                          {(sensorErrorSource === 'gps' ||
+                            sensorErrorSource === 'motion' ||
+                            sensorErrorSource === 'ble') &&
+                            onOpenGuide && (
+                              <div className="flex items-center justify-end">
+                                <button
+                                  type="button"
+                                  onClick={onOpenGuide}
+                                  className="min-h-[44px] px-2 text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-md"
+                                >
+                                  View sensor setup steps in App Guide →
+                                </button>
+                              </div>
+                            )}
+                        </div>
+                      )}
+
+                      {appleImportMsg && (
+                        <div
+                          role="status"
+                          className={`rounded-2xl border px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 ${
+                            appleImportError
+                              ? 'border-[#8F3F3F]/45 bg-[#FAF9F5] dark:bg-[#132018] text-[#8F3F3F] dark:text-[#E2A9A9]'
+                              : 'border-[#78977B]/55 bg-[#FAF9F5] dark:bg-[#132018] text-[#284B38] dark:text-[#A8C2AA]'
+                          }`}
+                        >
+                          <span className="leading-relaxed">{appleImportMsg}</span>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {appleImportError && (
+                              <button
+                                type="button"
+                                onClick={() => fileInputRef.current?.click()}
+                                className="min-h-[44px] px-3.5 py-2 rounded-full bg-[#8F3F3F] hover:bg-[#7A3535] text-[#F6F5EF] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                                <span>Retry Import</span>
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => fileInputRef.current?.click()}
-                              className="min-h-[32px] px-3 py-1 rounded-md bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-semibold flex items-center gap-1.5 transition-colors"
+                              onClick={() => {
+                                setAppleImportMsg(null);
+                                setAppleImportError(false);
+                              }}
+                              aria-label="Dismiss import message"
+                              className="min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                             >
-                              <RotateCcw className="w-3 h-3" />
-                              <span>Retry Import</span>
+                              <X className="w-4 h-4" />
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setAppleImportMsg(null);
-                              setAppleImportError(false);
-                            }}
-                            aria-label="Dismiss import message"
-                            className="min-h-[32px] min-w-[32px] rounded-md flex items-center justify-center hover:bg-black/5 dark:hover:bg-white/10 transition-colors"
-                          >
-                            <X className="w-3.5 h-3.5" />
-                          </button>
+                          </div>
                         </div>
-                      </div>
-                    )}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {/* GPS Location & Distance */}
-                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-4">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                          <MapPin className="w-4 h-4 text-sky-500" />
-                          GPS Stride
-                        </span>
-                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                          {sensors.gpsAcquiring
-                            ? 'Locating...'
-                            : sensors.gpsActive
-                            ? 'Tracking'
-                            : 'Idle'}
-                        </span>
-                      </div>
-                      <div className="font-mono tabular-nums text-lg font-bold text-slate-900 dark:text-slate-50">
-                        {sensors.gpsSpeedKmh.toFixed(1)} km/h
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                        Session +{sensors.gpsDistanceKm.toFixed(2)} km
-                      </div>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={
-                        !sensors.gpsActive && sensorErrorSource === 'gps'
-                          ? onRetryGps
-                          : onToggleGps
-                      }
-                      className={`min-h-[40px] w-full px-3 py-2 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors ${
-                        sensors.gpsActive
-                          ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-950'
-                          : sensorErrorSource === 'gps'
-                          ? 'bg-amber-600 hover:bg-amber-500 text-white'
-                          : 'border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
-                      }`}
-                    >
-                      {sensorErrorSource === 'gps' && !sensors.gpsActive && (
-                        <RotateCcw className="w-3.5 h-3.5" />
-                      )}
-                      <span>
-                        {sensors.gpsActive
-                          ? sensors.gpsAcquiring
-                            ? 'Acquiring Fix · Stop GPS'
-                            : 'Stop GPS'
-                          : sensorErrorSource === 'gps'
-                          ? 'Retry GPS Tracking'
-                          : 'Enable GPS Tracking'}
-                      </span>
-                    </button>
-                  </div>
-
-                  {/* Web Bluetooth Heart Rate */}
-                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-4">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                          <Heart className="w-4 h-4 text-rose-500" />
-                          BLE Heart Rate
-                        </span>
-                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                          {sensors.bleConnected ? 'Connected' : 'Unpaired'}
-                        </span>
-                      </div>
-                      <div className="font-mono tabular-nums text-lg font-bold text-slate-900 dark:text-slate-50">
-                        {sensors.liveHeartRate ? `${sensors.liveHeartRate} BPM` : '-- BPM'}
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                        {sensors.bleDeviceName ?? 'GATT 0x180D strap / watch'}
-                      </div>
-                    </div>
-                    <div className="space-y-2">
-                      <button
-                        type="button"
-                        onClick={onConnectBleHr}
-                        className="min-h-[40px] w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center justify-center gap-1.5"
-                      >
-                        <Bluetooth className="w-3.5 h-3.5" />
-                        <span>{sensors.bleConnected ? 'Disconnect BLE' : 'Pair HR Sensor'}</span>
-                      </button>
-                      {!sensors.bleConnected && onOpenGearPicks && (
-                        <button
-                          type="button"
-                          onClick={onOpenGearPicks}
-                          className="w-full text-center text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
-                        >
-                          Browse compatible BLE straps →
-                        </button>
                       )}
                     </div>
-                  </div>
+                  )}
+                </section>
 
-                  {/* Device Radio & Power */}
-                  <div className="p-4 rounded-xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-4">
-                    <div className="space-y-1.5">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
-                          <Smartphone className="w-4 h-4 text-slate-400" />
-                          Device Telemetry
-                        </span>
-                        <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-                          Live
-                        </span>
-                      </div>
-                      <div className="font-mono tabular-nums text-lg font-bold text-slate-900 dark:text-slate-50">
-                        {sensors.networkType}
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                        {sensors.downlinkMbps !== null
-                          ? `${sensors.downlinkMbps} Mbps`
-                          : 'Link active'}{' '}
-                        ·{' '}
-                        {sensors.batteryLevel !== null
-                          ? `${sensors.batteryLevel}%${sensors.batteryCharging ? ' (Charging)' : ''}`
-                          : 'Power nominal'}
-                      </div>
-                    </div>
-                    <div className="min-h-[40px] px-3 py-2 rounded-lg bg-slate-50 dark:bg-slate-900/70 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
-                      <Activity className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
-                      <span className="truncate">Auto-sync {settings.sensorAutoSync ? 'enabled' : 'manual'}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Post-Movement Walk Summary */}
-                <div className="pt-1">
-                  <div className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-900/55 p-4 space-y-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                        Walk &amp; Speed Summary
-                      </span>
-                      {sensors.lastWalkSummary && (
-                        <span className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400">
-                          {sensors.lastWalkSummary.endedAtLabel}
-                        </span>
-                      )}
-                    </div>
-                    {sensors.lastWalkSummary ? (
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
-                        <div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">Avg Speed</div>
-                          <div className="font-mono text-base font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
-                            {sensors.lastWalkSummary.avgSpeedKmh.toFixed(1)} km/h
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">Distance</div>
-                          <div className="font-mono text-base font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                            {sensors.lastWalkSummary.distanceKm.toFixed(2)} km
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">Pace</div>
-                          <div className="font-mono text-base font-bold tabular-nums text-slate-900 dark:text-slate-100">
-                            {sensors.lastWalkSummary.paceMinPerKm
-                              ? `${sensors.lastWalkSummary.paceMinPerKm} min/km`
-                              : '--'}
-                          </div>
-                        </div>
-                        <div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">Duration / Steps</div>
-                          <div className="font-mono text-sm font-semibold tabular-nums text-slate-900 dark:text-slate-100">
-                            {Math.floor(sensors.lastWalkSummary.durationSec / 60)}m{' '}
-                            {sensors.lastWalkSummary.durationSec % 60}s ·{' '}
-                            {sensors.lastWalkSummary.steps}
-                          </div>
-                        </div>
-                      </div>
-                    ) : (
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        {sensors.gpsActive || sensors.accelerometerActive
-                          ? `Recording (${Math.floor(sensors.currentWalkDurationSec / 60)}m ${sensors.currentWalkDurationSec % 60}s)`
-                          : 'No completed walk recorded yet.'}
+                {/* 24-Hour Walking Intensity */}
+                <section
+                  aria-label="24-hour walking intensity"
+                  className="border-t border-[#DEDCCF] dark:border-[#24352B] pt-7 space-y-5"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2">
+                    <div>
+                      <h3 className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]">
+                        24-Hour Walking Intensity
+                      </h3>
+                      <p className="mt-1 text-xs text-[#525F54] dark:text-[#A9B7AA] tabular-nums">
+                        {formatHourLabel(activeHourIdx)}{' '}
+                        <span aria-hidden="true">·</span>{' '}
+                        <span className="font-mono font-semibold text-[#284B38] dark:text-[#A8C2AA]">
+                          {(snapshot.hourlySteps[activeHourIdx] ?? 0).toLocaleString()} steps
+                        </span>{' '}
+                        recorded in this hour
                       </p>
+                    </div>
+                    <div className="text-xs text-[#525F54] dark:text-[#A9B7AA] font-mono tabular-nums">
+                      {rawMaxStepHour > 0
+                        ? `Peak hour: ${formatHourLabel(peakStepHourIdx)} · ${rawMaxStepHour.toLocaleString()} steps`
+                        : 'No hourly step records yet'}
+                    </div>
+                  </div>
+
+                  {rawMaxStepHour === 0 && (
+                    <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                      Hourly step distribution appears once movement is tracked, synced, or imported for{' '}
+                      {isHistoricalDate ? formatDateShort(snapshot.dateKey) : 'today'}.
+                    </p>
+                  )}
+
+                  <div>
+                    <div className="h-44 flex items-end gap-0.5 sm:gap-1.5">
+                      {snapshot.hourlySteps.map((steps, hour) => {
+                        const pct =
+                          steps > 0 ? Math.max(6, Math.round((steps / maxStepHour) * 100)) : 3;
+                        const highlighted = rawMaxStepHour > 0 && hour === activeHourIdx;
+                        return (
+                          <button
+                            key={hour}
+                            type="button"
+                            onMouseEnter={() => setHoveredHour(hour)}
+                            onFocus={() => setHoveredHour(hour)}
+                            onClick={() => setHoveredHour(hour)}
+                            aria-label={`${formatHourLabel(hour)}: ${steps.toLocaleString()} steps`}
+                            className="flex-1 h-full flex flex-col justify-end group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-xs"
+                          >
+                            <div
+                              style={{ height: `${pct}%` }}
+                              className={`w-full rounded-t-sm transition-colors duration-150 ${
+                                steps === 0
+                                  ? 'bg-[#DEDCCF] dark:bg-[#24352B]'
+                                  : highlighted
+                                  ? 'bg-[#284B38] dark:bg-[#A8C2AA]'
+                                  : 'bg-[#78977B]/70 dark:bg-[#78977B]/60 group-hover:bg-[#284B38] dark:group-hover:bg-[#A8C2AA]'
+                              }`}
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div className="mt-2.5 pt-2 border-t border-[#DEDCCF]/70 dark:border-[#24352B] flex items-center justify-between text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
+                      <span>00:00</span>
+                      <span>06:00</span>
+                      <span>12:00</span>
+                      <span>18:00</span>
+                      <span>23:00</span>
+                    </div>
+                  </div>
+                </section>
+
+                {/* Walk & Speed Summary */}
+                <section
+                  aria-label="Walk and speed summary"
+                  className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#ECEAE0]/55 dark:bg-[#132018] p-5 space-y-3"
+                >
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="font-[family-name:var(--font-botanical)] text-base sm:text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                      Walk &amp; Speed Summary
+                    </h3>
+                    {sensors.lastWalkSummary && (
+                      <span className="text-xs font-mono tabular-nums text-[#284B38] dark:text-[#A8C2AA]">
+                        {sensors.lastWalkSummary.endedAtLabel}
+                      </span>
                     )}
                   </div>
-                </div>
-              </section>
 
-              {/* 24-Hour Hourly Step Distribution */}
-              <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6">
-                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-100 dark:border-slate-800">
+                  {sensors.lastWalkSummary ? (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 lg:gap-0 lg:divide-x lg:divide-[#DEDCCF]/80 dark:lg:divide-[#24352B] pt-1">
+                      <div className="lg:pr-5">
+                        <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+                          Avg Speed
+                        </div>
+                        <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#284B38] dark:text-[#A8C2AA]">
+                          {sensors.lastWalkSummary.avgSpeedKmh.toFixed(1)} km/h
+                        </div>
+                      </div>
+                      <div className="lg:px-5">
+                        <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+                          Distance
+                        </div>
+                        <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#343B35] dark:text-[#F2F0E8]">
+                          {sensors.lastWalkSummary.distanceKm.toFixed(2)} km
+                        </div>
+                      </div>
+                      <div className="lg:px-5">
+                        <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+                          Pace
+                        </div>
+                        <div className="mt-1 font-mono text-lg font-semibold tabular-nums text-[#343B35] dark:text-[#F2F0E8]">
+                          {sensors.lastWalkSummary.paceMinPerKm
+                            ? `${sensors.lastWalkSummary.paceMinPerKm} min/km`
+                            : '--'}
+                        </div>
+                      </div>
+                      <div className="lg:pl-5">
+                        <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+                          Duration / Steps
+                        </div>
+                        <div className="mt-1 font-mono text-base font-semibold tabular-nums text-[#343B35] dark:text-[#F2F0E8]">
+                          {Math.floor(sensors.lastWalkSummary.durationSec / 60)}m{' '}
+                          {sensors.lastWalkSummary.durationSec % 60}s ·{' '}
+                          {sensors.lastWalkSummary.steps.toLocaleString()}
+                        </div>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="text-xs sm:text-sm text-[#525F54] dark:text-[#A9B7AA]">
+                      {sensors.gpsActive || sensors.accelerometerActive
+                        ? `Recording active session (${Math.floor(
+                            sensors.currentWalkDurationSec / 60
+                          )}m ${sensors.currentWalkDurationSec % 60}s).`
+                        : 'No completed walk recorded yet. Enable Motion or GPS tracking before heading out.'}
+                    </p>
+                  )}
+                </section>
+
+                {/* Connected Sensors & Device Monitoring */}
+                <section
+                  aria-label="Connected sensors and device monitoring"
+                  className="border-t border-[#DEDCCF] dark:border-[#24352B] pt-7 space-y-4"
+                >
                   <div>
-                    <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50">
-                      24-Hour Walking Intensity
-                    </h2>
-                    <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                      {formatHourLabel(activeHourIdx)} —{' '}
-                      <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400">
-                        {(snapshot.hourlySteps[activeHourIdx] ?? 0).toLocaleString()} steps
-                      </span>{' '}
-                      recorded in this hour
+                    <h3 className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]">
+                      Connected Sensors &amp; Telemetry
+                    </h3>
+                    <p className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                      Monitor motion permissions, outdoor GPS pace, Bluetooth heart rate straps, and power sync.
                     </p>
                   </div>
-                  <div className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                    Peak hour: {formatHourLabel(peakStepHourIdx)}
-                  </div>
-                </div>
 
-                <div className="mt-5">
-                  <div className="h-44 flex items-end gap-1 sm:gap-1.5">
-                    {snapshot.hourlySteps.map((steps, hour) => {
-                      const pct = steps > 0 ? Math.max(6, Math.round((steps / maxStepHour) * 100)) : 2;
-                      const highlighted = rawMaxStepHour > 0 && hour === activeHourIdx;
-                      return (
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {/* Motion & Gait Sensor */}
+                    <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 flex flex-col justify-between gap-5">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] inline-flex items-center gap-1.5">
+                            <Footprints className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA] shrink-0" />
+                            <span>Motion &amp; Gait</span>
+                          </span>
+                          <span className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                            {motionStatusText}
+                          </span>
+                        </div>
+                        <div className="font-mono tabular-nums text-xl font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                          {sensors.sessionSteps.toLocaleString()} steps
+                        </div>
+                        <div className="text-xs text-[#525F54] dark:text-[#A9B7AA] space-y-0.5">
+                          <div className="truncate">
+                            {sensors.stepSourceLabel ??
+                              (isNativeMobile() ? 'Native pedometer' : 'Motion sensor')}
+                          </div>
+                          <div>
+                            {motionStrideDetail}
+                            {sensors.wakeLockActive ? ' · Wake lock on' : ''}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={handleMotionAction}
+                        className={`min-h-[44px] w-full px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
+                          sensors.accelerometerActive
+                            ? 'bg-[#284B38] hover:bg-[#1F3C2C] text-[#F6F5EF] dark:bg-[#78977B] dark:text-[#0D1611] dark:hover:bg-[#89A78C]'
+                            : sensors.permissionState === 'denied'
+                            ? 'bg-[#7E622B] hover:bg-[#6A5223] text-[#F6F5EF]'
+                            : 'border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
+                        }`}
+                      >
+                        {sensors.permissionState === 'denied' &&
+                          !sensors.accelerometerActive && (
+                            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                        <span>{motionActionLabel}</span>
+                      </button>
+                    </div>
+
+                    {/* GPS Location & Distance */}
+                    <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 flex flex-col justify-between gap-5">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] inline-flex items-center gap-1.5">
+                            <MapPin className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA] shrink-0" />
+                            <span>GPS Stride</span>
+                          </span>
+                          <span className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                            {!sensors.gpsSupported
+                              ? 'Unavailable'
+                              : sensors.gpsAcquiring
+                              ? 'Locating...'
+                              : sensors.gpsActive
+                              ? 'Tracking'
+                              : 'Idle'}
+                          </span>
+                        </div>
+                        <div className="font-mono tabular-nums text-xl font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                          {sensors.gpsSpeedKmh.toFixed(1)} km/h
+                        </div>
+                        <div className="text-xs text-[#525F54] dark:text-[#A9B7AA] font-mono tabular-nums space-y-0.5">
+                          <div>Session +{sensors.gpsDistanceKm.toFixed(2)} km</div>
+                          <div className="font-sans">
+                            {sensors.gpsAccuracyM !== null &&
+                            sensors.gpsAccuracyM !== undefined
+                              ? `Accuracy ±${Math.round(sensors.gpsAccuracyM)} m`
+                              : sensors.gpsSupported
+                              ? 'Outdoor stride & pace'
+                              : 'Geolocation unavailable'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={
+                          !sensors.gpsActive && sensorErrorSource === 'gps'
+                            ? onRetryGps
+                            : onToggleGps
+                        }
+                        className={`min-h-[44px] w-full px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
+                          sensors.gpsActive
+                            ? 'bg-[#284B38] hover:bg-[#1F3C2C] text-[#F6F5EF] dark:bg-[#78977B] dark:text-[#0D1611] dark:hover:bg-[#89A78C]'
+                            : sensorErrorSource === 'gps'
+                            ? 'bg-[#7E622B] hover:bg-[#6A5223] text-[#F6F5EF]'
+                            : 'border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
+                        }`}
+                      >
+                        {sensorErrorSource === 'gps' && !sensors.gpsActive && (
+                          <RotateCcw className="w-3.5 h-3.5 shrink-0" />
+                        )}
+                        <span>
+                          {sensors.gpsActive
+                            ? sensors.gpsAcquiring
+                              ? 'Acquiring Fix · Stop GPS'
+                              : 'Stop GPS'
+                            : sensorErrorSource === 'gps'
+                            ? 'Retry GPS Tracking'
+                            : 'Enable GPS Tracking'}
+                        </span>
+                      </button>
+                    </div>
+
+                    {/* Web Bluetooth Heart Rate & Device Telemetry */}
+                    <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 flex flex-col justify-between gap-5">
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] inline-flex items-center gap-1.5">
+                            <Heart className="w-4 h-4 text-[#78977B] dark:text-[#A8C2AA] shrink-0" />
+                            <span>BLE Heart Rate</span>
+                          </span>
+                          <span className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                            {!sensors.bleSupported
+                              ? 'Unavailable'
+                              : sensors.bleConnected
+                              ? 'Connected'
+                              : 'Unpaired'}
+                          </span>
+                        </div>
+                        <div className="font-mono tabular-nums text-xl font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                          {sensors.liveHeartRate ? `${sensors.liveHeartRate} bpm` : '-- bpm'}
+                        </div>
+                        <div className="text-xs text-[#525F54] dark:text-[#A9B7AA] space-y-1">
+                          <div className="truncate">
+                            {sensors.bleDeviceName ?? 'GATT 0x180D strap / watch'}
+                          </div>
+                          <div className="flex items-center gap-1.5 text-[11px] font-mono tabular-nums truncate">
+                            <Smartphone className="w-3 h-3 shrink-0" />
+                            <span className="truncate">
+                              {sensors.networkType} ·{' '}
+                              {sensors.downlinkMbps !== null
+                                ? `${sensors.downlinkMbps} Mbps`
+                                : 'Link active'}{' '}
+                              ·{' '}
+                              {sensors.batteryLevel !== null
+                                ? `${sensors.batteryLevel}%${
+                                    sensors.batteryCharging ? ' (Charging)' : ''
+                                  }`
+                                : 'Power nominal'}
+                            </span>
+                          </div>
+                          <div className="text-[11px]">
+                            Auto-sync {settings.sensorAutoSync ? 'enabled' : 'manual'}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="space-y-1">
                         <button
-                          key={hour}
                           type="button"
-                          onMouseEnter={() => setHoveredHour(hour)}
-                          onFocus={() => setHoveredHour(hour)}
-                          onClick={() => setHoveredHour(hour)}
-                          aria-label={`${formatHourLabel(hour)}: ${steps} steps`}
-                          className="flex-1 h-full flex flex-col justify-end group focus:outline-none"
+                          onClick={onConnectBleHr}
+                          className={`min-h-[44px] w-full px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
+                            sensors.bleConnected
+                              ? 'bg-[#284B38] hover:bg-[#1F3C2C] text-[#F6F5EF] dark:bg-[#78977B] dark:text-[#0D1611] dark:hover:bg-[#89A78C]'
+                              : 'border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
+                          }`}
                         >
-                          <div
-                            style={{ height: `${pct}%` }}
-                            className={`w-full rounded-t-md transition-colors duration-150 ${
-                              steps === 0
-                                ? 'bg-slate-200 dark:bg-slate-800'
-                                : highlighted
-                                ? 'bg-gradient-to-t from-emerald-600 to-teal-400'
-                                : 'bg-emerald-500/45 group-hover:bg-emerald-500/80'
-                            }`}
-                          />
+                          <Bluetooth className="w-3.5 h-3.5 shrink-0" />
+                          <span>{sensors.bleConnected ? 'Disconnect BLE' : 'Pair HR Sensor'}</span>
                         </button>
-                      );
-                    })}
+                        {!sensors.bleConnected && onOpenGearPicks && (
+                          <button
+                            type="button"
+                            onClick={onOpenGearPicks}
+                            className="min-h-[44px] w-full text-center text-xs font-medium text-[#284B38] dark:text-[#A8C2AA] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-md"
+                          >
+                            Browse compatible BLE straps →
+                          </button>
+                        )}
+                      </div>
+                    </div>
                   </div>
-                  <div className="mt-2 flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
-                    <span>00:00</span>
-                    <span>06:00</span>
-                    <span>12:00</span>
-                    <span>18:00</span>
-                    <span>23:00</span>
-                  </div>
-                </div>
-              </section>
-            </div>
-          )}
+                </section>
+              </div>
+            );
+          })()}
         </ToolSpaceShell>
       ) : (
         <div className="space-y-8">
