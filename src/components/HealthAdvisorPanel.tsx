@@ -546,7 +546,7 @@ export function HealthAdvisorPanel({
       className={
         displayMode === 'summary'
           ? 'space-y-4'
-          : 'rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6 space-y-5'
+          : 'rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-4 sm:p-6 space-y-5'
       }
     >
       {/* Header */}
@@ -554,7 +554,7 @@ export function HealthAdvisorPanel({
         className={
           displayMode === 'summary'
             ? 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3.5'
-            : 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800'
+            : 'flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-[#DEDCCF] dark:border-[#24352B]'
         }
       >
         <div className="space-y-1 min-w-0">
@@ -638,55 +638,55 @@ export function HealthAdvisorPanel({
 
       {/* Live Telemetry Snapshot Fed to AI (hidden in summary mode to avoid duplicating Daily Glance) */}
       {displayMode === 'full' && (
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
-        <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 border-b border-[#DEDCCF] dark:border-[#24352B] pb-5">
+        <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
+          <div className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
             BMI &amp; WHR
           </div>
-          <div className="mt-1 font-mono tabular-nums text-sm font-bold text-slate-900 dark:text-slate-100">
+          <div className="mt-1 font-mono tabular-nums text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8]">
             {telemetry.bmi > 0 ? telemetry.bmi.toFixed(1) : '--'} ·{' '}
             {telemetry.whr > 0 ? telemetry.whr.toFixed(2) : '--'}
           </div>
-          <div className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="mt-0.5 text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
             {telemetry.bmiCategory} · {telemetry.whrRisk}
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
+          <div className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
             Calories (In / Out)
           </div>
-          <div className="mt-1 font-mono tabular-nums text-sm font-bold text-slate-900 dark:text-slate-100">
+          <div className="mt-1 font-mono tabular-nums text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8]">
             {telemetry.caloriesTaken.toLocaleString()} /{' '}
             {telemetry.totalCaloriesBurnt.toLocaleString()}
           </div>
-          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
             Net {telemetry.netCalories > 0 ? `+${telemetry.netCalories}` : telemetry.netCalories} kcal
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
+          <div className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
             Steps &amp; Heart Rate
           </div>
-          <div className="mt-1 font-mono tabular-nums text-sm font-bold text-slate-900 dark:text-slate-100">
+          <div className="mt-1 font-mono tabular-nums text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8]">
             {telemetry.totalSteps.toLocaleString()} ·{' '}
             {effectiveHr > 0 ? `${effectiveHr} bpm` : '-- bpm'}
           </div>
-          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
             Goal {telemetry.dailyStepGoal.toLocaleString()} · Rest{' '}
             {telemetry.restingHeartRate > 0 ? telemetry.restingHeartRate : '--'}
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-3">
-          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
+          <div className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
             24h Screen &amp; Data
           </div>
-          <div className="mt-1 font-mono tabular-nums text-sm font-bold text-slate-900 dark:text-slate-100">
+          <div className="mt-1 font-mono tabular-nums text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8]">
             {formatDuration(telemetry.totalScreenMinutes)}
           </div>
-          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
             {telemetry.totalMobileDataMb} MB cellular
           </div>
         </div>
@@ -932,26 +932,30 @@ export function HealthAdvisorPanel({
 
       {/* Follow-up Symptom Questions */}
       {showChatArea && analysis && analysis.symptomFollowUpQuestions.length > 0 && (
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/75 dark:bg-slate-900/55 p-4 space-y-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-slate-900 dark:text-slate-100">
-            <MessageSquarePlus className="w-4 h-4 text-sky-500 shrink-0" />
-            <span>Symptom Check-In (Tap to Answer Sage)</span>
+        <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] overflow-hidden">
+          <div className="px-4 py-3 border-b border-[#DEDCCF] dark:border-[#24352B] flex items-center gap-2">
+            <MessageSquarePlus className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA] shrink-0" />
+            <h3 className="font-[family-name:var(--font-botanical)] text-sm font-medium text-[#343B35] dark:text-[#F2F0E8]">
+              Symptom Check-In
+            </h3>
+            <span className="text-[#8D9A8E]" aria-hidden="true">·</span>
+            <span className="text-xs text-[#525F54] dark:text-[#A9B7AA]">Tap to answer Sage</span>
           </div>
-          <div className="space-y-2">
+          <div className="divide-y divide-[#DEDCCF]/80 dark:divide-[#24352B]">
             {analysis.symptomFollowUpQuestions.map((question, idx) => (
               <div
                 key={idx}
-                className="rounded-lg border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-950/70 px-3.5 py-2.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+                className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
               >
-                <p className="text-xs text-slate-700 dark:text-slate-200">
+                <p className="text-xs sm:text-sm text-[#343B35] dark:text-[#DDE3DC] leading-relaxed">
                   {question}
                 </p>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
                     disabled={chatLoading}
                     onClick={() => handleSymptomQuickReply(question, 'Yes')}
-                    className="min-h-[34px] px-2.5 py-1 rounded-md border border-amber-500/40 bg-amber-500/10 text-[11px] font-semibold text-amber-700 dark:text-amber-300 hover:bg-amber-500/20 disabled:opacity-50 transition-colors"
+                    className="min-h-[44px] px-4 py-2 rounded-full border border-[#B6985A]/55 bg-[#FAF9F5] dark:bg-[#132018] text-xs font-semibold text-[#7E622B] dark:text-[#DBC189] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-50 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
                     Yes, I feel this
                   </button>
@@ -959,7 +963,7 @@ export function HealthAdvisorPanel({
                     type="button"
                     disabled={chatLoading}
                     onClick={() => handleSymptomQuickReply(question, 'No')}
-                    className="min-h-[34px] px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50 transition-colors"
+                    className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] text-xs font-medium text-[#525F54] dark:text-[#DDE3DC] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-50 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
                     No
                   </button>
@@ -972,37 +976,38 @@ export function HealthAdvisorPanel({
 
       {/* Messenger Chatbox */}
       {showChatArea && (
-      <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1320] overflow-hidden shadow-xs">
+      <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] overflow-hidden">
         {/* Chat Header with Permanent Sage Portrait */}
-        <div className="px-4 py-3 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-between gap-3 bg-white dark:bg-[#0D1F15]">
+        <div className="px-4 py-3.5 sm:px-5 border-b border-[#DEDCCF] dark:border-[#24352B] flex flex-wrap items-center justify-between gap-3 bg-[#FAF9F5] dark:bg-[#132018]">
           <div className="flex items-center gap-3 min-w-0">
             <img
               src={SAGE_AVATAR_SRC}
               alt="Sage"
-              className="w-10 h-10 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+              referrerPolicy="no-referrer"
+              className="w-10 h-10 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0"
             />
 
             <div className="min-w-0">
-              <div className="font-display text-sm font-bold text-slate-900 dark:text-slate-50">
+              <div className="font-[family-name:var(--font-botanical)] text-base font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8]">
                 Sage
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              <div className="text-xs text-[#525F54] dark:text-[#A9B7AA] truncate">
                 {chatLoading
-                  ? 'Typing...'
+                  ? 'Preparing reply...'
                   : SPECIALIST_MODES.find((m) => m.id === selectedAgent)?.label ?? 'Wellness Companion'}
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {chatMessages.length > 0 && onArchiveChat && !showSavedChats && (
               <button
                 type="button"
                 onClick={onArchiveChat}
-                className="min-h-[36px] px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1 transition-colors"
+                className="min-h-[44px] px-3.5 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
-                <Archive className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Save &amp; Close</span>
+                <Archive className="w-3.5 h-3.5 shrink-0" />
+                <span>Save &amp; Close</span>
               </button>
             )}
 
@@ -1015,21 +1020,21 @@ export function HealthAdvisorPanel({
                   onRefreshSavedChats?.();
                 }
               }}
-              className={`min-h-[36px] px-3 py-1 rounded-lg border text-[11px] font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
+              className={`min-h-[44px] px-4 py-2 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
                 showSavedChats
-                  ? 'border-emerald-500 bg-emerald-600 text-white'
-                  : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800'
+                  ? 'border-[#284B38] dark:border-[#78977B] bg-[#284B38] dark:bg-[#78977B] text-[#F6F5EF] dark:text-[#0D1611]'
+                  : 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
               }`}
             >
               <History className="w-3.5 h-3.5 shrink-0" />
-              <span>Saved Chats ({savedSessions.length})</span>
+              <span className="tabular-nums">Saved Chats ({savedSessions.length})</span>
             </button>
           </div>
         </div>
 
         {/* Specialist Focus Strip */}
         {!showSavedChats && (
-          <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/40 flex items-center gap-1.5 overflow-x-auto">
+          <div className="px-4 py-2.5 sm:px-5 border-b border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] flex items-center gap-1.5 overflow-x-auto">
             {SPECIALIST_MODES.map((mode) => {
               const active = selectedAgent === mode.id;
               return (
@@ -1037,10 +1042,10 @@ export function HealthAdvisorPanel({
                   key={mode.id}
                   type="button"
                   onClick={() => setSelectedAgent(mode.id)}
-                  className={`min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  className={`min-h-[44px] px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
                     active
-                      ? 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950'
-                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-200 hover:bg-slate-200/50 dark:hover:bg-slate-800/60'
+                      ? 'bg-[#284B38] dark:bg-[#78977B] text-[#F6F5EF] dark:text-[#0D1611]'
+                      : 'text-[#525F54] dark:text-[#A9B7AA] hover:text-[#343B35] dark:hover:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
                   }`}
                 >
                   {mode.label}
@@ -1051,10 +1056,15 @@ export function HealthAdvisorPanel({
         )}
 
         {showSavedChats ? (
-          <div className="p-4 space-y-3 bg-slate-50/50 dark:bg-[#07140D]/60">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200/80 dark:border-slate-800">
-              <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                Saved Conversations
+          <div className="p-4 sm:p-5 space-y-4 bg-[#F6F5EF] dark:bg-[#0D1611]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#DEDCCF] dark:border-[#24352B]">
+              <div>
+                <h3 className="font-[family-name:var(--font-botanical)] text-base font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                  Saved Conversations
+                </h3>
+                <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                  Review earlier check-ins or continue a thread.
+                </p>
               </div>
               <div className="flex items-center gap-2">
                 {isOnline && sageAuthState === 'verified' && (
@@ -1062,10 +1072,10 @@ export function HealthAdvisorPanel({
                     type="button"
                     disabled={savedChatsRefreshing}
                     onClick={() => onRefreshSavedChats?.()}
-                    className="min-h-[32px] px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5 disabled:opacity-50"
+                    className="min-h-[44px] px-3.5 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
                     <RefreshCw
-                      className={`w-3 h-3 ${savedChatsRefreshing ? 'animate-spin' : ''}`}
+                      className={`w-3.5 h-3.5 ${savedChatsRefreshing ? 'animate-spin' : ''}`}
                     />
                     <span>{savedChatsRefreshing ? 'Refreshing...' : 'Refresh'}</span>
                   </button>
@@ -1073,7 +1083,7 @@ export function HealthAdvisorPanel({
                 <button
                   type="button"
                   onClick={() => setShowSavedChats(false)}
-                  className="min-h-[32px] px-2.5 py-1 rounded-md bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 text-[11px] font-semibold"
+                  className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   Back to Chat
                 </button>
@@ -1081,17 +1091,17 @@ export function HealthAdvisorPanel({
             </div>
 
             {!isOnline ? (
-              <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3.5 py-3 flex items-start gap-2.5 text-xs text-amber-800 dark:text-amber-200">
+              <div className="rounded-2xl border border-[#B6985A]/50 bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 flex items-start gap-3 text-xs text-[#7E622B] dark:text-[#DBC189]">
                 <WifiOff className="w-4 h-4 shrink-0 mt-0.5" />
                 <div>
                   <div className="font-semibold">Internet connection required</div>
-                  <p className="mt-0.5 text-[11px] opacity-90">
+                  <p className="mt-0.5 text-[#525F54] dark:text-[#A9B7AA]">
                     Connect back online to browse your saved chat history.
                   </p>
                 </div>
               </div>
             ) : sageAuthState !== 'verified' ? (
-              <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 px-3.5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
+              <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-[#525F54] dark:text-[#DDE3DC]">
                 <span>
                   Sign in with a verified account to view saved chats across sessions.
                 </span>
@@ -1099,7 +1109,7 @@ export function HealthAdvisorPanel({
                   <button
                     type="button"
                     onClick={onRequireSignIn}
-                    className="min-h-[34px] px-3 py-1 rounded-md bg-emerald-600 text-white font-semibold shrink-0"
+                    className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] font-semibold shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
                     Sign In
                   </button>
@@ -1108,70 +1118,71 @@ export function HealthAdvisorPanel({
                   <button
                     type="button"
                     onClick={onRequireEmailVerification}
-                    className="min-h-[34px] px-3 py-1 rounded-md bg-amber-600 text-white font-semibold shrink-0"
+                    className="min-h-[44px] px-4 py-2 rounded-full bg-[#7E622B] hover:bg-[#6A5122] dark:bg-[#C6A767] dark:hover:bg-[#D5B97C] text-[#F6F5EF] dark:text-[#1A160D] font-semibold shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
                     Verify Email
                   </button>
                 )}
               </div>
             ) : savedSessions.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
+              <p className="text-xs sm:text-sm text-[#525F54] dark:text-[#A9B7AA] py-6 text-center">
                 No saved conversations yet.
               </p>
             ) : (
-              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
+              <div className="space-y-2.5 max-h-[60vh] overflow-y-auto pr-1">
                 {savedSessions.map((session) => {
                   const isExpanded = expandedSessionId === session.sessionId;
                   return (
                     <div
                       key={session.sessionId}
-                      className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/60 overflow-hidden"
+                      className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] overflow-hidden"
                     >
                       <button
                         type="button"
+                        aria-expanded={isExpanded}
                         onClick={() =>
                           setExpandedSessionId(isExpanded ? null : session.sessionId)
                         }
-                        className="w-full min-h-[48px] px-3.5 py-2.5 text-left flex items-center justify-between gap-3 hover:bg-slate-50 dark:hover:bg-slate-800/60 transition-colors"
+                        className="w-full min-h-[56px] px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-[#ECEAE0]/60 dark:hover:bg-[#1E2C23]/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       >
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
-                            <span className="text-slate-800 dark:text-slate-200 font-semibold">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
+                            <span className="font-semibold text-[#284B38] dark:text-[#A8C2AA]">
                               {formatDateShort(session.dateKey)}
                             </span>
-                            <span>·</span>
+                            <span aria-hidden="true">·</span>
                             <span>
                               {session.startTimeLabel}
                               {session.endTimeLabel !== session.startTimeLabel
                                 ? ` – ${session.endTimeLabel}`
                                 : ''}
                             </span>
-                            <span>·</span>
+                            <span aria-hidden="true">·</span>
                             <span>{session.messages.length} msgs</span>
                           </div>
-                          <div className="text-xs text-slate-700 dark:text-slate-200 truncate">
+                          <div className="text-xs sm:text-sm font-medium text-[#343B35] dark:text-[#F2F0E8] truncate">
                             {session.preview}
                           </div>
                         </div>
                         {isExpanded ? (
-                          <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                          <ChevronUp className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] shrink-0" />
                         ) : (
-                          <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                          <ChevronDown className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] shrink-0" />
                         )}
                       </button>
 
                       {isExpanded && (
-                        <div className="border-t border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/80 p-3 space-y-2">
+                        <div className="border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-4 space-y-3">
                           {session.messages.map((m) => (
                             <div
                               key={m.id}
-                              className={`rounded-2xl px-3.5 py-2 text-xs leading-relaxed whitespace-pre-line ${
+                              className={`rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
                                 m.role === 'user'
-                                  ? 'ml-8 bg-emerald-600 text-white rounded-tr-sm'
-                                  : 'mr-6 border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 rounded-tl-sm'
+                                  ? 'ml-6 sm:ml-10 bg-[#284B38] dark:bg-[#244634] text-[#F6F5EF] rounded-tr-sm'
+                                  : 'mr-4 sm:mr-8 border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] text-[#343B35] dark:text-[#DDE3DC] rounded-tl-sm'
                               }`}
                             >
-                              <div className="text-[10px] opacity-75 mb-0.5 font-medium">
+                              <div className="text-[11px] font-mono tabular-nums opacity-75 mb-1">
                                 {m.role === 'user' ? 'You' : 'Sage'} · {m.timestamp}
                               </div>
                               <div>{m.text}</div>
@@ -1188,7 +1199,7 @@ export function HealthAdvisorPanel({
                                 );
                                 setShowSavedChats(false);
                               }}
-                              className="min-h-[34px] px-3 py-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold hover:bg-emerald-500/20 transition-colors"
+                              className="min-h-[44px] px-4 py-2 rounded-full border border-[#78977B]/60 bg-[#FAF9F5] dark:bg-[#132018] text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                             >
                               Follow Up in Chat
                             </button>
@@ -1204,11 +1215,11 @@ export function HealthAdvisorPanel({
         ) : (
           <>
             {/* Message Thread Canvas */}
-            <div className="bg-slate-50/70 dark:bg-[#07140D]/75 px-3.5 sm:px-4 py-4 space-y-3 min-h-[240px] max-h-[420px] overflow-y-auto">
+            <div className="bg-[#F6F5EF] dark:bg-[#0D1611] px-4 sm:px-5 py-4 space-y-4 min-h-[260px] max-h-[58vh] sm:max-h-[500px] overflow-y-auto">
               {chatMessages.length > 0 && (
-                <div className="flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400 px-1 pb-1">
+                <div className="flex items-center justify-between gap-2 text-xs text-[#525F54] dark:text-[#A9B7AA] pb-1 border-b border-[#DEDCCF]/60 dark:border-[#24352B]/70">
                   <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
-                    <Clock className="w-3 h-3 text-emerald-500 shrink-0" />
+                    <Clock className="w-3.5 h-3.5 text-[#78977B] dark:text-[#A8C2AA] shrink-0" />
                     {chatLoading
                       ? 'Sage replying'
                       : draft.trim().length > 0 || isRecording || isTranscribing
@@ -1222,7 +1233,7 @@ export function HealthAdvisorPanel({
                       setKeepOpenUntilOffsetMs(now);
                       setNowMs(now);
                     }}
-                    className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
+                    className="min-h-[44px] px-2 -my-2 inline-flex items-center text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-md"
                   >
                     Keep Open
                   </button>
@@ -1231,27 +1242,28 @@ export function HealthAdvisorPanel({
 
               {chatMessages.length === 0 ? (
                 <div className="space-y-4">
-                  <div className="flex items-start gap-2.5 max-w-[88%]">
+                  <div className="flex items-start gap-3 max-w-[92%] sm:max-w-[85%]">
                     <img
                       src={SAGE_AVATAR_SRC}
                       alt="Sage"
-                      className="w-7 h-7 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0 mt-0.5"
+                      referrerPolicy="no-referrer"
+                      className="w-8 h-8 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0 mt-0.5"
                     />
-                    <div className="rounded-2xl rounded-tl-sm border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-xs text-slate-800 dark:text-slate-200 leading-relaxed shadow-xs">
+                    <div className="rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3 text-xs sm:text-sm text-[#343B35] dark:text-[#DDE3DC] leading-relaxed">
                       <p>
                         {getSageWelcomeMessage(telemetry.preferredName, telemetry.age)}
                       </p>
                     </div>
                   </div>
 
-                  <div className="pl-9 flex flex-wrap gap-1.5">
+                  <div className="sm:pl-11 flex flex-wrap gap-2">
                     {(telemetry.age ? getSageQuickPrompts(telemetry.age) : DEFAULT_QUICK_PROMPTS).map((qp) => (
                       <button
                         key={qp}
                         type="button"
                         disabled={chatLoading}
                         onClick={() => submitPrompt(qp)}
-                        className="min-h-[32px] px-2.5 py-1 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900/90 text-[11px] font-medium text-slate-700 dark:text-slate-200 hover:border-emerald-500/45 hover:text-emerald-700 dark:hover:text-emerald-300 transition-colors disabled:opacity-50 text-left"
+                        className="min-h-[44px] px-4 py-2 rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] text-xs font-medium text-[#343B35] dark:text-[#F2F0E8] hover:border-[#78977B] hover:bg-[#ECEAE0]/60 dark:hover:bg-[#1E2C23] transition-colors disabled:opacity-50 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       >
                         {qp}
                       </button>
@@ -1267,14 +1279,14 @@ export function HealthAdvisorPanel({
                   if (isUser) {
                     return (
                       <div key={msg.id} className="flex justify-end">
-                        <div className="max-w-[84%] sm:max-w-[75%] rounded-2xl rounded-tr-sm bg-emerald-600 text-white px-3.5 py-2.5 text-xs leading-relaxed shadow-xs">
+                        <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-tr-sm bg-[#284B38] dark:bg-[#244634] text-[#F6F5EF] px-4 py-3 text-xs sm:text-sm leading-relaxed">
                           {msg.attachmentLabel && (
-                            <div className="mb-1 text-[10px] opacity-90 font-medium">
+                            <div className="mb-1 text-[11px] text-[#DCE4DB] font-medium">
                               Photo attached · {msg.attachmentLabel}
                             </div>
                           )}
                           <div className="whitespace-pre-line">{msg.text}</div>
-                          <div className="mt-1 text-[10px] text-emerald-100/80 text-right tabular-nums">
+                          <div className="mt-1.5 text-[11px] font-mono tabular-nums text-[#DCE4DB]/80 text-right">
                             {msg.timestamp}
                           </div>
                         </div>
@@ -1283,15 +1295,16 @@ export function HealthAdvisorPanel({
                   }
 
                   return (
-                    <div key={msg.id} className="flex items-start gap-2.5 max-w-[92%] sm:max-w-[84%]">
+                    <div key={msg.id} className="flex items-start gap-2.5 sm:gap-3 max-w-[94%] sm:max-w-[85%]">
                       <img
                         src={SAGE_AVATAR_SRC}
                         alt="Sage"
-                        className="w-7 h-7 rounded-full object-cover border border-slate-200 dark:border-slate-700 shrink-0 mt-0.5"
+                        referrerPolicy="no-referrer"
+                        className="w-8 h-8 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0 mt-0.5"
                       />
-                      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3.5 py-2.5 text-xs text-slate-800 dark:text-slate-200 leading-relaxed shadow-xs">
-                        <div className="flex items-center justify-between gap-2 mb-1">
-                          <span className="text-[10px] text-slate-500 dark:text-slate-400 font-medium tabular-nums">
+                      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3 text-xs sm:text-sm text-[#343B35] dark:text-[#DDE3DC] leading-relaxed">
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA] truncate">
                             {msg.agentLabel ? `Sage · ${msg.agentLabel}` : 'Sage'} · {msg.timestamp}
                           </span>
                           <button
@@ -1301,14 +1314,14 @@ export function HealthAdvisorPanel({
                             }}
                             disabled={isLoadingThisAudio}
                             aria-label={isPlayingThis ? 'Stop voice playback' : 'Listen to Sage reply'}
-                            className="min-h-[26px] px-2 py-0.5 rounded-md border border-slate-200 dark:border-slate-700 text-[10px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1 shrink-0 disabled:opacity-50"
+                            className="min-h-[44px] px-3 py-1.5 -my-1.5 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[11px] font-semibold text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                           >
                             {isLoadingThisAudio ? (
                               <SageLoadingMotion variant="compact" className="w-3.5 h-3.5" />
                             ) : isPlayingThis ? (
-                              <Square className="w-3 h-3 text-rose-500" />
+                              <Square className="w-3 h-3 text-[#8F3F3F] dark:text-[#E2A9A9]" />
                             ) : (
-                              <Volume2 className="w-3 h-3 text-emerald-500" />
+                              <Volume2 className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA]" />
                             )}
                             <span>
                               {isLoadingThisAudio ? 'Loading...' : isPlayingThis ? 'Stop' : 'Listen'}
@@ -1319,8 +1332,8 @@ export function HealthAdvisorPanel({
                         <div className="whitespace-pre-line">{msg.text}</div>
 
                         {msg.proposedActions && msg.proposedActions.length > 0 && (
-                          <div className="mt-3 pt-2.5 border-t border-slate-100 dark:border-slate-800 space-y-1.5">
-                            <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          <div className="mt-3 pt-3 border-t border-[#DEDCCF] dark:border-[#24352B] space-y-2">
+                            <div className="text-[11px] font-semibold text-[#525F54] dark:text-[#A9B7AA]">
                               Suggested Actions
                             </div>
                             <div className="flex flex-wrap gap-2">
@@ -1331,22 +1344,17 @@ export function HealthAdvisorPanel({
                                     key={action.id}
                                     type="button"
                                     onClick={() => handleTapProposedAction(action)}
-                                    className={`min-h-[34px] px-3 py-1 rounded-lg border text-left transition-colors inline-flex items-center gap-1.5 text-[11px] font-semibold ${
+                                    className={`min-h-[44px] px-4 py-2 rounded-full border text-left transition-colors inline-flex items-center gap-1.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
                                       isDone
-                                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                        : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 text-slate-800 dark:text-slate-100 hover:border-emerald-500/50 hover:bg-emerald-500/10'
+                                        ? 'border-[#78977B] bg-[#E6EFE6] dark:bg-[#1E3125] text-[#284B38] dark:text-[#A8C2AA]'
+                                        : 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:border-[#78977B] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
                                     }`}
                                     title={action.description || action.buttonLabel}
                                   >
                                     {isDone ? (
-                                      <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" />
+                                      <Check className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA] shrink-0" />
                                     ) : (
-                                      <img
-                                        src={SAGE_AVATAR_SRC}
-                                        alt=""
-                                        referrerPolicy="no-referrer"
-                                        className="w-4 h-4 rounded-full object-cover ring-1 ring-emerald-500/45 shrink-0"
-                                      />
+                                      <ArrowUpRight className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA] shrink-0" />
                                     )}
                                     <span>
                                       {isDone ? `${action.buttonLabel} · Done` : action.buttonLabel}
@@ -1359,7 +1367,7 @@ export function HealthAdvisorPanel({
                         )}
 
                         {msg.sources && msg.sources.length > 0 && (
-                          <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500 dark:text-slate-400">
+                          <div className="mt-3 pt-2.5 border-t border-[#DEDCCF] dark:border-[#24352B] flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
                             <span className="font-semibold">Sources:</span>
                             {msg.sources.map((src, sIdx) => (
                               <a
@@ -1367,10 +1375,10 @@ export function HealthAdvisorPanel({
                                 href={src.uri}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-400 hover:underline max-w-[200px] truncate"
+                                className="min-h-[44px] px-1.5 py-2 rounded-md inline-flex items-center gap-1 text-[#284B38] dark:text-[#A8C2AA] hover:underline max-w-[220px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                               >
                                 <span className="truncate">{src.title}</span>
-                                <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                                <ExternalLink className="w-3 h-3 shrink-0" />
                               </a>
                             ))}
                           </div>
@@ -1382,8 +1390,8 @@ export function HealthAdvisorPanel({
               )}
 
               {chatLoading && (
-                <div className="flex items-start gap-2.5 max-w-[85%]">
-                  <div className="rounded-2xl rounded-tl-sm border border-[#DFD5BC] dark:border-emerald-800/70 bg-[#FAF8F3] dark:bg-[#0D1F15] px-3.5 py-2.5">
+                <div className="flex items-start gap-3 max-w-[85%]">
+                  <div className="rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3">
                     <SageLoadingMotion
                       variant="inline"
                       message="Please wait, Sage is preparing your reply..."
@@ -1395,17 +1403,17 @@ export function HealthAdvisorPanel({
 
             {/* Notices / Errors / Photo Preview */}
             {(mediaNotice || chatError || attachedPhoto) && (
-              <div className="px-3.5 py-2.5 space-y-2 border-t border-slate-100 dark:border-slate-800 bg-white dark:bg-[#0D1320]">
+              <div className="px-4 py-3 space-y-2.5 border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018]">
                 {mediaNotice && (
-                  <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-2">
+                  <div className="rounded-xl border border-[#B6985A]/50 bg-[#F6F5EF] dark:bg-[#0D1611] px-3.5 py-2 text-xs text-[#7E622B] dark:text-[#DBC189] flex items-center justify-between gap-2">
                     <span>{mediaNotice}</span>
                     <button
                       type="button"
                       onClick={() => setMediaNotice(null)}
-                      className="p-1 hover:opacity-75"
+                      className="min-h-[44px] min-w-[44px] -my-1.5 -mr-1.5 rounded-full flex items-center justify-center hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       aria-label="Dismiss notice"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-4 h-4" />
                     </button>
                   </div>
                 )}
@@ -1413,7 +1421,7 @@ export function HealthAdvisorPanel({
                 {chatError && (
                   <div
                     role="alert"
-                    className="rounded-lg border border-rose-500/35 bg-rose-500/10 px-3 py-2 text-xs text-rose-700 dark:text-rose-300 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2"
+                    className="rounded-xl border border-[#B87B7B]/55 bg-[#F6F5EF] dark:bg-[#0D1611] px-3.5 py-2.5 text-xs text-[#8F3F3F] dark:text-[#E2A9A9] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
                   >
                     <span>{chatError}</span>
                     <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
@@ -1421,7 +1429,7 @@ export function HealthAdvisorPanel({
                         <button
                           type="button"
                           onClick={onRequireSignIn}
-                          className="min-h-[30px] px-2.5 py-1 rounded-md bg-emerald-600 hover:bg-emerald-500 text-white font-semibold transition-colors"
+                          className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                         >
                           Sign In
                         </button>
@@ -1430,7 +1438,7 @@ export function HealthAdvisorPanel({
                         <button
                           type="button"
                           onClick={onRequireEmailVerification}
-                          className="min-h-[30px] px-2.5 py-1 rounded-md bg-amber-600 hover:bg-amber-500 text-white font-semibold transition-colors"
+                          className="min-h-[44px] px-4 py-2 rounded-full bg-[#7E622B] hover:bg-[#6A5122] dark:bg-[#C6A767] dark:hover:bg-[#D5B97C] text-[#F6F5EF] dark:text-[#1A160D] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                         >
                           Verify Email
                         </button>
@@ -1440,9 +1448,9 @@ export function HealthAdvisorPanel({
                           type="button"
                           disabled={chatLoading}
                           onClick={() => onSendMessage(lastSentMessage, lastSentOptions)}
-                          className="min-h-[30px] px-2.5 py-1 rounded-md border border-rose-500/40 font-semibold hover:bg-rose-500/15 disabled:opacity-50 flex items-center gap-1.5 transition-colors"
+                          className="min-h-[44px] px-4 py-2 rounded-full border border-[#B87B7B]/55 font-semibold hover:bg-[#F4E8E8] dark:hover:bg-[#2D1F1F] disabled:opacity-50 inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                         >
-                          <RotateCcw className="w-3 h-3" />
+                          <RotateCcw className="w-3.5 h-3.5" />
                           <span>Retry</span>
                         </button>
                       )}
@@ -1451,7 +1459,7 @@ export function HealthAdvisorPanel({
                 )}
 
                 {attachedPhoto && (
-                  <div className="rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-2 flex items-center justify-between gap-2 text-xs text-emerald-800 dark:text-emerald-200">
+                  <div className="rounded-xl border border-[#78977B]/55 bg-[#F6F5EF] dark:bg-[#0D1611] px-3.5 py-2 flex items-center justify-between gap-2 text-xs text-[#284B38] dark:text-[#A8C2AA]">
                     <div className="flex items-center gap-2 min-w-0">
                       <Camera className="w-4 h-4 shrink-0" />
                       <span className="truncate font-medium">
@@ -1461,10 +1469,10 @@ export function HealthAdvisorPanel({
                     <button
                       type="button"
                       onClick={() => setAttachedPhoto(null)}
-                      className="p-1 rounded hover:bg-emerald-500/20"
+                      className="min-h-[44px] min-w-[44px] -my-1.5 -mr-1.5 rounded-full flex items-center justify-center hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       aria-label="Remove attached photo"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-4 h-4" />
                     </button>
                   </div>
                 )}
@@ -1474,7 +1482,7 @@ export function HealthAdvisorPanel({
             {/* Messenger Bottom Composer */}
             <form
               onSubmit={handleChatSubmit}
-              className="p-3 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0D1F15] flex items-center gap-2"
+              className="p-3 sm:p-4 border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] flex items-center gap-2"
             >
               <input
                 ref={photoInputRef}
@@ -1492,7 +1500,7 @@ export function HealthAdvisorPanel({
                 disabled={chatLoading || isRecording || isTranscribing}
                 aria-label="Attach meal or health photo"
                 title="Attach photo"
-                className="min-h-[42px] min-w-[42px] rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors"
+                className="min-h-[44px] min-w-[44px] rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
                 <Camera className="w-4 h-4" />
               </button>
@@ -1505,10 +1513,10 @@ export function HealthAdvisorPanel({
                 disabled={chatLoading || isTranscribing}
                 aria-label={isRecording ? 'Stop voice recording' : 'Record voice message'}
                 title={isRecording ? 'Stop recording' : 'Voice message'}
-                className={`min-h-[42px] min-w-[42px] rounded-full border flex items-center justify-center shrink-0 transition-colors disabled:opacity-45 ${
+                className={`min-h-[44px] min-w-[44px] rounded-full border flex items-center justify-center shrink-0 transition-colors disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
                   isRecording
-                    ? 'border-rose-500 bg-rose-600 text-white'
-                    : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                    ? 'border-[#8F3F3F] bg-[#8F3F3F] text-[#F6F5EF]'
+                    : 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
                 }`}
               >
                 {isTranscribing ? (
@@ -1539,14 +1547,14 @@ export function HealthAdvisorPanel({
                     : 'Message Sage...'
                 }
                 aria-label="Message Sage"
-                className="flex-1 min-h-[42px] px-4 py-2 text-xs sm:text-sm rounded-full border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="flex-1 min-w-0 min-h-[44px] px-4 py-2 text-xs sm:text-sm rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#8D9A8E] dark:placeholder:text-[#78977B]/70 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
               />
 
               <button
                 type="submit"
                 disabled={chatLoading || isRecording || isTranscribing || (!draft.trim() && !attachedPhoto)}
                 aria-label="Send message to Sage"
-                className="min-h-[42px] min-w-[42px] px-4 rounded-full bg-emerald-600 hover:bg-emerald-500 text-white disabled:opacity-45 font-display text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shrink-0"
+                className="min-h-[44px] min-w-[44px] sm:px-5 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] disabled:opacity-45 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
                 <Send className="w-4 h-4" />
                 <span className="hidden sm:inline">Send</span>
@@ -1559,10 +1567,10 @@ export function HealthAdvisorPanel({
 
       {/* Persistent Health Professional Reminder */}
       {showChatArea && (
-      <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 flex items-start gap-3">
-        <HeartPulse className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
-        <p className="text-xs text-slate-800 dark:text-slate-200 leading-relaxed">
-          <span className="font-semibold">Friendly Care Note: </span>
+      <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 flex items-start gap-3">
+        <HeartPulse className="w-4 h-4 text-[#78977B] dark:text-[#A8C2AA] shrink-0 mt-0.5" />
+        <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
+          <span className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">Friendly Care Note: </span>
           {analysis?.professionalReminder ??
             (getAgeAudienceTier(telemetry.age) === 'child'
               ? 'Sage is here to share helpful wellness tips, not replace a doctor. Please always tell a parent, guardian, or doctor right away if anything hurts or feels unusual.'

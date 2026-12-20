@@ -10,7 +10,6 @@ import {
   ExternalLink,
   HeartPulse,
   History,
-  Home,
   Mic,
   MicOff,
   RefreshCw,
@@ -45,7 +44,6 @@ import {
   SageProposedAction,
   SavedSageChatSession,
 } from '../types/telemetry';
-import { BotanicalVineFrame } from './BotanicalVineFrame';
 import { SageLoadingMotion } from './SageLoadingMotion';
 
 interface SageSanctuaryViewProps {
@@ -492,90 +490,86 @@ export function SageSanctuaryView({
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-5 animate-fun-step">
-      {/* 1. Forest Canopy Sanctuary Header Blending Terra Daily Logo Meaning */}
-      <BotanicalVineFrame variant="hero" className="relative">
-        <div className="relative overflow-hidden">
-          <img
-            src={SAGE_FOREST_CANOPY_IMAGE.src}
-            alt={SAGE_FOREST_CANOPY_IMAGE.alt}
-            referrerPolicy="no-referrer"
-            className="absolute inset-0 w-full h-full object-cover object-center opacity-55"
-          />
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 bg-gradient-to-r from-[#06180D]/95 via-[#0A2717]/88 to-[#0B2E19]/78"
-          />
+    <div className="max-w-5xl mx-auto space-y-6">
+      {/* 1. Forest Canopy Sanctuary Header */}
+      <section
+        aria-label="Sage Forest Sanctuary"
+        className="relative overflow-hidden rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#132018]"
+      >
+        <img
+          src={SAGE_FOREST_CANOPY_IMAGE.src}
+          alt={SAGE_FOREST_CANOPY_IMAGE.alt}
+          referrerPolicy="no-referrer"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-40"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 bg-gradient-to-r from-[#0D1611]/92 via-[#183022]/84 to-[#284B38]/74"
+        />
 
-          <div className="relative z-10 px-5 py-6 sm:px-7 sm:py-7 flex flex-col md:flex-row md:items-center md:justify-between gap-5">
-            <div className="flex items-start sm:items-center gap-4 min-w-0">
-              {/* Terra Daily Crest + Sage Companion Portrait */}
-              <div className="relative flex items-center shrink-0">
-                <img
-                  src={SAGE_PORTRAIT_IMAGE.src}
-                  alt="Sage"
-                  referrerPolicy="no-referrer"
-                  className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover ring-2 ring-amber-300/80 shadow-lg"
-                />
-                <img
-                  src="/assets/aistudio/Terra_Daily_124c8731.png"
-                  alt="Terra Daily emblem"
-                  referrerPolicy="no-referrer"
-                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover bg-[#FAF8F3] ring-2 ring-amber-400/90 shadow-md -ml-4 self-end"
-                />
+        <div className="relative z-10 px-5 py-6 sm:px-7 sm:py-7 flex flex-col md:flex-row md:items-center md:justify-between gap-5">
+          <div className="flex items-start sm:items-center gap-4 min-w-0">
+            <img
+              src={SAGE_PORTRAIT_IMAGE.src}
+              alt="Sage"
+              referrerPolicy="no-referrer"
+              className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover ring-1 ring-[#F6F5EF]/35 shrink-0"
+            />
+
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#DCE4DB]/90 font-medium">
+                <span>Forest Sanctuary</span>
+                <span aria-hidden="true">·</span>
+                <span>Live Healthy · Live Better · Live Longer</span>
               </div>
-
-              <div className="min-w-0 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2 text-xs text-amber-200/95 font-medium">
-                  <span>Terra Daily Forest Sanctuary</span>
-                  <span aria-hidden="true">·</span>
-                  <span>Live Healthy · Live Better · Live Longer</span>
-                </div>
-                <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-white">
-                  Ask Sage Anything
-                </h2>
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              {chatMessages.length > 0 && !showSavedChats && (
-                <button
-                  type="button"
-                  onClick={onArchiveChat}
-                  className="min-h-[42px] px-3.5 py-2 rounded-2xl border border-amber-300/45 bg-[#0A2917]/85 hover:bg-[#113D23] text-amber-100 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
-                >
-                  <Archive className="w-3.5 h-3.5" />
-                  <span>Save &amp; Close</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={() => {
-                  const nextOpen = !showSavedChats;
-                  setShowSavedChats(nextOpen);
-                  if (nextOpen && isOnline && sageAuthState === 'verified') {
-                    onRefreshSavedChats();
-                  }
-                }}
-                className={`min-h-[42px] px-4 py-2 rounded-2xl border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap ${
-                  showSavedChats
-                    ? 'border-amber-300 bg-amber-400 text-slate-950'
-                    : 'border-amber-300/50 bg-[#0F3820]/90 hover:bg-[#164A2B] text-white'
-                }`}
-              >
-                <History className="w-3.5 h-3.5 shrink-0" />
-                <span>Saved Chats ({savedSessions.length})</span>
-              </button>
+              <h2 className="font-[family-name:var(--font-botanical)] text-xl sm:text-2xl font-medium tracking-[-0.02em] text-[#F6F5EF]">
+                Ask Sage Anything
+              </h2>
             </div>
           </div>
-        </div>
-      </BotanicalVineFrame>
 
-      {/* 2. Topic Focus & App Trail Controls */}
-      <BotanicalVineFrame variant="subtle" innerClassName="px-4 py-3 sm:px-5">
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 sm:pb-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {chatMessages.length > 0 && !showSavedChats && (
+              <button
+                type="button"
+                onClick={onArchiveChat}
+                className="min-h-[44px] px-4 py-2 rounded-full border border-[#F6F5EF]/25 bg-[#0D1611]/65 hover:bg-[#1E2C23] text-[#F6F5EF] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F5EF]"
+              >
+                <Archive className="w-3.5 h-3.5 shrink-0" />
+                <span>Save &amp; Close</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                const nextOpen = !showSavedChats;
+                setShowSavedChats(nextOpen);
+                if (nextOpen && isOnline && sageAuthState === 'verified') {
+                  onRefreshSavedChats();
+                }
+              }}
+              className={`min-h-[44px] px-4 py-2 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F5EF] ${
+                showSavedChats
+                  ? 'border-[#F6F5EF] bg-[#F6F5EF] text-[#284B38]'
+                  : 'border-[#F6F5EF]/30 bg-[#284B38]/85 hover:bg-[#1F3C2C] text-[#F6F5EF]'
+              }`}
+            >
+              <History className="w-3.5 h-3.5 shrink-0" />
+              <span className="tabular-nums">Saved Chats ({savedSessions.length})</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 2. Unified Sanctuary Conversation Surface */}
+      <section
+        aria-label="Sanctuary conversation"
+        className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] overflow-hidden"
+      >
+        {/* Focus Mode Selector */}
+        {!showSavedChats && (
+          <div className="px-4 py-2.5 sm:px-5 border-b border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] flex items-center gap-1.5 overflow-x-auto">
             {FOCUS_MODES.map((mode) => {
               const active = selectedFocus === mode.id;
               return (
@@ -583,10 +577,10 @@ export function SageSanctuaryView({
                   key={mode.id}
                   type="button"
                   onClick={() => setSelectedFocus(mode.id)}
-                  className={`min-h-[38px] px-3.5 py-1.5 rounded-2xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  className={`min-h-[44px] px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
                     active
-                      ? 'bg-emerald-700 text-white dark:bg-amber-400 dark:text-slate-950 shadow-xs'
-                      : 'text-emerald-900 dark:text-emerald-100 hover:bg-emerald-600/12 dark:hover:bg-emerald-800/40'
+                      ? 'bg-[#284B38] dark:bg-[#78977B] text-[#F6F5EF] dark:text-[#0D1611]'
+                      : 'text-[#525F54] dark:text-[#A9B7AA] hover:text-[#343B35] dark:hover:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
                   }`}
                 >
                   {mode.label}
@@ -594,29 +588,17 @@ export function SageSanctuaryView({
               );
             })}
           </div>
+        )}
 
-          <button
-            type="button"
-            onClick={() => onNavigateTab('home')}
-            className="min-h-[38px] px-3.5 py-1.5 rounded-2xl border border-[#6BA27A]/50 dark:border-amber-400/35 bg-white/75 dark:bg-[#0B2818]/80 hover:bg-emerald-500/12 text-xs font-semibold text-emerald-900 dark:text-amber-100 inline-flex items-center gap-1.5 self-start sm:self-auto whitespace-nowrap shrink-0 transition-colors"
-          >
-            <Home className="w-3.5 h-3.5 text-emerald-600 dark:text-amber-300" />
-            <span>Back to Home</span>
-          </button>
-        </div>
-      </BotanicalVineFrame>
-
-      {/* 3. Woven Vine Conversation Thread */}
-      <BotanicalVineFrame variant="thread" innerClassName="p-4 sm:p-6 space-y-4">
         {showSavedChats ? (
-          <div className="space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-emerald-700/15 dark:border-emerald-700/40">
+          <div className="p-4 sm:p-6 space-y-4 bg-[#F6F5EF] dark:bg-[#0D1611]">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#DEDCCF] dark:border-[#24352B]">
               <div>
-                <h3 className="font-display text-base font-bold text-slate-900 dark:text-amber-100">
+                <h3 className="font-[family-name:var(--font-botanical)] text-base sm:text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
                   Saved Sanctuary Conversations
                 </h3>
-                <p className="text-xs text-slate-600 dark:text-emerald-200/80">
-                  Revisit earlier talks anytime or continue them in the forest thread.
+                <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                  Revisit earlier talks anytime or continue them in the thread.
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -625,7 +607,7 @@ export function SageSanctuaryView({
                     type="button"
                     disabled={savedChatsRefreshing}
                     onClick={onRefreshSavedChats}
-                    className="min-h-[38px] px-3 py-1.5 rounded-2xl border border-emerald-600/35 bg-white/80 dark:bg-[#0D2B1B] text-xs font-semibold text-emerald-900 dark:text-emerald-100 hover:bg-emerald-500/10 inline-flex items-center gap-1.5 disabled:opacity-50"
+                    className="min-h-[44px] px-3.5 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
                     <RefreshCw
                       className={`w-3.5 h-3.5 ${savedChatsRefreshing ? 'animate-spin' : ''}`}
@@ -636,7 +618,7 @@ export function SageSanctuaryView({
                 <button
                   type="button"
                   onClick={() => setShowSavedChats(false)}
-                  className="min-h-[38px] px-3.5 py-1.5 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold"
+                  className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   Back to Chat
                 </button>
@@ -644,28 +626,25 @@ export function SageSanctuaryView({
             </div>
 
             {!isOnline ? (
-              <BotanicalVineFrame variant="subtle" innerClassName="p-4 flex items-start gap-3">
-                <WifiOff className="w-4 h-4 text-amber-600 dark:text-amber-300 shrink-0 mt-0.5" />
-                <div className="text-xs text-slate-700 dark:text-emerald-100">
+              <div className="rounded-2xl border border-[#B6985A]/50 bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 flex items-start gap-3">
+                <WifiOff className="w-4 h-4 text-[#7E622B] dark:text-[#DBC189] shrink-0 mt-0.5" />
+                <div className="text-xs text-[#343B35] dark:text-[#F2F0E8]">
                   <div className="font-semibold">Internet connection needed</div>
-                  <p className="mt-0.5 opacity-85">
+                  <p className="mt-0.5 text-[#525F54] dark:text-[#A9B7AA]">
                     Reconnect to load your saved Sage conversations.
                   </p>
                 </div>
-              </BotanicalVineFrame>
+              </div>
             ) : sageAuthState !== 'verified' ? (
-              <BotanicalVineFrame
-                variant="subtle"
-                innerClassName="p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
-              >
-                <span className="text-xs text-slate-700 dark:text-emerald-100">
+              <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <span className="text-xs text-[#525F54] dark:text-[#DDE3DC]">
                   Sign in with a verified account to view saved chats across visits.
                 </span>
                 {sageAuthState === 'signin' ? (
                   <button
                     type="button"
                     onClick={onRequireSignIn}
-                    className="min-h-[40px] px-4 py-1.5 rounded-2xl bg-emerald-700 text-white text-xs font-semibold shrink-0"
+                    className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
                     Sign In
                   </button>
@@ -673,69 +652,77 @@ export function SageSanctuaryView({
                   <button
                     type="button"
                     onClick={onRequireEmailVerification}
-                    className="min-h-[40px] px-4 py-1.5 rounded-2xl bg-amber-500 text-slate-950 text-xs font-semibold shrink-0"
+                    className="min-h-[44px] px-4 py-2 rounded-full bg-[#7E622B] hover:bg-[#6A5122] dark:bg-[#C6A767] dark:hover:bg-[#D5B97C] text-[#F6F5EF] dark:text-[#1A160D] text-xs font-semibold shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
                     Verify Email
                   </button>
                 )}
-              </BotanicalVineFrame>
+              </div>
             ) : savedSessions.length === 0 ? (
-              <BotanicalVineFrame variant="subtle" innerClassName="p-6 text-center">
-                <p className="text-xs sm:text-sm text-slate-600 dark:text-emerald-100/80">
+              <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-6 text-center">
+                <p className="text-xs sm:text-sm text-[#525F54] dark:text-[#A9B7AA]">
                   No saved conversations yet—your chats save automatically after 15 minutes or when you tap Save &amp; Close.
                 </p>
-              </BotanicalVineFrame>
+              </div>
             ) : (
-              <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+              <div className="space-y-2.5 max-h-[60vh] overflow-y-auto pr-1">
                 {savedSessions.map((session) => {
                   const isExpanded = expandedSessionId === session.sessionId;
                   return (
-                    <BotanicalVineFrame key={session.sessionId} variant="subtle">
+                    <div
+                      key={session.sessionId}
+                      className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] overflow-hidden"
+                    >
                       <button
                         type="button"
+                        aria-expanded={isExpanded}
                         onClick={() =>
                           setExpandedSessionId(isExpanded ? null : session.sessionId)
                         }
-                        className="w-full min-h-[54px] px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-emerald-500/8 transition-colors"
+                        className="w-full min-h-[56px] px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-[#ECEAE0]/60 dark:hover:bg-[#1E2C23]/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       >
-                        <div className="min-w-0 space-y-0.5">
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-emerald-700 dark:text-amber-200/90 tabular-nums">
-                            <span className="font-semibold">{formatDateShort(session.dateKey)}</span>
-                            <span>·</span>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
+                            <span className="font-semibold text-[#284B38] dark:text-[#A8C2AA]">
+                              {formatDateShort(session.dateKey)}
+                            </span>
+                            <span aria-hidden="true">·</span>
                             <span>
                               {session.startTimeLabel}
                               {session.endTimeLabel !== session.startTimeLabel
                                 ? ` – ${session.endTimeLabel}`
                                 : ''}
                             </span>
-                            <span>·</span>
+                            <span aria-hidden="true">·</span>
                             <span>{session.messages.length} msgs</span>
                           </div>
-                          <div className="text-xs sm:text-sm text-slate-800 dark:text-emerald-50 truncate font-medium">
+                          <div className="text-xs sm:text-sm text-[#343B35] dark:text-[#F2F0E8] truncate font-medium">
                             {session.preview}
                           </div>
                         </div>
                         {isExpanded ? (
-                          <ChevronUp className="w-4 h-4 text-emerald-600 dark:text-amber-300 shrink-0" />
+                          <ChevronUp className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] shrink-0" />
                         ) : (
-                          <ChevronDown className="w-4 h-4 text-emerald-600 dark:text-amber-300 shrink-0" />
+                          <ChevronDown className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] shrink-0" />
                         )}
                       </button>
 
                       {isExpanded && (
-                        <div className="border-t border-emerald-700/15 dark:border-emerald-700/40 p-4 space-y-2.5">
+                        <div className="border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-4 space-y-3">
                           {session.messages.map((m) => (
-                            <BotanicalVineFrame
+                            <div
                               key={m.id}
-                              variant={m.role === 'user' ? 'user-msg' : 'sage-msg'}
-                              className={m.role === 'user' ? 'ml-6 sm:ml-10' : 'mr-4 sm:mr-8'}
-                              innerClassName="px-4 py-2.5 text-xs leading-relaxed whitespace-pre-line"
+                              className={`rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
+                                m.role === 'user'
+                                  ? 'ml-6 sm:ml-10 bg-[#284B38] dark:bg-[#244634] text-[#F6F5EF] rounded-tr-sm'
+                                  : 'mr-4 sm:mr-8 border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] text-[#343B35] dark:text-[#DDE3DC] rounded-tl-sm'
+                              }`}
                             >
-                              <div className="text-[10px] opacity-80 mb-0.5 font-semibold">
+                              <div className="text-[11px] font-mono tabular-nums opacity-75 mb-1">
                                 {m.role === 'user' ? 'You' : 'Sage'} · {m.timestamp}
                               </div>
                               <div>{m.text}</div>
-                            </BotanicalVineFrame>
+                            </div>
                           ))}
                           <div className="pt-1 flex justify-end">
                             <button
@@ -748,14 +735,14 @@ export function SageSanctuaryView({
                                 );
                                 setShowSavedChats(false);
                               }}
-                              className="min-h-[38px] px-3.5 py-1.5 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold transition-colors"
+                              className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                             >
                               Continue in Chat
                             </button>
                           </div>
                         </div>
                       )}
-                    </BotanicalVineFrame>
+                    </div>
                   );
                 })}
               </div>
@@ -763,70 +750,62 @@ export function SageSanctuaryView({
           </div>
         ) : (
           <>
-            {chatMessages.length > 0 && (
-              <div className="flex items-center justify-between gap-2 text-xs text-emerald-800 dark:text-emerald-200/85 px-1">
-                <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
-                  <Clock className="w-3.5 h-3.5 text-emerald-600 dark:text-amber-300 shrink-0" />
-                  {chatLoading
-                    ? 'Sage is replying'
-                    : draft.trim().length > 0 || isRecording || isTranscribing
-                    ? 'Writing...'
-                    : `Auto-saves in ${formatIdleCountdown(remainingIdleMs)}`}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const now = Date.now();
-                    setKeepOpenUntilOffsetMs(now);
-                    setNowMs(now);
-                  }}
-                  className="text-xs font-semibold text-emerald-700 dark:text-amber-300 hover:underline"
-                >
-                  Keep Open
-                </button>
-              </div>
-            )}
+            {/* Scrollable Conversation Feed */}
+            <div className="bg-[#F6F5EF] dark:bg-[#0D1611] px-4 sm:px-6 py-4 sm:py-5 space-y-4 min-h-[280px] max-h-[60vh] sm:max-h-[540px] overflow-y-auto">
+              {chatMessages.length > 0 && (
+                <div className="flex items-center justify-between gap-2 text-xs text-[#525F54] dark:text-[#A9B7AA] pb-1 border-b border-[#DEDCCF]/60 dark:border-[#24352B]/70">
+                  <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                    <Clock className="w-3.5 h-3.5 text-[#78977B] dark:text-[#A8C2AA] shrink-0" />
+                    {chatLoading
+                      ? 'Sage is replying'
+                      : draft.trim().length > 0 || isRecording || isTranscribing
+                      ? 'Writing...'
+                      : `Auto-saves in ${formatIdleCountdown(remainingIdleMs)}`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const now = Date.now();
+                      setKeepOpenUntilOffsetMs(now);
+                      setNowMs(now);
+                    }}
+                    className="min-h-[44px] px-2 -my-2 inline-flex items-center text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-md"
+                  >
+                    Keep Open
+                  </button>
+                </div>
+              )}
 
-            {/* Spacious Scrollable Conversation Feed */}
-            <div className="space-y-4 min-h-[290px] max-h-[520px] overflow-y-auto pr-1">
               {chatMessages.length === 0 ? (
                 <div className="space-y-5">
-                  <div className="flex items-start gap-3 max-w-[92%]">
+                  <div className="flex items-start gap-3 max-w-[92%] sm:max-w-[85%]">
                     <img
                       src={SAGE_PORTRAIT_IMAGE.src}
                       alt="Sage"
                       referrerPolicy="no-referrer"
-                      className="w-9 h-9 rounded-full object-cover ring-2 ring-amber-400/60 shrink-0 mt-1"
+                      className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0 mt-0.5"
                     />
-                    <BotanicalVineFrame
-                      variant="sage-msg"
-                      innerClassName="px-4 py-3.5 sm:px-5 sm:py-4 text-xs sm:text-sm text-slate-800 dark:text-emerald-50 leading-relaxed"
-                    >
+                    <div className="rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 sm:px-5 sm:py-4 text-xs sm:text-sm text-[#343B35] dark:text-[#DDE3DC] leading-relaxed">
                       <p>{getSageSanctuaryWelcome(telemetry.preferredName, telemetry.age)}</p>
-                    </BotanicalVineFrame>
+                    </div>
                   </div>
 
-                  {/* Topic Starter Vine Cards */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-0 sm:pl-12">
+                  {/* Starter Prompts */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:pl-12">
                     {topicStarters.map((starter) => (
                       <button
                         key={starter.id}
                         type="button"
                         disabled={chatLoading}
                         onClick={() => submitPrompt(starter.prompt)}
-                        className="text-left group disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600 rounded-[22px]"
+                        className="min-h-[64px] rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] hover:border-[#78977B] hover:bg-[#ECEAE0]/50 dark:hover:bg-[#1E2C23] px-4 py-3.5 text-left space-y-1 transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       >
-                        <BotanicalVineFrame
-                          variant="starter"
-                          innerClassName="px-4 py-3.5 space-y-1"
-                        >
-                          <div className="font-display text-xs sm:text-sm font-bold text-emerald-900 dark:text-amber-100 group-hover:text-emerald-700 dark:group-hover:text-amber-200 transition-colors">
-                            {starter.title}
-                          </div>
-                          <p className="text-[11px] sm:text-xs text-slate-600 dark:text-emerald-200/80 line-clamp-2 leading-relaxed">
-                            {starter.prompt}
-                          </p>
-                        </BotanicalVineFrame>
+                        <div className="font-[family-name:var(--font-botanical)] text-sm font-medium text-[#284B38] dark:text-[#F2F0E8]">
+                          {starter.title}
+                        </div>
+                        <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] line-clamp-2 leading-relaxed">
+                          {starter.prompt}
+                        </p>
                       </button>
                     ))}
                   </div>
@@ -840,21 +819,17 @@ export function SageSanctuaryView({
                   if (isUser) {
                     return (
                       <div key={msg.id} className="flex justify-end">
-                        <BotanicalVineFrame
-                          variant="user-msg"
-                          className="max-w-[86%] sm:max-w-[76%]"
-                          innerClassName="px-4 py-3 text-xs sm:text-sm leading-relaxed"
-                        >
+                        <div className="max-w-[86%] sm:max-w-[76%] rounded-2xl rounded-tr-sm bg-[#284B38] dark:bg-[#244634] text-[#F6F5EF] px-4 py-3 text-xs sm:text-sm leading-relaxed">
                           {msg.attachmentLabel && (
-                            <div className="mb-1 text-[11px] text-amber-200 font-medium">
+                            <div className="mb-1 text-[11px] text-[#DCE4DB] font-medium">
                               Photo attached · {msg.attachmentLabel}
                             </div>
                           )}
                           <div className="whitespace-pre-line">{msg.text}</div>
-                          <div className="mt-1.5 text-[10px] text-emerald-100/80 text-right tabular-nums">
+                          <div className="mt-1.5 text-[11px] font-mono tabular-nums text-[#DCE4DB]/80 text-right">
                             {msg.timestamp}
                           </div>
-                        </BotanicalVineFrame>
+                        </div>
                       </div>
                     );
                   }
@@ -868,15 +843,11 @@ export function SageSanctuaryView({
                         src={SAGE_PORTRAIT_IMAGE.src}
                         alt="Sage"
                         referrerPolicy="no-referrer"
-                        className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover ring-2 ring-amber-400/55 shrink-0 mt-1"
+                        className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0 mt-0.5"
                       />
-                      <BotanicalVineFrame
-                        variant="sage-msg"
-                        className="min-w-0 flex-1"
-                        innerClassName="px-4 py-3 sm:px-5 sm:py-3.5 text-xs sm:text-sm text-slate-800 dark:text-emerald-50 leading-relaxed"
-                      >
+                      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3 sm:px-5 sm:py-3.5 text-xs sm:text-sm text-[#343B35] dark:text-[#DDE3DC] leading-relaxed">
                         <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <span className="text-[11px] text-emerald-700 dark:text-amber-200/90 font-semibold tabular-nums">
+                          <span className="text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA] truncate">
                             {msg.agentLabel ? `Sage · ${msg.agentLabel}` : 'Sage'} · {msg.timestamp}
                           </span>
                           <button
@@ -886,14 +857,14 @@ export function SageSanctuaryView({
                             }}
                             disabled={isLoadingThisAudio}
                             aria-label={isPlayingThis ? 'Stop voice playback' : 'Listen to Sage reply'}
-                            className="min-h-[30px] px-2.5 py-1 rounded-xl border border-emerald-600/30 dark:border-amber-300/30 bg-white/80 dark:bg-[#092013] text-[11px] font-semibold text-emerald-800 dark:text-amber-100 hover:bg-emerald-500/12 inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50"
+                            className="min-h-[44px] px-3 py-1.5 -my-1.5 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[11px] font-semibold text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                           >
                             {isLoadingThisAudio ? (
                               <SageLoadingMotion variant="compact" className="w-3.5 h-3.5" />
                             ) : isPlayingThis ? (
-                              <Square className="w-3 h-3 text-rose-500" />
+                              <Square className="w-3 h-3 text-[#8F3F3F] dark:text-[#E2A9A9]" />
                             ) : (
-                              <Volume2 className="w-3 h-3 text-emerald-600 dark:text-amber-300" />
+                              <Volume2 className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA]" />
                             )}
                             <span>
                               {isLoadingThisAudio ? 'Loading...' : isPlayingThis ? 'Stop' : 'Listen'}
@@ -904,8 +875,8 @@ export function SageSanctuaryView({
                         <div className="whitespace-pre-line">{msg.text}</div>
 
                         {msg.proposedActions && msg.proposedActions.length > 0 && (
-                          <div className="mt-3 pt-2.5 border-t border-emerald-700/15 dark:border-emerald-700/40 space-y-2">
-                            <div className="text-[11px] font-semibold text-emerald-800 dark:text-amber-200">
+                          <div className="mt-3 pt-3 border-t border-[#DEDCCF] dark:border-[#24352B] space-y-2">
+                            <div className="text-[11px] font-semibold text-[#525F54] dark:text-[#A9B7AA]">
                               Quick Actions
                             </div>
                             <div className="flex flex-wrap gap-2">
@@ -916,17 +887,17 @@ export function SageSanctuaryView({
                                     key={action.id}
                                     type="button"
                                     onClick={() => handleTapProposedAction(action)}
-                                    className={`min-h-[38px] px-3.5 py-1.5 rounded-2xl border text-left transition-colors inline-flex items-center gap-1.5 text-xs font-semibold ${
+                                    className={`min-h-[44px] px-4 py-2 rounded-full border text-left transition-colors inline-flex items-center gap-1.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
                                       isDone
-                                        ? 'border-emerald-500/50 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                        : 'border-emerald-600/35 dark:border-amber-300/35 bg-white/90 dark:bg-[#092013] text-emerald-950 dark:text-amber-100 hover:bg-emerald-500/12'
+                                        ? 'border-[#78977B] bg-[#E6EFE6] dark:bg-[#1E3125] text-[#284B38] dark:text-[#A8C2AA]'
+                                        : 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:border-[#78977B] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
                                     }`}
                                     title={action.description || action.buttonLabel}
                                   >
                                     {isDone ? (
-                                      <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                                      <Check className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA] shrink-0" />
                                     ) : (
-                                      <Compass className="w-3.5 h-3.5 text-emerald-600 dark:text-amber-300 shrink-0" />
+                                      <Compass className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA] shrink-0" />
                                     )}
                                     <span>
                                       {isDone ? `${action.buttonLabel} · Done` : action.buttonLabel}
@@ -939,7 +910,7 @@ export function SageSanctuaryView({
                         )}
 
                         {msg.sources && msg.sources.length > 0 && (
-                          <div className="mt-2.5 pt-2 border-t border-emerald-700/15 dark:border-emerald-700/40 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-emerald-700 dark:text-amber-200/85">
+                          <div className="mt-3 pt-2.5 border-t border-[#DEDCCF] dark:border-[#24352B] flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
                             <span className="font-semibold">Sources:</span>
                             {msg.sources.map((src, sIdx) => (
                               <a
@@ -947,7 +918,7 @@ export function SageSanctuaryView({
                                 href={src.uri}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 hover:underline max-w-[210px] truncate"
+                                className="min-h-[44px] px-1.5 py-2 rounded-md inline-flex items-center gap-1 text-[#284B38] dark:text-[#A8C2AA] hover:underline max-w-[220px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                               >
                                 <span className="truncate">{src.title}</span>
                                 <ExternalLink className="w-3 h-3 shrink-0" />
@@ -955,29 +926,26 @@ export function SageSanctuaryView({
                             ))}
                           </div>
                         )}
-                      </BotanicalVineFrame>
+                      </div>
                     </div>
                   );
                 })
               )}
 
               {chatLoading && (
-                <div className="flex items-start gap-2.5 max-w-[88%]">
+                <div className="flex items-start gap-3 max-w-[88%]">
                   <img
                     src={SAGE_PORTRAIT_IMAGE.src}
                     alt=""
                     referrerPolicy="no-referrer"
-                    className="w-8 h-8 rounded-full object-cover ring-2 ring-amber-400/55 shrink-0 mt-1"
+                    className="w-8 h-8 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0 mt-0.5"
                   />
-                  <BotanicalVineFrame
-                    variant="sage-msg"
-                    innerClassName="px-4 py-3"
-                  >
+                  <div className="rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3">
                     <SageLoadingMotion
                       variant="inline"
                       message="Please wait, Sage is gathering a simple answer..."
                     />
-                  </BotanicalVineFrame>
+                  </div>
                 </div>
               )}
 
@@ -986,36 +954,33 @@ export function SageSanctuaryView({
 
             {/* Notices / Errors / Photo Preview */}
             {(mediaNotice || chatError || attachedPhoto) && (
-              <div className="space-y-2.5">
+              <div className="px-4 py-3 sm:px-5 space-y-2.5 border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018]">
                 {mediaNotice && (
-                  <BotanicalVineFrame
-                    variant="subtle"
-                    innerClassName="px-4 py-2.5 text-xs text-amber-900 dark:text-amber-200 flex items-center justify-between gap-2"
-                  >
+                  <div className="rounded-xl border border-[#B6985A]/50 bg-[#F6F5EF] dark:bg-[#0D1611] px-3.5 py-2 text-xs text-[#7E622B] dark:text-[#DBC189] flex items-center justify-between gap-2">
                     <span>{mediaNotice}</span>
                     <button
                       type="button"
                       onClick={() => setMediaNotice(null)}
-                      className="p-1 hover:opacity-75"
+                      className="min-h-[44px] min-w-[44px] -my-1.5 -mr-1.5 rounded-full flex items-center justify-center hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       aria-label="Dismiss notice"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-4 h-4" />
                     </button>
-                  </BotanicalVineFrame>
+                  </div>
                 )}
 
                 {chatError && (
-                  <BotanicalVineFrame
-                    variant="subtle"
-                    innerClassName="px-4 py-3 text-xs text-rose-800 dark:text-rose-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-[#B87B7B]/55 bg-[#F6F5EF] dark:bg-[#0D1611] px-3.5 py-2.5 text-xs text-[#8F3F3F] dark:text-[#E2A9A9] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
                   >
-                    <span role="alert">{chatError}</span>
+                    <span>{chatError}</span>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {sageAuthState === 'signin' && (
                         <button
                           type="button"
                           onClick={onRequireSignIn}
-                          className="min-h-[36px] px-3.5 py-1.5 rounded-2xl bg-emerald-700 hover:bg-emerald-600 text-white font-semibold"
+                          className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                         >
                           Sign In
                         </button>
@@ -1024,7 +989,7 @@ export function SageSanctuaryView({
                         <button
                           type="button"
                           onClick={onRequireEmailVerification}
-                          className="min-h-[36px] px-3.5 py-1.5 rounded-2xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold"
+                          className="min-h-[44px] px-4 py-2 rounded-full bg-[#7E622B] hover:bg-[#6A5122] dark:bg-[#C6A767] dark:hover:bg-[#D5B97C] text-[#F6F5EF] dark:text-[#1A160D] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                         >
                           Verify Email
                         </button>
@@ -1034,23 +999,20 @@ export function SageSanctuaryView({
                           type="button"
                           disabled={chatLoading}
                           onClick={() => onSendMessage(lastSentMessage, lastSentOptions)}
-                          className="min-h-[36px] px-3.5 py-1.5 rounded-2xl border border-rose-500/45 font-semibold hover:bg-rose-500/15 disabled:opacity-50 inline-flex items-center gap-1.5"
+                          className="min-h-[44px] px-4 py-2 rounded-full border border-[#B87B7B]/55 font-semibold hover:bg-[#F4E8E8] dark:hover:bg-[#2D1F1F] disabled:opacity-50 inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                         >
                           <RotateCcw className="w-3.5 h-3.5" />
                           <span>Retry</span>
                         </button>
                       )}
                     </div>
-                  </BotanicalVineFrame>
+                  </div>
                 )}
 
                 {attachedPhoto && (
-                  <BotanicalVineFrame
-                    variant="subtle"
-                    innerClassName="px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-emerald-900 dark:text-emerald-100"
-                  >
+                  <div className="rounded-xl border border-[#78977B]/55 bg-[#F6F5EF] dark:bg-[#0D1611] px-3.5 py-2 flex items-center justify-between gap-2 text-xs text-[#284B38] dark:text-[#A8C2AA]">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Camera className="w-4 h-4 shrink-0 text-emerald-600 dark:text-amber-300" />
+                      <Camera className="w-4 h-4 shrink-0" />
                       <span className="truncate font-medium">
                         Photo ready: {attachedPhoto.name || 'Attached image'}
                       </span>
@@ -1058,112 +1020,116 @@ export function SageSanctuaryView({
                     <button
                       type="button"
                       onClick={() => setAttachedPhoto(null)}
-                      className="p-1 rounded hover:bg-emerald-500/20"
+                      className="min-h-[44px] min-w-[44px] -my-1.5 -mr-1.5 rounded-full flex items-center justify-center hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       aria-label="Remove attached photo"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-4 h-4" />
                     </button>
-                  </BotanicalVineFrame>
+                  </div>
                 )}
               </div>
             )}
 
-            {/* Vine-Woven Bottom Composer */}
-            <BotanicalVineFrame variant="composer" innerClassName="p-2.5 sm:p-3">
-              <form onSubmit={handleChatSubmit} className="flex items-center gap-2">
-                <input
-                  ref={photoInputRef}
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={(e) => {
-                    void handlePhotoChange(e);
-                  }}
-                  className="hidden"
-                />
+            {/* Bottom Composer */}
+            <form
+              onSubmit={handleChatSubmit}
+              className="p-3 sm:p-4 border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] flex items-center gap-2"
+            >
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                onChange={(e) => {
+                  void handlePhotoChange(e);
+                }}
+                className="hidden"
+              />
 
-                <button
-                  type="button"
-                  onClick={() => photoInputRef.current?.click()}
-                  disabled={chatLoading || isRecording || isTranscribing}
-                  aria-label="Attach photo"
-                  title="Attach photo"
-                  className="min-h-[44px] min-w-[44px] rounded-full border border-emerald-600/30 dark:border-amber-300/30 bg-white/90 dark:bg-[#0D2B1B] text-emerald-800 dark:text-amber-100 hover:bg-emerald-500/12 disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors"
-                >
-                  <Camera className="w-4 h-4" />
-                </button>
+              <button
+                type="button"
+                onClick={() => photoInputRef.current?.click()}
+                disabled={chatLoading || isRecording || isTranscribing}
+                aria-label="Attach photo"
+                title="Attach photo"
+                className="min-h-[44px] min-w-[44px] rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+              >
+                <Camera className="w-4 h-4" />
+              </button>
 
-                <button
-                  type="button"
-                  onClick={() => {
-                    void handleToggleVoiceRecord();
-                  }}
-                  disabled={chatLoading || isTranscribing}
-                  aria-label={isRecording ? 'Stop voice recording' : 'Record voice question'}
-                  title={isRecording ? 'Stop recording' : 'Voice question'}
-                  className={`min-h-[44px] min-w-[44px] rounded-full border flex items-center justify-center shrink-0 transition-colors disabled:opacity-45 ${
-                    isRecording
-                      ? 'border-rose-500 bg-rose-600 text-white'
-                      : 'border-emerald-600/30 dark:border-amber-300/30 bg-white/90 dark:bg-[#0D2B1B] text-emerald-800 dark:text-amber-100 hover:bg-emerald-500/12'
-                  }`}
-                >
-                  {isTranscribing ? (
-                    <SageLoadingMotion variant="compact" />
-                  ) : isRecording ? (
-                    <MicOff className="w-4 h-4" />
-                  ) : (
-                    <Mic className="w-4 h-4" />
-                  )}
-                </button>
+              <button
+                type="button"
+                onClick={() => {
+                  void handleToggleVoiceRecord();
+                }}
+                disabled={chatLoading || isTranscribing}
+                aria-label={isRecording ? 'Stop voice recording' : 'Record voice question'}
+                title={isRecording ? 'Stop recording' : 'Voice question'}
+                className={`min-h-[44px] min-w-[44px] rounded-full border flex items-center justify-center shrink-0 transition-colors disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
+                  isRecording
+                    ? 'border-[#8F3F3F] bg-[#8F3F3F] text-[#F6F5EF]'
+                    : 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
+                }`}
+              >
+                {isTranscribing ? (
+                  <SageLoadingMotion variant="compact" />
+                ) : isRecording ? (
+                  <MicOff className="w-4 h-4" />
+                ) : (
+                  <Mic className="w-4 h-4" />
+                )}
+              </button>
 
-                <input
-                  type="text"
-                  value={draft}
-                  onChange={(e) => {
-                    setDraft(e.target.value);
-                    setKeepOpenUntilOffsetMs(Date.now());
-                    setNowMs(Date.now());
-                    if (chatError) {
-                      onClearChatError();
-                    }
-                  }}
-                  placeholder={
-                    isRecording
-                      ? 'Listening...'
-                      : isTranscribing
-                      ? 'Transcribing voice...'
-                      : 'Ask Sage about Terra Daily or anything on your mind...'
+              <input
+                type="text"
+                value={draft}
+                onChange={(e) => {
+                  setDraft(e.target.value);
+                  setKeepOpenUntilOffsetMs(Date.now());
+                  setNowMs(Date.now());
+                  if (chatError) {
+                    onClearChatError();
                   }
-                  aria-label="Ask Sage anything"
-                  className="flex-1 min-h-[44px] px-4 py-2 text-xs sm:text-sm rounded-full border border-emerald-600/30 dark:border-amber-300/25 bg-white/95 dark:bg-[#071A0F] text-slate-900 dark:text-emerald-50 placeholder:text-slate-500 dark:placeholder:text-emerald-300/60 focus:outline-none focus:ring-2 focus:ring-emerald-600"
-                />
+                }}
+                placeholder={
+                  isRecording
+                    ? 'Listening...'
+                    : isTranscribing
+                    ? 'Transcribing voice...'
+                    : 'Ask Sage about Terra Daily or anything on your mind...'
+                }
+                aria-label="Ask Sage anything"
+                className="flex-1 min-w-0 min-h-[44px] px-4 py-2 text-xs sm:text-sm rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#8D9A8E] dark:placeholder:text-[#78977B]/70 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
+              />
 
-                <button
-                  type="submit"
-                  disabled={
-                    chatLoading ||
-                    isRecording ||
-                    isTranscribing ||
-                    (!draft.trim() && !attachedPhoto)
-                  }
-                  aria-label="Send question to Sage"
-                  className="min-h-[44px] px-4 sm:px-5 rounded-full bg-emerald-700 hover:bg-emerald-600 text-white disabled:opacity-45 font-display text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 border border-amber-300/40 transition-colors shrink-0"
-                >
-                  <Send className="w-4 h-4" />
-                  <span className="hidden sm:inline">Send</span>
-                </button>
-              </form>
-            </BotanicalVineFrame>
+              <button
+                type="submit"
+                disabled={
+                  chatLoading ||
+                  isRecording ||
+                  isTranscribing ||
+                  (!draft.trim() && !attachedPhoto)
+                }
+                aria-label="Send question to Sage"
+                className="min-h-[44px] min-w-[44px] sm:px-5 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] disabled:opacity-45 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+              >
+                <Send className="w-4 h-4" />
+                <span className="hidden sm:inline">Send</span>
+              </button>
+            </form>
           </>
         )}
-      </BotanicalVineFrame>
+      </section>
 
-      {/* 4. Forest Trail Quick Shortcuts to Any Terra Daily Space */}
-      <BotanicalVineFrame variant="subtle" innerClassName="p-4 sm:p-5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="font-display text-sm font-bold text-emerald-950 dark:text-amber-100">
+      {/* 3. Quick Shortcuts Across Terra Daily */}
+      <section
+        aria-label="Jump anywhere in Terra Daily"
+        className="border-t border-[#DEDCCF] dark:border-[#24352B] pt-6 space-y-3"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 className="font-[family-name:var(--font-botanical)] text-base sm:text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
             Jump Anywhere in Terra Daily
-          </div>
-          <span className="text-xs text-slate-600 dark:text-emerald-200/75">
+          </h3>
+          <span className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
             Tap any tool to explore directly
           </span>
         </div>
@@ -1176,33 +1142,33 @@ export function SageSanctuaryView({
                 key={dest.id}
                 type="button"
                 onClick={() => onNavigateTab(dest.id)}
-                className="min-h-[46px] px-3 py-2 rounded-2xl border border-[#6DA77E]/45 dark:border-amber-300/30 bg-white/85 dark:bg-[#0D2B1B]/90 hover:border-amber-500/70 hover:bg-emerald-500/10 flex items-center gap-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-600"
+                className="min-h-[52px] px-3 py-2.5 rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] hover:border-[#78977B] hover:bg-[#ECEAE0]/60 dark:hover:bg-[#1E2C23] flex items-center gap-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
                 <img
                   src={img.src}
                   alt=""
                   referrerPolicy="no-referrer"
-                  className="w-6 h-6 rounded-lg object-cover ring-1 ring-amber-500/35 shrink-0"
+                  className="w-7 h-7 rounded-lg object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0"
                 />
-                <span className="font-display text-xs font-semibold text-emerald-950 dark:text-emerald-50 truncate">
+                <span className="text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] truncate">
                   {dest.label}
                 </span>
               </button>
             );
           })}
         </div>
-      </BotanicalVineFrame>
+      </section>
 
-      {/* 5. Gentle Caring Note */}
-      <BotanicalVineFrame variant="subtle" innerClassName="px-4 py-3.5 sm:px-5 flex items-start gap-3">
-        <HeartPulse className="w-4 h-4 text-emerald-700 dark:text-amber-300 shrink-0 mt-0.5" />
-        <p className="text-xs text-slate-700 dark:text-emerald-100/90 leading-relaxed">
-          <span className="font-semibold">Friendly Care Note: </span>
+      {/* 4. Friendly Care Note */}
+      <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 sm:px-5 flex items-start gap-3">
+        <HeartPulse className="w-4 h-4 text-[#78977B] dark:text-[#A8C2AA] shrink-0 mt-0.5" />
+        <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
+          <span className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">Friendly Care Note: </span>
           {getAgeAudienceTier(telemetry.age) === 'child'
             ? 'Sage loves answering everyday questions and helping you learn! For any body pain or feeling unwell, please always tell a parent, guardian, or doctor right away.'
             : 'Ask Sage freely about anything in Terra Daily or everyday life. For medical symptoms, pain, or health concerns, please always check in with a doctor or qualified healthcare professional.'}
         </p>
-      </BotanicalVineFrame>
+      </div>
     </div>
   );
 }

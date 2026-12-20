@@ -204,26 +204,26 @@ export function FullCalendarModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/55 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-[#0D1611]/55 backdrop-blur-sm sm:p-4"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label="Full year and month calendar"
     >
       <div
-        className="w-full sm:max-w-lg max-h-[88vh] sm:max-h-[84vh] bg-white dark:bg-[#0B1D13] border border-slate-200 dark:border-slate-800 rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+        className="w-full sm:max-w-lg max-h-[88vh] sm:max-h-[84vh] bg-[#FAF9F5] dark:bg-[#132018] border border-[#DEDCCF] dark:border-[#24352B] rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Top bar */}
-        <div className="px-5 pt-4 pb-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
-          <div className="min-w-0 space-y-0.5">
-            <h2 className="font-display text-base font-bold text-slate-900 dark:text-slate-50">
+        {/* Top bar — z-20 and no outer overflow-hidden so ZodiacSeasonEmblem popover floats unclipped */}
+        <div className="relative z-20 rounded-t-3xl sm:rounded-t-2xl bg-[#FAF9F5] dark:bg-[#132018] px-5 pt-4 pb-3 border-b border-[#DEDCCF] dark:border-[#24352B] flex items-center justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <h2 className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]">
               Calendar
             </h2>
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA]">
               <ZodiacSeasonEmblem dateKey={selectedDate} size="sm" />
               <span aria-hidden="true">·</span>
-              <span className="tabular-nums truncate">
+              <span className="font-mono tabular-nums truncate">
                 {formatDateShort(selectedDate)} · {selectedDate.slice(0, 4)}
               </span>
             </div>
@@ -233,7 +233,7 @@ export function FullCalendarModal({
             <button
               type="button"
               onClick={jumpToToday}
-              className="min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold text-emerald-700 dark:text-emerald-300 bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors whitespace-nowrap"
+              className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
               Today
             </button>
@@ -241,27 +241,27 @@ export function FullCalendarModal({
               type="button"
               onClick={onClose}
               aria-label="Close calendar"
-              className="min-h-[40px] min-w-[40px] rounded-lg flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              className="min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center text-[#525F54] dark:text-[#A9B7AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] hover:text-[#343B35] dark:hover:text-[#F2F0E8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
         </div>
 
         {/* Year selector & quick jumper */}
-        <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800/70 bg-slate-50/70 dark:bg-slate-900/40 flex items-center justify-between gap-2">
+        <div className="px-4 py-2 border-b border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF]/80 dark:bg-[#0D1611]/70 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => jumpToYearMonth(visibleYear - 1, 0)}
             disabled={visibleYear <= 1950}
             aria-label="Previous year"
-            className="min-h-[38px] px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-1 whitespace-nowrap"
+            className="min-h-[44px] px-3 rounded-xl text-xs font-medium text-[#525F54] dark:text-[#A9B7AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1C2C22] hover:text-[#284B38] dark:hover:text-[#F2F0E8] disabled:opacity-40 disabled:pointer-events-none flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
           >
-            <ChevronLeft className="w-3.5 h-3.5" />
+            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
             <span className="font-mono tabular-nums">{visibleYear - 1}</span>
           </button>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center">
             <label htmlFor="calendar-year-select" className="sr-only">
               Select year
             </label>
@@ -269,7 +269,7 @@ export function FullCalendarModal({
               id="calendar-year-select"
               value={visibleYear}
               onChange={(e) => jumpToYearMonth(Number(e.target.value), 0)}
-              className="min-h-[36px] px-3 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0D1F15] text-sm font-display font-bold text-slate-900 dark:text-slate-100 tabular-nums focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="min-h-[44px] px-3.5 py-1.5 rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] text-sm font-mono font-medium text-[#343B35] dark:text-[#F2F0E8] tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
               {YEAR_OPTIONS.map((yr) => (
                 <option key={yr} value={yr}>
@@ -284,15 +284,15 @@ export function FullCalendarModal({
             onClick={() => jumpToYearMonth(visibleYear + 1, 0)}
             disabled={visibleYear >= 2050}
             aria-label="Next year"
-            className="min-h-[38px] px-2.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800 disabled:opacity-40 flex items-center gap-1 whitespace-nowrap"
+            className="min-h-[44px] px-3 rounded-xl text-xs font-medium text-[#525F54] dark:text-[#A9B7AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1C2C22] hover:text-[#284B38] dark:hover:text-[#F2F0E8] disabled:opacity-40 disabled:pointer-events-none flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
           >
             <span className="font-mono tabular-nums">{visibleYear + 1}</span>
-            <ChevronRight className="w-3.5 h-3.5" />
+            <ChevronRight className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
         {/* Sticky Sunday-Saturday weekday guide */}
-        <div className="px-4 py-2 border-b border-slate-100 dark:border-slate-800/80 grid grid-cols-7 gap-1 text-center text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+        <div className="px-4 py-2 border-b border-[#DEDCCF]/80 dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
           {WEEKDAY_HEADERS.map((wd) => (
             <span key={wd}>{wd}</span>
           ))}
@@ -302,14 +302,14 @@ export function FullCalendarModal({
         <div
           ref={scrollContainerRef}
           onScroll={handleScroll}
-          className="flex-1 overflow-y-auto px-4 py-3 space-y-6 overscroll-contain"
+          className="flex-1 overflow-y-auto px-4 py-4 space-y-6 overscroll-contain sm:rounded-b-2xl"
         >
           {years[0] > 1950 && (
             <div className="flex justify-center">
               <button
                 type="button"
                 onClick={prependEarlierYear}
-                className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 py-1 px-3 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
+                className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] text-xs font-medium font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA] hover:text-[#284B38] dark:hover:text-[#A8C2AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
                 ↑ Load {years[0] - 1}
               </button>
@@ -322,14 +322,14 @@ export function FullCalendarModal({
               data-month-key={month.monthKey}
               data-year={month.year}
               aria-label={month.label}
-              className="space-y-2"
+              className="space-y-2.5"
             >
-              <div className="flex items-baseline justify-between border-b border-slate-100 dark:border-slate-800/80 pb-1.5">
-                <h3 className="font-display text-sm font-bold text-slate-900 dark:text-slate-100">
+              <div className="flex items-baseline justify-between gap-2 border-b border-[#DEDCCF]/80 dark:border-[#24352B] pb-1.5">
+                <h3 className="font-[family-name:var(--font-botanical)] text-base font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8]">
                   {month.label}
                 </h3>
                 {month.monthKey === todayKey.slice(0, 7) && (
-                  <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                  <span className="text-[11px] font-medium text-[#284B38] dark:text-[#A8C2AA] whitespace-nowrap">
                     Current month
                   </span>
                 )}
@@ -338,7 +338,13 @@ export function FullCalendarModal({
               <div className="grid grid-cols-7 gap-1">
                 {month.cells.map((cell) => {
                   if (!cell.inMonth) {
-                    return <div key={cell.dateKey} className="min-h-[40px]" aria-hidden="true" />;
+                    return (
+                      <div
+                        key={cell.dateKey}
+                        className="min-h-[44px]"
+                        aria-hidden="true"
+                      />
+                    );
                   }
 
                   const isSelected = cell.dateKey === selectedDate;
@@ -356,26 +362,26 @@ export function FullCalendarModal({
                       }}
                       aria-label={`${month.label} ${cell.day}${isToday ? ' (Today)' : ''}`}
                       aria-pressed={isSelected}
-                      className={`min-h-[40px] rounded-xl flex flex-col items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                      className={`min-h-[44px] rounded-xl flex flex-col items-center justify-center transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
                         isSelected
-                          ? 'bg-slate-900 text-white dark:bg-emerald-400 dark:text-slate-950 font-bold'
+                          ? 'bg-[#284B38] text-[#F6F5EF] dark:bg-[#78977B] dark:text-[#0D1611] font-semibold'
                           : isToday
-                          ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-500/50 font-bold hover:bg-emerald-500/20'
+                          ? 'bg-[#78977B]/12 text-[#284B38] dark:text-[#C8DEC7] ring-1 ring-inset ring-[#78977B]/45 font-semibold hover:bg-[#78977B]/20'
                           : isFuture
-                          ? 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800'
-                          : 'text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800'
+                          ? 'text-[#788479] dark:text-[#869688] hover:bg-[#ECEAE0] dark:hover:bg-[#1C2C22]'
+                          : 'text-[#343B35] dark:text-[#E5EBE3] hover:bg-[#ECEAE0] dark:hover:bg-[#1C2C22]'
                       }`}
                     >
-                      <span className="font-mono tabular-nums text-[13px] leading-none">
+                      <span className="font-mono tabular-nums text-[13px] font-medium leading-none">
                         {cell.day}
                       </span>
                       <span
                         aria-hidden="true"
-                        className={`w-1 h-1 rounded-full mt-1 ${
+                        className={`w-1 h-1 rounded-full mt-1 transition-opacity ${
                           hasActivity
                             ? isSelected
-                              ? 'bg-white/85 dark:bg-slate-950/80'
-                              : 'bg-emerald-500'
+                              ? 'bg-[#F6F5EF]/90 dark:bg-[#0D1611]/80 opacity-100'
+                              : 'bg-[#78977B] opacity-90'
                             : 'opacity-0'
                         }`}
                       />
@@ -391,7 +397,7 @@ export function FullCalendarModal({
               <button
                 type="button"
                 onClick={appendNextYear}
-                className="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-emerald-600 dark:hover:text-emerald-400 py-1 px-3 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800/70 transition-colors"
+                className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] text-xs font-medium font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA] hover:text-[#284B38] dark:hover:text-[#A8C2AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
                 ↓ Load {years[years.length - 1] + 1}
               </button>
