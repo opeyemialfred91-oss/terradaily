@@ -546,7 +546,7 @@ export function HealthAdvisorPanel({
       className={
         displayMode === 'summary'
           ? 'space-y-4'
-          : 'rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-4 sm:p-6 space-y-5'
+          : 'rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6 space-y-6'
       }
     >
       {/* Header */}
@@ -638,59 +638,62 @@ export function HealthAdvisorPanel({
 
       {/* Live Telemetry Snapshot Fed to AI (hidden in summary mode to avoid duplicating Daily Glance) */}
       {displayMode === 'full' && (
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 border-b border-[#DEDCCF] dark:border-[#24352B] pb-5">
-        <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
-          <div className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
-            BMI &amp; WHR
+        <div
+          aria-label="Current health telemetry snapshot"
+          className="grid grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-0 border-y border-[#DEDCCF] dark:border-[#24352B] py-4 lg:divide-x lg:divide-[#DEDCCF] dark:lg:divide-[#24352B]"
+        >
+          <div className="lg:pr-5">
+            <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+              BMI &amp; WHR
+            </div>
+            <div className="mt-1 font-mono tabular-nums text-base sm:text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+              {telemetry.bmi > 0 ? telemetry.bmi.toFixed(1) : '--'} ·{' '}
+              {telemetry.whr > 0 ? telemetry.whr.toFixed(2) : '--'}
+            </div>
+            <div className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA]">
+              {telemetry.bmiCategory} · {telemetry.whrRisk}
+            </div>
           </div>
-          <div className="mt-1 font-mono tabular-nums text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8]">
-            {telemetry.bmi > 0 ? telemetry.bmi.toFixed(1) : '--'} ·{' '}
-            {telemetry.whr > 0 ? telemetry.whr.toFixed(2) : '--'}
-          </div>
-          <div className="mt-0.5 text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
-            {telemetry.bmiCategory} · {telemetry.whrRisk}
-          </div>
-        </div>
 
-        <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
-          <div className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
-            Calories (In / Out)
+          <div className="lg:px-5">
+            <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+              Calories (In / Out)
+            </div>
+            <div className="mt-1 font-mono tabular-nums text-base sm:text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+              {telemetry.caloriesTaken.toLocaleString()} /{' '}
+              {telemetry.totalCaloriesBurnt.toLocaleString()}
+            </div>
+            <div className="mt-0.5 text-xs font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
+              Net {telemetry.netCalories > 0 ? `+${telemetry.netCalories}` : telemetry.netCalories} kcal
+            </div>
           </div>
-          <div className="mt-1 font-mono tabular-nums text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8]">
-            {telemetry.caloriesTaken.toLocaleString()} /{' '}
-            {telemetry.totalCaloriesBurnt.toLocaleString()}
-          </div>
-          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
-            Net {telemetry.netCalories > 0 ? `+${telemetry.netCalories}` : telemetry.netCalories} kcal
-          </div>
-        </div>
 
-        <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
-          <div className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
-            Steps &amp; Heart Rate
+          <div className="lg:px-5">
+            <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+              Steps &amp; Heart Rate
+            </div>
+            <div className="mt-1 font-mono tabular-nums text-base sm:text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+              {telemetry.totalSteps.toLocaleString()} ·{' '}
+              {effectiveHr > 0 ? `${effectiveHr} bpm` : '-- bpm'}
+            </div>
+            <div className="mt-0.5 text-xs font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
+              Goal {telemetry.dailyStepGoal.toLocaleString()} · Rest{' '}
+              {telemetry.restingHeartRate > 0 ? telemetry.restingHeartRate : '--'}
+            </div>
           </div>
-          <div className="mt-1 font-mono tabular-nums text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8]">
-            {telemetry.totalSteps.toLocaleString()} ·{' '}
-            {effectiveHr > 0 ? `${effectiveHr} bpm` : '-- bpm'}
-          </div>
-          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
-            Goal {telemetry.dailyStepGoal.toLocaleString()} · Rest{' '}
-            {telemetry.restingHeartRate > 0 ? telemetry.restingHeartRate : '--'}
-          </div>
-        </div>
 
-        <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
-          <div className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
-            24h Screen &amp; Data
-          </div>
-          <div className="mt-1 font-mono tabular-nums text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8]">
-            {formatDuration(telemetry.totalScreenMinutes)}
-          </div>
-          <div className="mt-0.5 text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
-            {telemetry.totalMobileDataMb} MB cellular
+          <div className="lg:pl-5">
+            <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+              24h Screen &amp; Data
+            </div>
+            <div className="mt-1 font-mono tabular-nums text-base sm:text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+              {formatDuration(telemetry.totalScreenMinutes)}
+            </div>
+            <div className="mt-0.5 text-xs font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
+              {telemetry.totalMobileDataMb} MB cellular
+            </div>
           </div>
         </div>
-      </div>
       )}
 
       {/* Expandable "Important Update from Sage!" Space (closes on outside click) */}
@@ -932,20 +935,24 @@ export function HealthAdvisorPanel({
 
       {/* Follow-up Symptom Questions */}
       {showChatArea && analysis && analysis.symptomFollowUpQuestions.length > 0 && (
-        <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] overflow-hidden">
-          <div className="px-4 py-3 border-b border-[#DEDCCF] dark:border-[#24352B] flex items-center gap-2">
-            <MessageSquarePlus className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA] shrink-0" />
-            <h3 className="font-[family-name:var(--font-botanical)] text-sm font-medium text-[#343B35] dark:text-[#F2F0E8]">
+        <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-4 sm:p-5 space-y-3">
+          <div className="flex items-center gap-2 text-sm font-medium text-[#343B35] dark:text-[#F2F0E8]">
+            <MessageSquarePlus
+              className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA] shrink-0"
+              aria-hidden="true"
+            />
+            <span className="font-[family-name:var(--font-botanical)] text-base">
               Symptom Check-In
-            </h3>
-            <span className="text-[#8D9A8E]" aria-hidden="true">·</span>
-            <span className="text-xs text-[#525F54] dark:text-[#A9B7AA]">Tap to answer Sage</span>
+            </span>
+            <span className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+              · Tap to answer Sage
+            </span>
           </div>
-          <div className="divide-y divide-[#DEDCCF]/80 dark:divide-[#24352B]">
+          <div className="space-y-2.5">
             {analysis.symptomFollowUpQuestions.map((question, idx) => (
               <div
                 key={idx}
-                className="px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
               >
                 <p className="text-xs sm:text-sm text-[#343B35] dark:text-[#DDE3DC] leading-relaxed">
                   {question}
@@ -955,7 +962,7 @@ export function HealthAdvisorPanel({
                     type="button"
                     disabled={chatLoading}
                     onClick={() => handleSymptomQuickReply(question, 'Yes')}
-                    className="min-h-[44px] px-4 py-2 rounded-full border border-[#B6985A]/55 bg-[#FAF9F5] dark:bg-[#132018] text-xs font-semibold text-[#7E622B] dark:text-[#DBC189] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-50 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                    className="min-h-[44px] px-4 py-2 rounded-full border border-[#B6985A]/55 bg-[#F9F6EE] dark:bg-[#231D12] text-xs font-semibold text-[#7E622B] dark:text-[#DBC189] hover:bg-[#F0E8D4] dark:hover:bg-[#2E2618] disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
                     Yes, I feel this
                   </button>
@@ -963,7 +970,7 @@ export function HealthAdvisorPanel({
                     type="button"
                     disabled={chatLoading}
                     onClick={() => handleSymptomQuickReply(question, 'No')}
-                    className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] text-xs font-medium text-[#525F54] dark:text-[#DDE3DC] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-50 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                    className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-xs font-medium text-[#525F54] dark:text-[#A9B7AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
                     No
                   </button>
@@ -976,607 +983,627 @@ export function HealthAdvisorPanel({
 
       {/* Messenger Chatbox */}
       {showChatArea && (
-      <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] overflow-hidden">
-        {/* Chat Header with Permanent Sage Portrait */}
-        <div className="px-4 py-3.5 sm:px-5 border-b border-[#DEDCCF] dark:border-[#24352B] flex flex-wrap items-center justify-between gap-3 bg-[#FAF9F5] dark:bg-[#132018]">
-          <div className="flex items-center gap-3 min-w-0">
-            <img
-              src={SAGE_AVATAR_SRC}
-              alt="Sage"
-              referrerPolicy="no-referrer"
-              className="w-10 h-10 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0"
-            />
-
-            <div className="min-w-0">
-              <div className="font-[family-name:var(--font-botanical)] text-base font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8]">
-                Sage
-              </div>
-              <div className="text-xs text-[#525F54] dark:text-[#A9B7AA] truncate">
-                {chatLoading
-                  ? 'Preparing reply...'
-                  : SPECIALIST_MODES.find((m) => m.id === selectedAgent)?.label ?? 'Wellness Companion'}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {chatMessages.length > 0 && onArchiveChat && !showSavedChats && (
-              <button
-                type="button"
-                onClick={onArchiveChat}
-                className="min-h-[44px] px-3.5 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-              >
-                <Archive className="w-3.5 h-3.5 shrink-0" />
-                <span>Save &amp; Close</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                const nextOpen = !showSavedChats;
-                setShowSavedChats(nextOpen);
-                if (nextOpen && isOnline && sageAuthState === 'verified') {
-                  onRefreshSavedChats?.();
-                }
-              }}
-              className={`min-h-[44px] px-4 py-2 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
-                showSavedChats
-                  ? 'border-[#284B38] dark:border-[#78977B] bg-[#284B38] dark:bg-[#78977B] text-[#F6F5EF] dark:text-[#0D1611]'
-                  : 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
-              }`}
-            >
-              <History className="w-3.5 h-3.5 shrink-0" />
-              <span className="tabular-nums">Saved Chats ({savedSessions.length})</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Specialist Focus Strip */}
-        {!showSavedChats && (
-          <div className="px-4 py-2.5 sm:px-5 border-b border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] flex items-center gap-1.5 overflow-x-auto">
-            {SPECIALIST_MODES.map((mode) => {
-              const active = selectedAgent === mode.id;
-              return (
-                <button
-                  key={mode.id}
-                  type="button"
-                  onClick={() => setSelectedAgent(mode.id)}
-                  className={`min-h-[44px] px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
-                    active
-                      ? 'bg-[#284B38] dark:bg-[#78977B] text-[#F6F5EF] dark:text-[#0D1611]'
-                      : 'text-[#525F54] dark:text-[#A9B7AA] hover:text-[#343B35] dark:hover:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
-                  }`}
-                >
-                  {mode.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
-        {showSavedChats ? (
-          <div className="p-4 sm:p-5 space-y-4 bg-[#F6F5EF] dark:bg-[#0D1611]">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#DEDCCF] dark:border-[#24352B]">
-              <div>
-                <h3 className="font-[family-name:var(--font-botanical)] text-base font-medium text-[#343B35] dark:text-[#F2F0E8]">
-                  Saved Conversations
-                </h3>
-                <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
-                  Review earlier check-ins or continue a thread.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                {isOnline && sageAuthState === 'verified' && (
-                  <button
-                    type="button"
-                    disabled={savedChatsRefreshing}
-                    onClick={() => onRefreshSavedChats?.()}
-                    className="min-h-[44px] px-3.5 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-                  >
-                    <RefreshCw
-                      className={`w-3.5 h-3.5 ${savedChatsRefreshing ? 'animate-spin' : ''}`}
-                    />
-                    <span>{savedChatsRefreshing ? 'Refreshing...' : 'Refresh'}</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => setShowSavedChats(false)}
-                  className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-                >
-                  Back to Chat
-                </button>
-              </div>
-            </div>
-
-            {!isOnline ? (
-              <div className="rounded-2xl border border-[#B6985A]/50 bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 flex items-start gap-3 text-xs text-[#7E622B] dark:text-[#DBC189]">
-                <WifiOff className="w-4 h-4 shrink-0 mt-0.5" />
-                <div>
-                  <div className="font-semibold">Internet connection required</div>
-                  <p className="mt-0.5 text-[#525F54] dark:text-[#A9B7AA]">
-                    Connect back online to browse your saved chat history.
-                  </p>
-                </div>
-              </div>
-            ) : sageAuthState !== 'verified' ? (
-              <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-[#525F54] dark:text-[#DDE3DC]">
-                <span>
-                  Sign in with a verified account to view saved chats across sessions.
-                </span>
-                {sageAuthState === 'signin' && onRequireSignIn && (
-                  <button
-                    type="button"
-                    onClick={onRequireSignIn}
-                    className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] font-semibold shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-                  >
-                    Sign In
-                  </button>
-                )}
-                {sageAuthState === 'unverified' && onRequireEmailVerification && (
-                  <button
-                    type="button"
-                    onClick={onRequireEmailVerification}
-                    className="min-h-[44px] px-4 py-2 rounded-full bg-[#7E622B] hover:bg-[#6A5122] dark:bg-[#C6A767] dark:hover:bg-[#D5B97C] text-[#F6F5EF] dark:text-[#1A160D] font-semibold shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-                  >
-                    Verify Email
-                  </button>
-                )}
-              </div>
-            ) : savedSessions.length === 0 ? (
-              <p className="text-xs sm:text-sm text-[#525F54] dark:text-[#A9B7AA] py-6 text-center">
-                No saved conversations yet.
-              </p>
-            ) : (
-              <div className="space-y-2.5 max-h-[60vh] overflow-y-auto pr-1">
-                {savedSessions.map((session) => {
-                  const isExpanded = expandedSessionId === session.sessionId;
-                  return (
-                    <div
-                      key={session.sessionId}
-                      className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] overflow-hidden"
-                    >
-                      <button
-                        type="button"
-                        aria-expanded={isExpanded}
-                        onClick={() =>
-                          setExpandedSessionId(isExpanded ? null : session.sessionId)
-                        }
-                        className="w-full min-h-[56px] px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-[#ECEAE0]/60 dark:hover:bg-[#1E2C23]/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-                      >
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
-                            <span className="font-semibold text-[#284B38] dark:text-[#A8C2AA]">
-                              {formatDateShort(session.dateKey)}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>
-                              {session.startTimeLabel}
-                              {session.endTimeLabel !== session.startTimeLabel
-                                ? ` – ${session.endTimeLabel}`
-                                : ''}
-                            </span>
-                            <span aria-hidden="true">·</span>
-                            <span>{session.messages.length} msgs</span>
-                          </div>
-                          <div className="text-xs sm:text-sm font-medium text-[#343B35] dark:text-[#F2F0E8] truncate">
-                            {session.preview}
-                          </div>
-                        </div>
-                        {isExpanded ? (
-                          <ChevronUp className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] shrink-0" />
-                        ) : (
-                          <ChevronDown className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] shrink-0" />
-                        )}
-                      </button>
-
-                      {isExpanded && (
-                        <div className="border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-4 space-y-3">
-                          {session.messages.map((m) => (
-                            <div
-                              key={m.id}
-                              className={`rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
-                                m.role === 'user'
-                                  ? 'ml-6 sm:ml-10 bg-[#284B38] dark:bg-[#244634] text-[#F6F5EF] rounded-tr-sm'
-                                  : 'mr-4 sm:mr-8 border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] text-[#343B35] dark:text-[#DDE3DC] rounded-tl-sm'
-                              }`}
-                            >
-                              <div className="text-[11px] font-mono tabular-nums opacity-75 mb-1">
-                                {m.role === 'user' ? 'You' : 'Sage'} · {m.timestamp}
-                              </div>
-                              <div>{m.text}</div>
-                            </div>
-                          ))}
-                          <div className="pt-1 flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setDraft(
-                                  `Following up on our saved chat (${formatDateShort(
-                                    session.dateKey
-                                  )}): "${session.preview}" — `
-                                );
-                                setShowSavedChats(false);
-                              }}
-                              className="min-h-[44px] px-4 py-2 rounded-full border border-[#78977B]/60 bg-[#FAF9F5] dark:bg-[#132018] text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-                            >
-                              Follow Up in Chat
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        ) : (
-          <>
-            {/* Message Thread Canvas */}
-            <div className="bg-[#F6F5EF] dark:bg-[#0D1611] px-4 sm:px-5 py-4 space-y-4 min-h-[260px] max-h-[58vh] sm:max-h-[500px] overflow-y-auto">
-              {chatMessages.length > 0 && (
-                <div className="flex items-center justify-between gap-2 text-xs text-[#525F54] dark:text-[#A9B7AA] pb-1 border-b border-[#DEDCCF]/60 dark:border-[#24352B]/70">
-                  <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
-                    <Clock className="w-3.5 h-3.5 text-[#78977B] dark:text-[#A8C2AA] shrink-0" />
-                    {chatLoading
-                      ? 'Sage replying'
-                      : draft.trim().length > 0 || isRecording || isTranscribing
-                      ? 'Composing'
-                      : `Idle ${formatIdleCountdown(remainingIdleMs)}`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const now = Date.now();
-                      setKeepOpenUntilOffsetMs(now);
-                      setNowMs(now);
-                    }}
-                    className="min-h-[44px] px-2 -my-2 inline-flex items-center text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-md"
-                  >
-                    Keep Open
-                  </button>
-                </div>
-              )}
-
-              {chatMessages.length === 0 ? (
-                <div className="space-y-4">
-                  <div className="flex items-start gap-3 max-w-[92%] sm:max-w-[85%]">
-                    <img
-                      src={SAGE_AVATAR_SRC}
-                      alt="Sage"
-                      referrerPolicy="no-referrer"
-                      className="w-8 h-8 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0 mt-0.5"
-                    />
-                    <div className="rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3 text-xs sm:text-sm text-[#343B35] dark:text-[#DDE3DC] leading-relaxed">
-                      <p>
-                        {getSageWelcomeMessage(telemetry.preferredName, telemetry.age)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="sm:pl-11 flex flex-wrap gap-2">
-                    {(telemetry.age ? getSageQuickPrompts(telemetry.age) : DEFAULT_QUICK_PROMPTS).map((qp) => (
-                      <button
-                        key={qp}
-                        type="button"
-                        disabled={chatLoading}
-                        onClick={() => submitPrompt(qp)}
-                        className="min-h-[44px] px-4 py-2 rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] text-xs font-medium text-[#343B35] dark:text-[#F2F0E8] hover:border-[#78977B] hover:bg-[#ECEAE0]/60 dark:hover:bg-[#1E2C23] transition-colors disabled:opacity-50 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-                      >
-                        {qp}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                chatMessages.map((msg) => {
-                  const isPlayingThis = speakingMessageId === msg.id;
-                  const isLoadingThisAudio = loadingAudioMsgId === msg.id;
-                  const isUser = msg.role === 'user';
-
-                  if (isUser) {
-                    return (
-                      <div key={msg.id} className="flex justify-end">
-                        <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-tr-sm bg-[#284B38] dark:bg-[#244634] text-[#F6F5EF] px-4 py-3 text-xs sm:text-sm leading-relaxed">
-                          {msg.attachmentLabel && (
-                            <div className="mb-1 text-[11px] text-[#DCE4DB] font-medium">
-                              Photo attached · {msg.attachmentLabel}
-                            </div>
-                          )}
-                          <div className="whitespace-pre-line">{msg.text}</div>
-                          <div className="mt-1.5 text-[11px] font-mono tabular-nums text-[#DCE4DB]/80 text-right">
-                            {msg.timestamp}
-                          </div>
-                        </div>
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <div key={msg.id} className="flex items-start gap-2.5 sm:gap-3 max-w-[94%] sm:max-w-[85%]">
-                      <img
-                        src={SAGE_AVATAR_SRC}
-                        alt="Sage"
-                        referrerPolicy="no-referrer"
-                        className="w-8 h-8 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0 mt-0.5"
-                      />
-                      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3 text-xs sm:text-sm text-[#343B35] dark:text-[#DDE3DC] leading-relaxed">
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <span className="text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA] truncate">
-                            {msg.agentLabel ? `Sage · ${msg.agentLabel}` : 'Sage'} · {msg.timestamp}
-                          </span>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              void handleToggleSpeakReply(msg);
-                            }}
-                            disabled={isLoadingThisAudio}
-                            aria-label={isPlayingThis ? 'Stop voice playback' : 'Listen to Sage reply'}
-                            className="min-h-[44px] px-3 py-1.5 -my-1.5 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[11px] font-semibold text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-                          >
-                            {isLoadingThisAudio ? (
-                              <SageLoadingMotion variant="compact" className="w-3.5 h-3.5" />
-                            ) : isPlayingThis ? (
-                              <Square className="w-3 h-3 text-[#8F3F3F] dark:text-[#E2A9A9]" />
-                            ) : (
-                              <Volume2 className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA]" />
-                            )}
-                            <span>
-                              {isLoadingThisAudio ? 'Loading...' : isPlayingThis ? 'Stop' : 'Listen'}
-                            </span>
-                          </button>
-                        </div>
-
-                        <div className="whitespace-pre-line">{msg.text}</div>
-
-                        {msg.proposedActions && msg.proposedActions.length > 0 && (
-                          <div className="mt-3 pt-3 border-t border-[#DEDCCF] dark:border-[#24352B] space-y-2">
-                            <div className="text-[11px] font-semibold text-[#525F54] dark:text-[#A9B7AA]">
-                              Suggested Actions
-                            </div>
-                            <div className="flex flex-wrap gap-2">
-                              {msg.proposedActions.map((action) => {
-                                const isDone = Boolean(executedActionIds[action.id]);
-                                return (
-                                  <button
-                                    key={action.id}
-                                    type="button"
-                                    onClick={() => handleTapProposedAction(action)}
-                                    className={`min-h-[44px] px-4 py-2 rounded-full border text-left transition-colors inline-flex items-center gap-1.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
-                                      isDone
-                                        ? 'border-[#78977B] bg-[#E6EFE6] dark:bg-[#1E3125] text-[#284B38] dark:text-[#A8C2AA]'
-                                        : 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:border-[#78977B] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
-                                    }`}
-                                    title={action.description || action.buttonLabel}
-                                  >
-                                    {isDone ? (
-                                      <Check className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA] shrink-0" />
-                                    ) : (
-                                      <ArrowUpRight className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA] shrink-0" />
-                                    )}
-                                    <span>
-                                      {isDone ? `${action.buttonLabel} · Done` : action.buttonLabel}
-                                    </span>
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </div>
-                        )}
-
-                        {msg.sources && msg.sources.length > 0 && (
-                          <div className="mt-3 pt-2.5 border-t border-[#DEDCCF] dark:border-[#24352B] flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
-                            <span className="font-semibold">Sources:</span>
-                            {msg.sources.map((src, sIdx) => (
-                              <a
-                                key={`${src.uri}_${sIdx}`}
-                                href={src.uri}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="min-h-[44px] px-1.5 py-2 rounded-md inline-flex items-center gap-1 text-[#284B38] dark:text-[#A8C2AA] hover:underline max-w-[220px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-                              >
-                                <span className="truncate">{src.title}</span>
-                                <ExternalLink className="w-3 h-3 shrink-0" />
-                              </a>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-
-              {chatLoading && (
-                <div className="flex items-start gap-3 max-w-[85%]">
-                  <div className="rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3">
-                    <SageLoadingMotion
-                      variant="inline"
-                      message="Please wait, Sage is preparing your reply..."
-                    />
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Notices / Errors / Photo Preview */}
-            {(mediaNotice || chatError || attachedPhoto) && (
-              <div className="px-4 py-3 space-y-2.5 border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018]">
-                {mediaNotice && (
-                  <div className="rounded-xl border border-[#B6985A]/50 bg-[#F6F5EF] dark:bg-[#0D1611] px-3.5 py-2 text-xs text-[#7E622B] dark:text-[#DBC189] flex items-center justify-between gap-2">
-                    <span>{mediaNotice}</span>
-                    <button
-                      type="button"
-                      onClick={() => setMediaNotice(null)}
-                      className="min-h-[44px] min-w-[44px] -my-1.5 -mr-1.5 rounded-full flex items-center justify-center hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-                      aria-label="Dismiss notice"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                )}
-
-                {chatError && (
-                  <div
-                    role="alert"
-                    className="rounded-xl border border-[#B87B7B]/55 bg-[#F6F5EF] dark:bg-[#0D1611] px-3.5 py-2.5 text-xs text-[#8F3F3F] dark:text-[#E2A9A9] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
-                  >
-                    <span>{chatError}</span>
-                    <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
-                      {sageAuthState === 'signin' && onRequireSignIn && (
-                        <button
-                          type="button"
-                          onClick={onRequireSignIn}
-                          className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-                        >
-                          Sign In
-                        </button>
-                      )}
-                      {sageAuthState === 'unverified' && onRequireEmailVerification && (
-                        <button
-                          type="button"
-                          onClick={onRequireEmailVerification}
-                          className="min-h-[44px] px-4 py-2 rounded-full bg-[#7E622B] hover:bg-[#6A5122] dark:bg-[#C6A767] dark:hover:bg-[#D5B97C] text-[#F6F5EF] dark:text-[#1A160D] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-                        >
-                          Verify Email
-                        </button>
-                      )}
-                      {lastSentMessage && (
-                        <button
-                          type="button"
-                          disabled={chatLoading}
-                          onClick={() => onSendMessage(lastSentMessage, lastSentOptions)}
-                          className="min-h-[44px] px-4 py-2 rounded-full border border-[#B87B7B]/55 font-semibold hover:bg-[#F4E8E8] dark:hover:bg-[#2D1F1F] disabled:opacity-50 inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-                        >
-                          <RotateCcw className="w-3.5 h-3.5" />
-                          <span>Retry</span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                {attachedPhoto && (
-                  <div className="rounded-xl border border-[#78977B]/55 bg-[#F6F5EF] dark:bg-[#0D1611] px-3.5 py-2 flex items-center justify-between gap-2 text-xs text-[#284B38] dark:text-[#A8C2AA]">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <Camera className="w-4 h-4 shrink-0" />
-                      <span className="truncate font-medium">
-                        Photo ready: {attachedPhoto.name || 'Meal or wellness snapshot'}
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => setAttachedPhoto(null)}
-                      className="min-h-[44px] min-w-[44px] -my-1.5 -mr-1.5 rounded-full flex items-center justify-center hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-                      aria-label="Remove attached photo"
-                    >
-                      <X className="w-4 h-4" />
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Messenger Bottom Composer */}
-            <form
-              onSubmit={handleChatSubmit}
-              className="p-3 sm:p-4 border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] flex items-center gap-2"
-            >
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(e) => {
-                  void handlePhotoChange(e);
-                }}
-                className="hidden"
+        <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] overflow-hidden">
+          {/* Chat Header with Permanent Sage Portrait */}
+          <div className="px-4 py-3.5 sm:px-5 border-b border-[#DEDCCF] dark:border-[#24352B] flex flex-wrap items-center justify-between gap-3 bg-[#FAF9F5] dark:bg-[#132018]">
+            <div className="flex items-center gap-3 min-w-0">
+              <img
+                src={SAGE_AVATAR_SRC}
+                alt="Sage"
+                className="w-10 h-10 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0"
               />
 
-              <button
-                type="button"
-                onClick={() => photoInputRef.current?.click()}
-                disabled={chatLoading || isRecording || isTranscribing}
-                aria-label="Attach meal or health photo"
-                title="Attach photo"
-                className="min-h-[44px] min-w-[44px] rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-              >
-                <Camera className="w-4 h-4" />
-              </button>
+              <div className="min-w-0">
+                <div className="font-[family-name:var(--font-botanical)] text-base font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8]">
+                  Sage
+                </div>
+                <div className="text-xs text-[#525F54] dark:text-[#A9B7AA] truncate">
+                  {chatLoading
+                    ? 'Composing reply…'
+                    : SPECIALIST_MODES.find((m) => m.id === selectedAgent)?.label ??
+                      'Wellness Companion'}
+                </div>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {chatMessages.length > 0 && onArchiveChat && !showSavedChats && (
+                <button
+                  type="button"
+                  onClick={onArchiveChat}
+                  className="min-h-[44px] px-3.5 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                >
+                  <Archive className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span className="hidden sm:inline">Save &amp; Close</span>
+                </button>
+              )}
 
               <button
                 type="button"
                 onClick={() => {
-                  void handleToggleVoiceRecord();
+                  const nextOpen = !showSavedChats;
+                  setShowSavedChats(nextOpen);
+                  if (nextOpen && isOnline && sageAuthState === 'verified') {
+                    onRefreshSavedChats?.();
+                  }
                 }}
-                disabled={chatLoading || isTranscribing}
-                aria-label={isRecording ? 'Stop voice recording' : 'Record voice message'}
-                title={isRecording ? 'Stop recording' : 'Voice message'}
-                className={`min-h-[44px] min-w-[44px] rounded-full border flex items-center justify-center shrink-0 transition-colors disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
-                  isRecording
-                    ? 'border-[#8F3F3F] bg-[#8F3F3F] text-[#F6F5EF]'
+                className={`min-h-[44px] px-4 py-2 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
+                  showSavedChats
+                    ? 'border-[#284B38] bg-[#284B38] text-[#F6F5EF] dark:border-[#78977B] dark:bg-[#78977B] dark:text-[#0D1611]'
                     : 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
                 }`}
               >
-                {isTranscribing ? (
-                  <SageLoadingMotion variant="compact" />
-                ) : isRecording ? (
-                  <MicOff className="w-4 h-4" />
-                ) : (
-                  <Mic className="w-4 h-4" />
+                <History className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span>Saved Chats ({savedSessions.length})</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Specialist Focus Strip */}
+          {!showSavedChats && (
+            <div className="px-4 py-2.5 sm:px-5 border-b border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF]/80 dark:bg-[#0D1611]/70 flex items-center gap-2 overflow-x-auto">
+              {SPECIALIST_MODES.map((mode) => {
+                const active = selectedAgent === mode.id;
+                return (
+                  <button
+                    key={mode.id}
+                    type="button"
+                    onClick={() => setSelectedAgent(mode.id)}
+                    className={`min-h-[44px] px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
+                      active
+                        ? 'bg-[#284B38] text-[#F6F5EF] dark:bg-[#78977B] dark:text-[#0D1611]'
+                        : 'text-[#525F54] dark:text-[#A9B7AA] hover:text-[#343B35] dark:hover:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
+                    }`}
+                  >
+                    {mode.label}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          {showSavedChats ? (
+            <div className="p-4 sm:p-5 space-y-4 bg-[#F6F5EF] dark:bg-[#0D1611]">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#DEDCCF] dark:border-[#24352B]">
+                <h3 className="font-[family-name:var(--font-botanical)] text-base font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                  Saved Conversations
+                </h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  {isOnline && sageAuthState === 'verified' && (
+                    <button
+                      type="button"
+                      disabled={savedChatsRefreshing}
+                      onClick={() => onRefreshSavedChats?.()}
+                      className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-medium text-[#343B35] dark:text-[#F2F0E8] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${savedChatsRefreshing ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span>{savedChatsRefreshing ? 'Refreshing...' : 'Refresh'}</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowSavedChats(false)}
+                    className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                  >
+                    Back to Chat
+                  </button>
+                </div>
+              </div>
+
+              {!isOnline ? (
+                <div className="rounded-2xl border border-[#B6985A]/50 bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 flex items-start gap-3 text-xs text-[#7E622B] dark:text-[#DBC189]">
+                  <WifiOff className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div>
+                    <div className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                      Internet connection required
+                    </div>
+                    <p className="mt-0.5 text-[#525F54] dark:text-[#A9B7AA]">
+                      Connect back online to browse your saved chat history.
+                    </p>
+                  </div>
+                </div>
+              ) : sageAuthState !== 'verified' ? (
+                <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                  <span>
+                    Sign in with a verified account to view saved chats across sessions.
+                  </span>
+                  {sageAuthState === 'signin' && onRequireSignIn && (
+                    <button
+                      type="button"
+                      onClick={onRequireSignIn}
+                      className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] font-semibold shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                    >
+                      Sign In
+                    </button>
+                  )}
+                  {sageAuthState === 'unverified' && onRequireEmailVerification && (
+                    <button
+                      type="button"
+                      onClick={onRequireEmailVerification}
+                      className="min-h-[44px] px-4 py-2 rounded-full bg-[#7E622B] hover:bg-[#6A5122] dark:bg-[#C6A767] dark:hover:bg-[#D5B97C] text-[#F6F5EF] dark:text-[#1A160D] font-semibold shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                    >
+                      Verify Email
+                    </button>
+                  )}
+                </div>
+              ) : savedSessions.length === 0 ? (
+                <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] py-6 text-center">
+                  No saved conversations yet.
+                </p>
+              ) : (
+                <div className="space-y-2.5 max-h-80 overflow-y-auto pr-1">
+                  {savedSessions.map((session) => {
+                    const isExpanded = expandedSessionId === session.sessionId;
+                    return (
+                      <div
+                        key={session.sessionId}
+                        className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] overflow-hidden"
+                      >
+                        <button
+                          type="button"
+                          aria-expanded={isExpanded}
+                          onClick={() =>
+                            setExpandedSessionId(isExpanded ? null : session.sessionId)
+                          }
+                          className="w-full min-h-[54px] px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-[#ECEAE0]/55 dark:hover:bg-[#1E2C23]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA] font-mono tabular-nums">
+                              <span className="text-[#284B38] dark:text-[#A8C2AA] font-semibold font-sans">
+                                {formatDateShort(session.dateKey)}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                {session.startTimeLabel}
+                                {session.endTimeLabel !== session.startTimeLabel
+                                  ? ` – ${session.endTimeLabel}`
+                                  : ''}
+                              </span>
+                              <span aria-hidden="true">·</span>
+                              <span>{session.messages.length} msgs</span>
+                            </div>
+                            <div className="text-xs text-[#343B35] dark:text-[#F2F0E8] truncate">
+                              {session.preview}
+                            </div>
+                          </div>
+                          {isExpanded ? (
+                            <ChevronUp className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] shrink-0" aria-hidden="true" />
+                          ) : (
+                            <ChevronDown className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] shrink-0" aria-hidden="true" />
+                          )}
+                        </button>
+
+                        {isExpanded && (
+                          <div className="border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5 space-y-2.5">
+                            {session.messages.map((m) => (
+                              <div
+                                key={m.id}
+                                className={`rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
+                                  m.role === 'user'
+                                    ? 'ml-8 bg-[#284B38] dark:bg-[#1F3C2C] text-[#F6F5EF] rounded-tr-sm'
+                                    : 'mr-6 border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] text-[#343B35] dark:text-[#F2F0E8] rounded-tl-sm'
+                                }`}
+                              >
+                                <div
+                                  className={`text-[10px] mb-0.5 font-medium tabular-nums ${
+                                    m.role === 'user'
+                                      ? 'text-[#DFEADF]/85'
+                                      : 'text-[#525F54] dark:text-[#A9B7AA]'
+                                  }`}
+                                >
+                                  {m.role === 'user' ? 'You' : 'Sage'} · {m.timestamp}
+                                </div>
+                                <div>{m.text}</div>
+                              </div>
+                            ))}
+                            <div className="pt-1 flex justify-end">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setDraft(
+                                    `Following up on our saved chat (${formatDateShort(
+                                      session.dateKey
+                                    )}): "${session.preview}" — `
+                                  );
+                                  setShowSavedChats(false);
+                                }}
+                                className="min-h-[44px] px-4 py-2 rounded-full border border-[#284B38]/35 dark:border-[#78977B]/45 bg-[#FAF9F5] dark:bg-[#132018] text-[#284B38] dark:text-[#A8C2AA] text-xs font-semibold hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                              >
+                                Follow Up in Chat
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          ) : (
+            <>
+              {/* Message Thread Canvas */}
+              <div className="bg-[#F6F5EF] dark:bg-[#0D1611] px-4 sm:px-5 py-5 space-y-4 min-h-[260px] max-h-[440px] overflow-y-auto">
+                {chatMessages.length > 0 && (
+                  <div className="flex items-center justify-between gap-2 text-[11px] text-[#525F54] dark:text-[#A9B7AA] px-1">
+                    <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                      <Clock
+                        className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA] shrink-0"
+                        aria-hidden="true"
+                      />
+                      {chatLoading
+                        ? 'Sage replying'
+                        : draft.trim().length > 0 || isRecording || isTranscribing
+                        ? 'Composing'
+                        : `Idle ${formatIdleCountdown(remainingIdleMs)}`}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const now = Date.now();
+                        setKeepOpenUntilOffsetMs(now);
+                        setNowMs(now);
+                      }}
+                      className="min-h-[44px] px-3 rounded-full text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                    >
+                      Keep Open
+                    </button>
+                  </div>
                 )}
-              </button>
 
-              <input
-                type="text"
-                value={draft}
-                onChange={(e) => {
-                  setDraft(e.target.value);
-                  setKeepOpenUntilOffsetMs(Date.now());
-                  setNowMs(Date.now());
-                  if (chatError) {
-                    onClearChatError?.();
-                  }
-                }}
-                placeholder={
-                  isRecording
-                    ? 'Listening...'
-                    : isTranscribing
-                    ? 'Transcribing voice...'
-                    : 'Message Sage...'
-                }
-                aria-label="Message Sage"
-                className="flex-1 min-w-0 min-h-[44px] px-4 py-2 text-xs sm:text-sm rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#8D9A8E] dark:placeholder:text-[#78977B]/70 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
-              />
+                {chatMessages.length === 0 ? (
+                  <div className="space-y-4">
+                    <div className="flex items-start gap-3 max-w-[90%]">
+                      <img
+                        src={SAGE_AVATAR_SRC}
+                        alt="Sage"
+                        className="w-8 h-8 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0 mt-0.5"
+                      />
+                      <div className="rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3 text-xs sm:text-sm text-[#343B35] dark:text-[#F2F0E8] leading-relaxed">
+                        <p>
+                          {getSageWelcomeMessage(telemetry.preferredName, telemetry.age)}
+                        </p>
+                      </div>
+                    </div>
 
-              <button
-                type="submit"
-                disabled={chatLoading || isRecording || isTranscribing || (!draft.trim() && !attachedPhoto)}
-                aria-label="Send message to Sage"
-                className="min-h-[44px] min-w-[44px] sm:px-5 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] disabled:opacity-45 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                    <div className="pl-0 sm:pl-11 flex flex-wrap gap-2">
+                      {(telemetry.age ? getSageQuickPrompts(telemetry.age) : DEFAULT_QUICK_PROMPTS).map((qp) => (
+                        <button
+                          key={qp}
+                          type="button"
+                          disabled={chatLoading}
+                          onClick={() => submitPrompt(qp)}
+                          className="min-h-[44px] px-4 py-2 rounded-2xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] text-xs font-medium text-[#343B35] dark:text-[#F2F0E8] hover:border-[#78977B] hover:bg-[#ECEAE0]/60 dark:hover:bg-[#1E2C23] transition-colors disabled:opacity-50 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                        >
+                          {qp}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  chatMessages.map((msg) => {
+                    const isPlayingThis = speakingMessageId === msg.id;
+                    const isLoadingThisAudio = loadingAudioMsgId === msg.id;
+                    const isUser = msg.role === 'user';
+
+                    if (isUser) {
+                      return (
+                        <div key={msg.id} className="flex justify-end">
+                          <div className="max-w-[85%] sm:max-w-[75%] rounded-2xl rounded-tr-sm bg-[#284B38] dark:bg-[#1F3C2C] text-[#F6F5EF] px-4 py-3 text-xs sm:text-sm leading-relaxed">
+                            {msg.attachmentLabel && (
+                              <div className="mb-1 text-[11px] text-[#DFEADF] font-medium">
+                                Photo attached · {msg.attachmentLabel}
+                              </div>
+                            )}
+                            <div className="whitespace-pre-line">{msg.text}</div>
+                            <div className="mt-1.5 text-[10px] text-[#DFEADF]/80 text-right font-mono tabular-nums">
+                              {msg.timestamp}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    }
+
+                    return (
+                      <div key={msg.id} className="flex items-start gap-2.5 sm:gap-3 max-w-[94%] sm:max-w-[86%]">
+                        <img
+                          src={SAGE_AVATAR_SRC}
+                          alt="Sage"
+                          className="w-8 h-8 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0 mt-0.5"
+                        />
+                        <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3 text-xs sm:text-sm text-[#343B35] dark:text-[#F2F0E8] leading-relaxed">
+                          <div className="flex items-center justify-between gap-2 mb-1.5">
+                            <span className="text-[11px] text-[#525F54] dark:text-[#A9B7AA] font-medium tabular-nums">
+                              {msg.agentLabel ? `Sage · ${msg.agentLabel}` : 'Sage'} · {msg.timestamp}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                void handleToggleSpeakReply(msg);
+                              }}
+                              disabled={isLoadingThisAudio}
+                              aria-label={isPlayingThis ? 'Stop voice playback' : 'Listen to Sage reply'}
+                              className="min-h-[44px] px-3.5 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                            >
+                              {isLoadingThisAudio ? (
+                                <SageLoadingMotion variant="compact" className="w-3.5 h-3.5" />
+                              ) : isPlayingThis ? (
+                                <Square className="w-3 h-3 text-[#8F3F3F] dark:text-[#E2A9A9]" aria-hidden="true" />
+                              ) : (
+                                <Volume2 className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
+                              )}
+                              <span>
+                                {isLoadingThisAudio ? 'Loading...' : isPlayingThis ? 'Stop' : 'Listen'}
+                              </span>
+                            </button>
+                          </div>
+
+                          <div className="whitespace-pre-line">{msg.text}</div>
+
+                          {msg.proposedActions && msg.proposedActions.length > 0 && (
+                            <div className="mt-3 pt-3 border-t border-[#DEDCCF] dark:border-[#24352B] space-y-2">
+                              <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+                                Suggested Actions
+                              </div>
+                              <div className="flex flex-wrap gap-2">
+                                {msg.proposedActions.map((action) => {
+                                  const isDone = Boolean(executedActionIds[action.id]);
+                                  return (
+                                    <button
+                                      key={action.id}
+                                      type="button"
+                                      onClick={() => handleTapProposedAction(action)}
+                                      className={`min-h-[44px] px-4 py-2 rounded-full border text-left transition-colors inline-flex items-center gap-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
+                                        isDone
+                                          ? 'border-[#78977B]/60 bg-[#E6EFE6] dark:bg-[#1E3125] text-[#284B38] dark:text-[#A8C2AA]'
+                                          : 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:border-[#78977B] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
+                                      }`}
+                                      title={action.description || action.buttonLabel}
+                                    >
+                                      {isDone ? (
+                                        <Check className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA] shrink-0" aria-hidden="true" />
+                                      ) : (
+                                        <img
+                                          src={SAGE_AVATAR_SRC}
+                                          alt=""
+                                          referrerPolicy="no-referrer"
+                                          className="w-4 h-4 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0"
+                                        />
+                                      )}
+                                      <span>
+                                        {isDone ? `${action.buttonLabel} · Done` : action.buttonLabel}
+                                      </span>
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          )}
+
+                          {msg.sources && msg.sources.length > 0 && (
+                            <div className="mt-3 pt-2.5 border-t border-[#DEDCCF] dark:border-[#24352B] flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
+                              <span className="font-semibold">Sources:</span>
+                              {msg.sources.map((src, sIdx) => (
+                                <a
+                                  key={`${src.uri}_${sIdx}`}
+                                  href={src.uri}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 py-1 text-[#284B38] dark:text-[#A8C2AA] hover:underline max-w-[210px] truncate"
+                                >
+                                  <span className="truncate">{src.title}</span>
+                                  <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+
+                {chatLoading && (
+                  <div className="flex items-start gap-2.5 max-w-[88%]">
+                    <div className="rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3">
+                      <SageLoadingMotion
+                        variant="inline"
+                        message="Please wait, Sage is preparing your reply..."
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Notices / Errors / Photo Preview */}
+              {(mediaNotice || chatError || attachedPhoto) && (
+                <div className="px-4 sm:px-5 py-3 space-y-2.5 border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018]">
+                  {mediaNotice && (
+                    <div className="rounded-2xl border border-[#B6985A]/50 bg-[#F6F5EF] dark:bg-[#0D1611] px-4 py-2 text-xs text-[#7E622B] dark:text-[#DBC189] flex items-center justify-between gap-2">
+                      <span>{mediaNotice}</span>
+                      <button
+                        type="button"
+                        onClick={() => setMediaNotice(null)}
+                        className="min-h-[44px] min-w-[44px] -mr-2 rounded-full inline-flex items-center justify-center hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                        aria-label="Dismiss notice"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+
+                  {chatError && (
+                    <div
+                      role="alert"
+                      className="rounded-2xl border border-[#B87B7B]/55 bg-[#F6F5EF] dark:bg-[#0D1611] px-4 py-3 text-xs text-[#8F3F3F] dark:text-[#E2A9A9] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+                    >
+                      <span>{chatError}</span>
+                      <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto shrink-0">
+                        {sageAuthState === 'signin' && onRequireSignIn && (
+                          <button
+                            type="button"
+                            onClick={onRequireSignIn}
+                            className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                          >
+                            Sign In
+                          </button>
+                        )}
+                        {sageAuthState === 'unverified' && onRequireEmailVerification && (
+                          <button
+                            type="button"
+                            onClick={onRequireEmailVerification}
+                            className="min-h-[44px] px-4 py-2 rounded-full bg-[#7E622B] hover:bg-[#6A5122] dark:bg-[#C6A767] dark:hover:bg-[#D5B97C] text-[#F6F5EF] dark:text-[#1A160D] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                          >
+                            Verify Email
+                          </button>
+                        )}
+                        {lastSentMessage && (
+                          <button
+                            type="button"
+                            disabled={chatLoading}
+                            onClick={() => onSendMessage(lastSentMessage, lastSentOptions)}
+                            className="min-h-[44px] px-4 py-2 rounded-full border border-[#B87B7B]/55 font-semibold hover:bg-[#F4E8E8] dark:hover:bg-[#2D1F1F] disabled:opacity-50 inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Retry</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {attachedPhoto && (
+                    <div className="rounded-2xl border border-[#78977B]/50 bg-[#F6F5EF] dark:bg-[#0D1611] px-4 py-2 flex items-center justify-between gap-2 text-xs text-[#284B38] dark:text-[#A8C2AA]">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Camera className="w-4 h-4 shrink-0" aria-hidden="true" />
+                        <span className="truncate font-medium">
+                          Photo ready: {attachedPhoto.name || 'Meal or wellness snapshot'}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setAttachedPhoto(null)}
+                        className="min-h-[44px] min-w-[44px] -mr-2 rounded-full inline-flex items-center justify-center hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                        aria-label="Remove attached photo"
+                      >
+                        <X className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Messenger Bottom Composer */}
+              <form
+                onSubmit={handleChatSubmit}
+                className="p-3 sm:p-4 border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] flex items-center gap-2"
               >
-                <Send className="w-4 h-4" />
-                <span className="hidden sm:inline">Send</span>
-              </button>
-            </form>
-          </>
-        )}
-      </div>
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => {
+                    void handlePhotoChange(e);
+                  }}
+                  className="hidden"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  disabled={chatLoading || isRecording || isTranscribing}
+                  aria-label="Attach meal or health photo"
+                  title="Attach photo"
+                  className="min-h-[44px] min-w-[44px] rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                >
+                  <Camera className="w-4 h-4" aria-hidden="true" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleToggleVoiceRecord();
+                  }}
+                  disabled={chatLoading || isTranscribing}
+                  aria-label={isRecording ? 'Stop voice recording' : 'Record voice message'}
+                  title={isRecording ? 'Stop recording' : 'Voice message'}
+                  className={`min-h-[44px] min-w-[44px] rounded-full border flex items-center justify-center shrink-0 transition-colors disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
+                    isRecording
+                      ? 'border-[#8F3F3F] bg-[#8F3F3F] text-[#F6F5EF]'
+                      : 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
+                  }`}
+                >
+                  {isTranscribing ? (
+                    <SageLoadingMotion variant="compact" />
+                  ) : isRecording ? (
+                    <MicOff className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Mic className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
+
+                <input
+                  type="text"
+                  value={draft}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    setKeepOpenUntilOffsetMs(Date.now());
+                    setNowMs(Date.now());
+                    if (chatError) {
+                      onClearChatError?.();
+                    }
+                  }}
+                  placeholder={
+                    isRecording
+                      ? 'Listening...'
+                      : isTranscribing
+                      ? 'Transcribing voice...'
+                      : 'Message Sage...'
+                  }
+                  aria-label="Message Sage"
+                  className="flex-1 min-w-0 min-h-[44px] px-4 py-2 text-xs sm:text-sm rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#525F54]/75 dark:placeholder:text-[#A9B7AA]/75 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
+                />
+
+                <button
+                  type="submit"
+                  disabled={
+                    chatLoading ||
+                    isRecording ||
+                    isTranscribing ||
+                    (!draft.trim() && !attachedPhoto)
+                  }
+                  aria-label="Send message to Sage"
+                  className="min-h-[44px] min-w-[44px] px-4 sm:px-5 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] disabled:opacity-45 text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                >
+                  <Send className="w-4 h-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">Send</span>
+                </button>
+              </form>
+            </>
+          )}
+        </div>
       )}
 
       {/* Persistent Health Professional Reminder */}
       {showChatArea && (
-      <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 flex items-start gap-3">
-        <HeartPulse className="w-4 h-4 text-[#78977B] dark:text-[#A8C2AA] shrink-0 mt-0.5" />
-        <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
-          <span className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">Friendly Care Note: </span>
-          {analysis?.professionalReminder ??
-            (getAgeAudienceTier(telemetry.age) === 'child'
-              ? 'Sage is here to share helpful wellness tips, not replace a doctor. Please always tell a parent, guardian, or doctor right away if anything hurts or feels unusual.'
-              : 'Sage shares everyday wellness guidance and does not replace a doctor. Please check in with a doctor or healthcare professional anytime something feels strange, painful, or does not get better.')}
-        </p>
-      </div>
+        <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 flex items-start gap-3">
+          <HeartPulse
+            className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA] shrink-0 mt-0.5"
+            aria-hidden="true"
+          />
+          <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
+            <span className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+              Friendly Care Note:{' '}
+            </span>
+            {analysis?.professionalReminder ??
+              (getAgeAudienceTier(telemetry.age) === 'child'
+                ? 'Sage is here to share helpful wellness tips, not replace a doctor. Please always tell a parent, guardian, or doctor right away if anything hurts or feels unusual.'
+                : 'Sage shares everyday wellness guidance and does not replace a doctor. Please check in with a doctor or healthcare professional anytime something feels strange, painful, or does not get better.')}
+          </p>
+        </div>
       )}
     </section>
   );

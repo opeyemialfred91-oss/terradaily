@@ -490,52 +490,61 @@ export function SageSanctuaryView({
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      {/* 1. Forest Canopy Sanctuary Header */}
+    <div className="max-w-5xl mx-auto space-y-6 animate-terra-fade-in">
+      {/* 1. Restrained Botanical Sanctuary Header */}
       <section
-        aria-label="Sage Forest Sanctuary"
-        className="relative overflow-hidden rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#132018]"
+        aria-label="Sage Sanctuary"
+        className="relative rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] overflow-hidden"
       >
         <img
           src={SAGE_FOREST_CANOPY_IMAGE.src}
           alt={SAGE_FOREST_CANOPY_IMAGE.alt}
           referrerPolicy="no-referrer"
-          className="absolute inset-0 w-full h-full object-cover object-center opacity-40"
+          className="absolute inset-0 w-full h-full object-cover object-center opacity-[0.14] dark:opacity-[0.18] pointer-events-none"
         />
         <div
           aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#0D1611]/92 via-[#183022]/84 to-[#284B38]/74"
+          className="absolute inset-0 bg-gradient-to-r from-[#FAF9F5] via-[#FAF9F5]/92 to-[#FAF9F5]/78 dark:from-[#132018] dark:via-[#132018]/92 dark:to-[#132018]/80 pointer-events-none"
         />
 
         <div className="relative z-10 px-5 py-6 sm:px-7 sm:py-7 flex flex-col md:flex-row md:items-center md:justify-between gap-5">
           <div className="flex items-start sm:items-center gap-4 min-w-0">
-            <img
-              src={SAGE_PORTRAIT_IMAGE.src}
-              alt="Sage"
-              referrerPolicy="no-referrer"
-              className="w-14 h-14 sm:w-16 sm:h-16 rounded-full object-cover ring-1 ring-[#F6F5EF]/35 shrink-0"
-            />
+            {/* Sage Companion Portrait + Terra Daily Crest */}
+            <div className="relative flex items-center shrink-0">
+              <img
+                src={SAGE_PORTRAIT_IMAGE.src}
+                alt="Sage"
+                referrerPolicy="no-referrer"
+                className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32]"
+              />
+              <img
+                src="/assets/aistudio/Terra_Daily_124c8731.png"
+                alt="Terra Daily emblem"
+                referrerPolicy="no-referrer"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover bg-[#F6F5EF] ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] -ml-4 self-end"
+              />
+            </div>
 
             <div className="min-w-0 space-y-1">
-              <div className="flex flex-wrap items-center gap-2 text-xs text-[#DCE4DB]/90 font-medium">
-                <span>Forest Sanctuary</span>
+              <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+                <span>Terra Daily Sanctuary</span>
                 <span aria-hidden="true">·</span>
                 <span>Live Healthy · Live Better · Live Longer</span>
               </div>
-              <h2 className="font-[family-name:var(--font-botanical)] text-xl sm:text-2xl font-medium tracking-[-0.02em] text-[#F6F5EF]">
+              <h2 className="font-[family-name:var(--font-botanical)] text-2xl sm:text-[1.75rem] font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]">
                 Ask Sage Anything
               </h2>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             {chatMessages.length > 0 && !showSavedChats && (
               <button
                 type="button"
                 onClick={onArchiveChat}
-                className="min-h-[44px] px-4 py-2 rounded-full border border-[#F6F5EF]/25 bg-[#0D1611]/65 hover:bg-[#1E2C23] text-[#F6F5EF] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F5EF]"
+                className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-[#343B35] dark:text-[#F2F0E8] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
-                <Archive className="w-3.5 h-3.5 shrink-0" />
+                <Archive className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>Save &amp; Close</span>
               </button>
             )}
@@ -549,68 +558,71 @@ export function SageSanctuaryView({
                   onRefreshSavedChats();
                 }
               }}
-              className={`min-h-[44px] px-4 py-2 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F5EF] ${
+              className={`min-h-[44px] px-4 py-2 rounded-full border text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
                 showSavedChats
-                  ? 'border-[#F6F5EF] bg-[#F6F5EF] text-[#284B38]'
-                  : 'border-[#F6F5EF]/30 bg-[#284B38]/85 hover:bg-[#1F3C2C] text-[#F6F5EF]'
+                  ? 'border-[#284B38] bg-[#284B38] text-[#F6F5EF] dark:border-[#78977B] dark:bg-[#78977B] dark:text-[#0D1611]'
+                  : 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-[#343B35] dark:text-[#F2F0E8]'
               }`}
             >
-              <History className="w-3.5 h-3.5 shrink-0" />
-              <span className="tabular-nums">Saved Chats ({savedSessions.length})</span>
+              <History className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Saved Chats ({savedSessions.length})</span>
             </button>
           </div>
         </div>
       </section>
 
-      {/* 2. Unified Sanctuary Conversation Surface */}
+      {/* 2. Specialist Focus Selector */}
+      <div
+        role="group"
+        aria-label="Conversation focus"
+        className="flex items-center gap-2 overflow-x-auto pb-1"
+      >
+        {FOCUS_MODES.map((mode) => {
+          const active = selectedFocus === mode.id;
+          return (
+            <button
+              key={mode.id}
+              type="button"
+              onClick={() => setSelectedFocus(mode.id)}
+              className={`min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
+                active
+                  ? 'bg-[#284B38] text-[#F6F5EF] dark:bg-[#78977B] dark:text-[#0D1611]'
+                  : 'border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] text-[#525F54] dark:text-[#A9B7AA] hover:text-[#343B35] dark:hover:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
+              }`}
+            >
+              {mode.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {/* 3. Conversation Workspace */}
       <section
-        aria-label="Sanctuary conversation"
+        aria-label="Sage Sanctuary conversation"
         className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] overflow-hidden"
       >
-        {/* Focus Mode Selector */}
-        {!showSavedChats && (
-          <div className="px-4 py-2.5 sm:px-5 border-b border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] flex items-center gap-1.5 overflow-x-auto">
-            {FOCUS_MODES.map((mode) => {
-              const active = selectedFocus === mode.id;
-              return (
-                <button
-                  key={mode.id}
-                  type="button"
-                  onClick={() => setSelectedFocus(mode.id)}
-                  className={`min-h-[44px] px-3.5 py-2 rounded-full text-xs font-semibold whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
-                    active
-                      ? 'bg-[#284B38] dark:bg-[#78977B] text-[#F6F5EF] dark:text-[#0D1611]'
-                      : 'text-[#525F54] dark:text-[#A9B7AA] hover:text-[#343B35] dark:hover:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
-                  }`}
-                >
-                  {mode.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-
         {showSavedChats ? (
           <div className="p-4 sm:p-6 space-y-4 bg-[#F6F5EF] dark:bg-[#0D1611]">
-            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#DEDCCF] dark:border-[#24352B]">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3.5 border-b border-[#DEDCCF] dark:border-[#24352B]">
               <div>
-                <h3 className="font-[family-name:var(--font-botanical)] text-base sm:text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                <h3 className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]">
                   Saved Sanctuary Conversations
                 </h3>
                 <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
                   Revisit earlier talks anytime or continue them in the thread.
                 </p>
               </div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {isOnline && sageAuthState === 'verified' && (
                   <button
                     type="button"
                     disabled={savedChatsRefreshing}
                     onClick={onRefreshSavedChats}
-                    className="min-h-[44px] px-3.5 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                    className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] inline-flex items-center gap-1.5 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
                     <RefreshCw
                       className={`w-3.5 h-3.5 ${savedChatsRefreshing ? 'animate-spin' : ''}`}
+                      aria-hidden="true"
                     />
                     <span>{savedChatsRefreshing ? 'Refreshing...' : 'Refresh'}</span>
                   </button>
@@ -618,7 +630,7 @@ export function SageSanctuaryView({
                 <button
                   type="button"
                   onClick={() => setShowSavedChats(false)}
-                  className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                  className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   Back to Chat
                 </button>
@@ -626,18 +638,23 @@ export function SageSanctuaryView({
             </div>
 
             {!isOnline ? (
-              <div className="rounded-2xl border border-[#B6985A]/50 bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 flex items-start gap-3">
-                <WifiOff className="w-4 h-4 text-[#7E622B] dark:text-[#DBC189] shrink-0 mt-0.5" />
-                <div className="text-xs text-[#343B35] dark:text-[#F2F0E8]">
-                  <div className="font-semibold">Internet connection needed</div>
-                  <p className="mt-0.5 text-[#525F54] dark:text-[#A9B7AA]">
+              <div className="rounded-2xl border border-[#B6985A]/50 bg-[#FAF9F5] dark:bg-[#132018] p-4 flex items-start gap-3">
+                <WifiOff
+                  className="w-4 h-4 text-[#7E622B] dark:text-[#DBC189] shrink-0 mt-0.5"
+                  aria-hidden="true"
+                />
+                <div className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                  <div className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                    Internet connection needed
+                  </div>
+                  <p className="mt-0.5">
                     Reconnect to load your saved Sage conversations.
                   </p>
                 </div>
               </div>
             ) : sageAuthState !== 'verified' ? (
               <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <span className="text-xs text-[#525F54] dark:text-[#DDE3DC]">
+                <span className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
                   Sign in with a verified account to view saved chats across visits.
                 </span>
                 {sageAuthState === 'signin' ? (
@@ -665,7 +682,7 @@ export function SageSanctuaryView({
                 </p>
               </div>
             ) : (
-              <div className="space-y-2.5 max-h-[60vh] overflow-y-auto pr-1">
+              <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
                 {savedSessions.map((session) => {
                   const isExpanded = expandedSessionId === session.sessionId;
                   return (
@@ -679,11 +696,11 @@ export function SageSanctuaryView({
                         onClick={() =>
                           setExpandedSessionId(isExpanded ? null : session.sessionId)
                         }
-                        className="w-full min-h-[56px] px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-[#ECEAE0]/60 dark:hover:bg-[#1E2C23]/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                        className="w-full min-h-[54px] px-4 py-3 text-left flex items-center justify-between gap-3 hover:bg-[#ECEAE0]/55 dark:hover:bg-[#1E2C23]/60 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       >
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
-                            <span className="font-semibold text-[#284B38] dark:text-[#A8C2AA]">
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA] font-mono tabular-nums">
+                            <span className="font-semibold font-sans text-[#284B38] dark:text-[#A8C2AA]">
                               {formatDateShort(session.dateKey)}
                             </span>
                             <span aria-hidden="true">·</span>
@@ -701,24 +718,30 @@ export function SageSanctuaryView({
                           </div>
                         </div>
                         {isExpanded ? (
-                          <ChevronUp className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] shrink-0" />
+                          <ChevronUp className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] shrink-0" aria-hidden="true" />
                         ) : (
-                          <ChevronDown className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] shrink-0" />
+                          <ChevronDown className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] shrink-0" aria-hidden="true" />
                         )}
                       </button>
 
                       {isExpanded && (
-                        <div className="border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-4 space-y-3">
+                        <div className="border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-4 space-y-2.5">
                           {session.messages.map((m) => (
                             <div
                               key={m.id}
-                              className={`rounded-2xl px-4 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-line ${
+                              className={`rounded-2xl px-4 py-2.5 text-xs leading-relaxed whitespace-pre-line ${
                                 m.role === 'user'
-                                  ? 'ml-6 sm:ml-10 bg-[#284B38] dark:bg-[#244634] text-[#F6F5EF] rounded-tr-sm'
-                                  : 'mr-4 sm:mr-8 border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] text-[#343B35] dark:text-[#DDE3DC] rounded-tl-sm'
+                                  ? 'ml-6 sm:ml-10 bg-[#284B38] dark:bg-[#1F3C2C] text-[#F6F5EF] rounded-tr-sm'
+                                  : 'mr-4 sm:mr-8 border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] text-[#343B35] dark:text-[#F2F0E8] rounded-tl-sm'
                               }`}
                             >
-                              <div className="text-[11px] font-mono tabular-nums opacity-75 mb-1">
+                              <div
+                                className={`text-[10px] mb-0.5 font-semibold tabular-nums ${
+                                  m.role === 'user'
+                                    ? 'text-[#DFEADF]/85'
+                                    : 'text-[#525F54] dark:text-[#A9B7AA]'
+                                }`}
+                              >
                                 {m.role === 'user' ? 'You' : 'Sage'} · {m.timestamp}
                               </div>
                               <div>{m.text}</div>
@@ -735,7 +758,7 @@ export function SageSanctuaryView({
                                 );
                                 setShowSavedChats(false);
                               }}
-                              className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                              className="min-h-[44px] px-4 py-2 rounded-full border border-[#284B38]/35 dark:border-[#78977B]/45 bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-[#284B38] dark:text-[#A8C2AA] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                             >
                               Continue in Chat
                             </button>
@@ -750,57 +773,60 @@ export function SageSanctuaryView({
           </div>
         ) : (
           <>
-            {/* Scrollable Conversation Feed */}
-            <div className="bg-[#F6F5EF] dark:bg-[#0D1611] px-4 sm:px-6 py-4 sm:py-5 space-y-4 min-h-[280px] max-h-[60vh] sm:max-h-[540px] overflow-y-auto">
-              {chatMessages.length > 0 && (
-                <div className="flex items-center justify-between gap-2 text-xs text-[#525F54] dark:text-[#A9B7AA] pb-1 border-b border-[#DEDCCF]/60 dark:border-[#24352B]/70">
-                  <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
-                    <Clock className="w-3.5 h-3.5 text-[#78977B] dark:text-[#A8C2AA] shrink-0" />
-                    {chatLoading
-                      ? 'Sage is replying'
-                      : draft.trim().length > 0 || isRecording || isTranscribing
-                      ? 'Writing...'
-                      : `Auto-saves in ${formatIdleCountdown(remainingIdleMs)}`}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const now = Date.now();
-                      setKeepOpenUntilOffsetMs(now);
-                      setNowMs(now);
-                    }}
-                    className="min-h-[44px] px-2 -my-2 inline-flex items-center text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-md"
-                  >
-                    Keep Open
-                  </button>
-                </div>
-              )}
+            {chatMessages.length > 0 && (
+              <div className="px-4 sm:px-6 pt-3 pb-1 flex items-center justify-between gap-2 text-xs text-[#525F54] dark:text-[#A9B7AA] bg-[#F6F5EF] dark:bg-[#0D1611] border-b border-[#DEDCCF]/70 dark:border-[#24352B]">
+                <span className="inline-flex items-center gap-1.5 font-mono tabular-nums">
+                  <Clock
+                    className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA] shrink-0"
+                    aria-hidden="true"
+                  />
+                  {chatLoading
+                    ? 'Sage is replying'
+                    : draft.trim().length > 0 || isRecording || isTranscribing
+                    ? 'Writing...'
+                    : `Auto-saves in ${formatIdleCountdown(remainingIdleMs)}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const now = Date.now();
+                    setKeepOpenUntilOffsetMs(now);
+                    setNowMs(now);
+                  }}
+                  className="min-h-[44px] px-3 rounded-full text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                >
+                  Keep Open
+                </button>
+              </div>
+            )}
 
+            {/* Calm Scrollable Conversation Canvas */}
+            <div className="bg-[#F6F5EF] dark:bg-[#0D1611] px-4 sm:px-6 py-5 space-y-4 min-h-[290px] max-h-[520px] overflow-y-auto">
               {chatMessages.length === 0 ? (
                 <div className="space-y-5">
-                  <div className="flex items-start gap-3 max-w-[92%] sm:max-w-[85%]">
+                  <div className="flex items-start gap-3 max-w-[92%]">
                     <img
                       src={SAGE_PORTRAIT_IMAGE.src}
                       alt="Sage"
                       referrerPolicy="no-referrer"
-                      className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0 mt-0.5"
+                      className="w-9 h-9 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0 mt-0.5"
                     />
-                    <div className="rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 sm:px-5 sm:py-4 text-xs sm:text-sm text-[#343B35] dark:text-[#DDE3DC] leading-relaxed">
+                    <div className="rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 sm:px-5 sm:py-4 text-xs sm:text-sm text-[#343B35] dark:text-[#F2F0E8] leading-relaxed">
                       <p>{getSageSanctuaryWelcome(telemetry.preferredName, telemetry.age)}</p>
                     </div>
                   </div>
 
-                  {/* Starter Prompts */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:pl-12">
+                  {/* Topic Starter Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pl-0 sm:pl-12">
                     {topicStarters.map((starter) => (
                       <button
                         key={starter.id}
                         type="button"
                         disabled={chatLoading}
                         onClick={() => submitPrompt(starter.prompt)}
-                        className="min-h-[64px] rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] hover:border-[#78977B] hover:bg-[#ECEAE0]/50 dark:hover:bg-[#1E2C23] px-4 py-3.5 text-left space-y-1 transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                        className="group min-h-[84px] text-left rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] hover:border-[#78977B] hover:bg-[#ECEAE0]/45 dark:hover:bg-[#1E2C23] px-4 py-3.5 space-y-1 transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       >
-                        <div className="font-[family-name:var(--font-botanical)] text-sm font-medium text-[#284B38] dark:text-[#F2F0E8]">
+                        <div className="font-[family-name:var(--font-botanical)] text-sm sm:text-base font-medium text-[#343B35] dark:text-[#F2F0E8] group-hover:text-[#284B38] dark:group-hover:text-[#A8C2AA] transition-colors">
                           {starter.title}
                         </div>
                         <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] line-clamp-2 leading-relaxed">
@@ -819,14 +845,14 @@ export function SageSanctuaryView({
                   if (isUser) {
                     return (
                       <div key={msg.id} className="flex justify-end">
-                        <div className="max-w-[86%] sm:max-w-[76%] rounded-2xl rounded-tr-sm bg-[#284B38] dark:bg-[#244634] text-[#F6F5EF] px-4 py-3 text-xs sm:text-sm leading-relaxed">
+                        <div className="max-w-[86%] sm:max-w-[76%] rounded-2xl rounded-tr-sm bg-[#284B38] dark:bg-[#1F3C2C] text-[#F6F5EF] px-4 py-3 text-xs sm:text-sm leading-relaxed">
                           {msg.attachmentLabel && (
-                            <div className="mb-1 text-[11px] text-[#DCE4DB] font-medium">
+                            <div className="mb-1 text-[11px] text-[#DFEADF] font-medium">
                               Photo attached · {msg.attachmentLabel}
                             </div>
                           )}
                           <div className="whitespace-pre-line">{msg.text}</div>
-                          <div className="mt-1.5 text-[11px] font-mono tabular-nums text-[#DCE4DB]/80 text-right">
+                          <div className="mt-1.5 text-[10px] text-[#DFEADF]/80 text-right font-mono tabular-nums">
                             {msg.timestamp}
                           </div>
                         </div>
@@ -845,9 +871,9 @@ export function SageSanctuaryView({
                         referrerPolicy="no-referrer"
                         className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0 mt-0.5"
                       />
-                      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3 sm:px-5 sm:py-3.5 text-xs sm:text-sm text-[#343B35] dark:text-[#DDE3DC] leading-relaxed">
+                      <div className="min-w-0 flex-1 rounded-2xl rounded-tl-sm border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3 sm:px-5 sm:py-3.5 text-xs sm:text-sm text-[#343B35] dark:text-[#F2F0E8] leading-relaxed">
                         <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <span className="text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA] truncate">
+                          <span className="text-[11px] text-[#525F54] dark:text-[#A9B7AA] font-semibold tabular-nums">
                             {msg.agentLabel ? `Sage · ${msg.agentLabel}` : 'Sage'} · {msg.timestamp}
                           </span>
                           <button
@@ -857,14 +883,14 @@ export function SageSanctuaryView({
                             }}
                             disabled={isLoadingThisAudio}
                             aria-label={isPlayingThis ? 'Stop voice playback' : 'Listen to Sage reply'}
-                            className="min-h-[44px] px-3 py-1.5 -my-1.5 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[11px] font-semibold text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                            className="min-h-[44px] px-3.5 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] inline-flex items-center gap-1.5 shrink-0 disabled:opacity-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                           >
                             {isLoadingThisAudio ? (
                               <SageLoadingMotion variant="compact" className="w-3.5 h-3.5" />
                             ) : isPlayingThis ? (
-                              <Square className="w-3 h-3 text-[#8F3F3F] dark:text-[#E2A9A9]" />
+                              <Square className="w-3 h-3 text-[#8F3F3F] dark:text-[#E2A9A9]" aria-hidden="true" />
                             ) : (
-                              <Volume2 className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA]" />
+                              <Volume2 className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
                             )}
                             <span>
                               {isLoadingThisAudio ? 'Loading...' : isPlayingThis ? 'Stop' : 'Listen'}
@@ -876,7 +902,7 @@ export function SageSanctuaryView({
 
                         {msg.proposedActions && msg.proposedActions.length > 0 && (
                           <div className="mt-3 pt-3 border-t border-[#DEDCCF] dark:border-[#24352B] space-y-2">
-                            <div className="text-[11px] font-semibold text-[#525F54] dark:text-[#A9B7AA]">
+                            <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
                               Quick Actions
                             </div>
                             <div className="flex flex-wrap gap-2">
@@ -887,17 +913,17 @@ export function SageSanctuaryView({
                                     key={action.id}
                                     type="button"
                                     onClick={() => handleTapProposedAction(action)}
-                                    className={`min-h-[44px] px-4 py-2 rounded-full border text-left transition-colors inline-flex items-center gap-1.5 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
+                                    className={`min-h-[44px] px-4 py-2 rounded-full border text-left transition-colors inline-flex items-center gap-2 text-xs font-semibold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
                                       isDone
-                                        ? 'border-[#78977B] bg-[#E6EFE6] dark:bg-[#1E3125] text-[#284B38] dark:text-[#A8C2AA]'
+                                        ? 'border-[#78977B]/60 bg-[#E6EFE6] dark:bg-[#1E3125] text-[#284B38] dark:text-[#A8C2AA]'
                                         : 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:border-[#78977B] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
                                     }`}
                                     title={action.description || action.buttonLabel}
                                   >
                                     {isDone ? (
-                                      <Check className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA] shrink-0" />
+                                      <Check className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA] shrink-0" aria-hidden="true" />
                                     ) : (
-                                      <Compass className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA] shrink-0" />
+                                      <Compass className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA] shrink-0" aria-hidden="true" />
                                     )}
                                     <span>
                                       {isDone ? `${action.buttonLabel} · Done` : action.buttonLabel}
@@ -918,10 +944,10 @@ export function SageSanctuaryView({
                                 href={src.uri}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="min-h-[44px] px-1.5 py-2 rounded-md inline-flex items-center gap-1 text-[#284B38] dark:text-[#A8C2AA] hover:underline max-w-[220px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                                className="inline-flex items-center gap-1 py-1 text-[#284B38] dark:text-[#A8C2AA] hover:underline max-w-[210px] truncate"
                               >
                                 <span className="truncate">{src.title}</span>
-                                <ExternalLink className="w-3 h-3 shrink-0" />
+                                <ExternalLink className="w-3 h-3 shrink-0" aria-hidden="true" />
                               </a>
                             ))}
                           </div>
@@ -933,7 +959,7 @@ export function SageSanctuaryView({
               )}
 
               {chatLoading && (
-                <div className="flex items-start gap-3 max-w-[88%]">
+                <div className="flex items-start gap-2.5 max-w-[88%]">
                   <img
                     src={SAGE_PORTRAIT_IMAGE.src}
                     alt=""
@@ -954,14 +980,14 @@ export function SageSanctuaryView({
 
             {/* Notices / Errors / Photo Preview */}
             {(mediaNotice || chatError || attachedPhoto) && (
-              <div className="px-4 py-3 sm:px-5 space-y-2.5 border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018]">
+              <div className="px-4 sm:px-6 py-3 space-y-2.5 border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018]">
                 {mediaNotice && (
-                  <div className="rounded-xl border border-[#B6985A]/50 bg-[#F6F5EF] dark:bg-[#0D1611] px-3.5 py-2 text-xs text-[#7E622B] dark:text-[#DBC189] flex items-center justify-between gap-2">
+                  <div className="rounded-2xl border border-[#B6985A]/50 bg-[#F6F5EF] dark:bg-[#0D1611] px-4 py-2 text-xs text-[#7E622B] dark:text-[#DBC189] flex items-center justify-between gap-2">
                     <span>{mediaNotice}</span>
                     <button
                       type="button"
                       onClick={() => setMediaNotice(null)}
-                      className="min-h-[44px] min-w-[44px] -my-1.5 -mr-1.5 rounded-full flex items-center justify-center hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                      className="min-h-[44px] min-w-[44px] -mr-2 rounded-full inline-flex items-center justify-center hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       aria-label="Dismiss notice"
                     >
                       <X className="w-4 h-4" />
@@ -970,11 +996,8 @@ export function SageSanctuaryView({
                 )}
 
                 {chatError && (
-                  <div
-                    role="alert"
-                    className="rounded-xl border border-[#B87B7B]/55 bg-[#F6F5EF] dark:bg-[#0D1611] px-3.5 py-2.5 text-xs text-[#8F3F3F] dark:text-[#E2A9A9] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
-                  >
-                    <span>{chatError}</span>
+                  <div className="rounded-2xl border border-[#B87B7B]/55 bg-[#F6F5EF] dark:bg-[#0D1611] px-4 py-3 text-xs text-[#8F3F3F] dark:text-[#E2A9A9] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <span role="alert">{chatError}</span>
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       {sageAuthState === 'signin' && (
                         <button
@@ -1001,7 +1024,7 @@ export function SageSanctuaryView({
                           onClick={() => onSendMessage(lastSentMessage, lastSentOptions)}
                           className="min-h-[44px] px-4 py-2 rounded-full border border-[#B87B7B]/55 font-semibold hover:bg-[#F4E8E8] dark:hover:bg-[#2D1F1F] disabled:opacity-50 inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                         >
-                          <RotateCcw className="w-3.5 h-3.5" />
+                          <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                           <span>Retry</span>
                         </button>
                       )}
@@ -1010,9 +1033,9 @@ export function SageSanctuaryView({
                 )}
 
                 {attachedPhoto && (
-                  <div className="rounded-xl border border-[#78977B]/55 bg-[#F6F5EF] dark:bg-[#0D1611] px-3.5 py-2 flex items-center justify-between gap-2 text-xs text-[#284B38] dark:text-[#A8C2AA]">
+                  <div className="rounded-2xl border border-[#78977B]/50 bg-[#F6F5EF] dark:bg-[#0D1611] px-4 py-2 flex items-center justify-between gap-2 text-xs text-[#284B38] dark:text-[#A8C2AA]">
                     <div className="flex items-center gap-2 min-w-0">
-                      <Camera className="w-4 h-4 shrink-0" />
+                      <Camera className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span className="truncate font-medium">
                         Photo ready: {attachedPhoto.name || 'Attached image'}
                       </span>
@@ -1020,7 +1043,7 @@ export function SageSanctuaryView({
                     <button
                       type="button"
                       onClick={() => setAttachedPhoto(null)}
-                      className="min-h-[44px] min-w-[44px] -my-1.5 -mr-1.5 rounded-full flex items-center justify-center hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                      className="min-h-[44px] min-w-[44px] -mr-2 rounded-full inline-flex items-center justify-center hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       aria-label="Remove attached photo"
                     >
                       <X className="w-4 h-4" />
@@ -1030,103 +1053,99 @@ export function SageSanctuaryView({
               </div>
             )}
 
-            {/* Bottom Composer */}
-            <form
-              onSubmit={handleChatSubmit}
-              className="p-3 sm:p-4 border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] flex items-center gap-2"
-            >
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(e) => {
-                  void handlePhotoChange(e);
-                }}
-                className="hidden"
-              />
+            {/* Calm Bottom Composer */}
+            <div className="p-3 sm:p-4 border-t border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018]">
+              <form onSubmit={handleChatSubmit} className="flex items-center gap-2">
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  onChange={(e) => {
+                    void handlePhotoChange(e);
+                  }}
+                  className="hidden"
+                />
 
-              <button
-                type="button"
-                onClick={() => photoInputRef.current?.click()}
-                disabled={chatLoading || isRecording || isTranscribing}
-                aria-label="Attach photo"
-                title="Attach photo"
-                className="min-h-[44px] min-w-[44px] rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-              >
-                <Camera className="w-4 h-4" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  disabled={chatLoading || isRecording || isTranscribing}
+                  aria-label="Attach photo"
+                  title="Attach photo"
+                  className="min-h-[44px] min-w-[44px] rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-45 flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                >
+                  <Camera className="w-4 h-4" aria-hidden="true" />
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  void handleToggleVoiceRecord();
-                }}
-                disabled={chatLoading || isTranscribing}
-                aria-label={isRecording ? 'Stop voice recording' : 'Record voice question'}
-                title={isRecording ? 'Stop recording' : 'Voice question'}
-                className={`min-h-[44px] min-w-[44px] rounded-full border flex items-center justify-center shrink-0 transition-colors disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
-                  isRecording
-                    ? 'border-[#8F3F3F] bg-[#8F3F3F] text-[#F6F5EF]'
-                    : 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
-                }`}
-              >
-                {isTranscribing ? (
-                  <SageLoadingMotion variant="compact" />
-                ) : isRecording ? (
-                  <MicOff className="w-4 h-4" />
-                ) : (
-                  <Mic className="w-4 h-4" />
-                )}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void handleToggleVoiceRecord();
+                  }}
+                  disabled={chatLoading || isTranscribing}
+                  aria-label={isRecording ? 'Stop voice recording' : 'Record voice question'}
+                  title={isRecording ? 'Stop recording' : 'Voice question'}
+                  className={`min-h-[44px] min-w-[44px] rounded-full border flex items-center justify-center shrink-0 transition-colors disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
+                    isRecording
+                      ? 'border-[#8F3F3F] bg-[#8F3F3F] text-[#F6F5EF]'
+                      : 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
+                  }`}
+                >
+                  {isTranscribing ? (
+                    <SageLoadingMotion variant="compact" />
+                  ) : isRecording ? (
+                    <MicOff className="w-4 h-4" aria-hidden="true" />
+                  ) : (
+                    <Mic className="w-4 h-4" aria-hidden="true" />
+                  )}
+                </button>
 
-              <input
-                type="text"
-                value={draft}
-                onChange={(e) => {
-                  setDraft(e.target.value);
-                  setKeepOpenUntilOffsetMs(Date.now());
-                  setNowMs(Date.now());
-                  if (chatError) {
-                    onClearChatError();
+                <input
+                  type="text"
+                  value={draft}
+                  onChange={(e) => {
+                    setDraft(e.target.value);
+                    setKeepOpenUntilOffsetMs(Date.now());
+                    setNowMs(Date.now());
+                    if (chatError) {
+                      onClearChatError();
+                    }
+                  }}
+                  placeholder={
+                    isRecording
+                      ? 'Listening...'
+                      : isTranscribing
+                      ? 'Transcribing voice...'
+                      : 'Ask Sage about Terra Daily or anything on your mind...'
                   }
-                }}
-                placeholder={
-                  isRecording
-                    ? 'Listening...'
-                    : isTranscribing
-                    ? 'Transcribing voice...'
-                    : 'Ask Sage about Terra Daily or anything on your mind...'
-                }
-                aria-label="Ask Sage anything"
-                className="flex-1 min-w-0 min-h-[44px] px-4 py-2 text-xs sm:text-sm rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#8D9A8E] dark:placeholder:text-[#78977B]/70 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
-              />
+                  aria-label="Ask Sage anything"
+                  className="flex-1 min-w-0 min-h-[44px] px-4 py-2 text-xs sm:text-sm rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#525F54]/75 dark:placeholder:text-[#A9B7AA]/75 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
+                />
 
-              <button
-                type="submit"
-                disabled={
-                  chatLoading ||
-                  isRecording ||
-                  isTranscribing ||
-                  (!draft.trim() && !attachedPhoto)
-                }
-                aria-label="Send question to Sage"
-                className="min-h-[44px] min-w-[44px] sm:px-5 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] disabled:opacity-45 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-              >
-                <Send className="w-4 h-4" />
-                <span className="hidden sm:inline">Send</span>
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  disabled={
+                    chatLoading ||
+                    isRecording ||
+                    isTranscribing ||
+                    (!draft.trim() && !attachedPhoto)
+                  }
+                  aria-label="Send question to Sage"
+                  className="min-h-[44px] min-w-[44px] px-4 sm:px-5 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] disabled:opacity-45 text-xs sm:text-sm font-semibold flex items-center justify-center gap-1.5 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                >
+                  <Send className="w-4 h-4" aria-hidden="true" />
+                  <span className="hidden sm:inline">Send</span>
+                </button>
+              </form>
+            </div>
           </>
         )}
       </section>
 
-      {/* 3. Quick Shortcuts Across Terra Daily */}
-      <section
-        aria-label="Jump anywhere in Terra Daily"
-        className="border-t border-[#DEDCCF] dark:border-[#24352B] pt-6 space-y-3"
-      >
+      {/* 4. Quick Shortcuts to Any Terra Daily Space */}
+      <section aria-label="Jump anywhere in Terra Daily" className="space-y-3 pt-1">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="font-[family-name:var(--font-botanical)] text-base sm:text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+          <h3 className="font-[family-name:var(--font-botanical)] text-base sm:text-lg font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]">
             Jump Anywhere in Terra Daily
           </h3>
           <span className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
@@ -1142,7 +1161,7 @@ export function SageSanctuaryView({
                 key={dest.id}
                 type="button"
                 onClick={() => onNavigateTab(dest.id)}
-                className="min-h-[52px] px-3 py-2.5 rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] hover:border-[#78977B] hover:bg-[#ECEAE0]/60 dark:hover:bg-[#1E2C23] flex items-center gap-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                className="min-h-[52px] px-3.5 py-2.5 rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] hover:border-[#78977B] hover:bg-[#ECEAE0]/55 dark:hover:bg-[#1E2C23] flex items-center gap-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
                 <img
                   src={img.src}
@@ -1159,11 +1178,16 @@ export function SageSanctuaryView({
         </div>
       </section>
 
-      {/* 4. Friendly Care Note */}
+      {/* 5. Understated Friendly Care Note */}
       <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] px-4 py-3.5 sm:px-5 flex items-start gap-3">
-        <HeartPulse className="w-4 h-4 text-[#78977B] dark:text-[#A8C2AA] shrink-0 mt-0.5" />
+        <HeartPulse
+          className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA] shrink-0 mt-0.5"
+          aria-hidden="true"
+        />
         <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
-          <span className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">Friendly Care Note: </span>
+          <span className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+            Friendly Care Note:{' '}
+          </span>
           {getAgeAudienceTier(telemetry.age) === 'child'
             ? 'Sage loves answering everyday questions and helping you learn! For any body pain or feeling unwell, please always tell a parent, guardian, or doctor right away.'
             : 'Ask Sage freely about anything in Terra Daily or everyday life. For medical symptoms, pain, or health concerns, please always check in with a doctor or qualified healthcare professional.'}

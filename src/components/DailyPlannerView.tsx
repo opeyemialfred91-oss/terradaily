@@ -1,6 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlarmClock,
+  ArrowLeft,
+  ArrowUpRight,
   Bell,
   CheckCircle2,
   Circle,
@@ -19,7 +21,7 @@ import {
 } from 'lucide-react';
 import { formatDateShort, formatDuration } from '../lib/formatters';
 import { getIsoWeekKey } from '../lib/seedData';
-import { SAGE_PORTRAIT_IMAGE } from '../lib/toolImages';
+import { SAGE_PORTRAIT_IMAGE, TOOL_IMAGES } from '../lib/toolImages';
 import { GeoCityResult, searchWeatherCities } from '../services/weatherService';
 import {
   DailySnapshot,
@@ -33,11 +35,7 @@ import {
   WellnessProfile,
 } from '../types/telemetry';
 import { GuidedSettingsHelp, inferHelpTopicFromMessage } from './GuidedSettingsHelp';
-import {
-  ToolSpaceItem,
-  ToolSpaceLauncherGrid,
-  ToolSpaceShell,
-} from './ToolSpaceGrid';
+import { SageLoadingMotion } from './SageLoadingMotion';
 
 export type PlannerToolSpace = 'tasks' | 'goals' | 'affirmation' | 'weather' | 'rest';
 
@@ -76,6 +74,13 @@ interface DailyPlannerViewProps {
   onRefreshWeatherAndNotify: () => void;
   onOpenGearPicks?: () => void;
   focusRequest?: { space: PlannerToolSpace | null; nonce: number } | null;
+}
+
+interface PlannerSpaceMeta {
+  id: PlannerToolSpace;
+  title: string;
+  description: string;
+  statText: string;
 }
 
 export function DailyPlannerView({
@@ -139,10 +144,12 @@ export function DailyPlannerView({
   const [cityQuery, setCityQuery] = useState('');
   const [cityResults, setCityResults] = useState<GeoCityResult[]>([]);
   const [searchingCity, setSearchingCity] = useState(false);
+  const [citySearchNotice, setCitySearchNotice] = useState<string | null>(null);
   const [affirmationDraft, setAffirmationDraft] = useState(
     settings.dailyAffirmation ?? ''
   );
   const [affirmationSaved, setAffirmationSaved] = useState(false);
+  const affirmationTimerRef = useRef<number | null>(null);
   const [goalProgressDrafts, setGoalProgressDrafts] = useState<
     Record<string, number>
   >({});
@@ -156,6 +163,14 @@ export function DailyPlannerView({
       setActiveSpace(focusRequest.space);
     }
   }, [focusRequest]);
+
+  useEffect(() => {
+    return () => {
+      if (affirmationTimerRef.current !== null) {
+        window.clearTimeout(affirmationTimerRef.current);
+      }
+    };
+  }, []);
 
   const dayTasks = useMemo(
     () =>
@@ -171,7 +186,6 @@ export function DailyPlannerView({
   );
   const nextPendingTask = pendingTasks[0] ?? null;
 
-  // Longest consecutive screen-active hours in the 24h snapshot
   const longestHourlyStreak = useMemo(() => {
     let best = 0;
     let cur = 0;
@@ -210,13 +224,23 @@ export function DailyPlannerView({
 
   const handleCitySearch = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (cityQuery.trim().length < 2) return;
+    const trimmed = cityQuery.trim();
+    if (trimmed.length < 2) {
+      setCityResults([]);
+      setCitySearchNotice('Enter at least 2 characters to search for a city.');
+      return;
+    }
+    setCitySearchNotice(null);
     setSearchingCity(true);
     try {
-      const results = await searchWeatherCities(cityQuery);
+      const results = await searchWeatherCities(trimmed);
       setCityResults(results);
+      if (results.length === 0) {
+        setCitySearchNotice(`No cities found matching "${trimmed}". Try a nearby town or city.`);
+      }
     } catch {
       setCityResults([]);
+      setCitySearchNotice('Could not look up cities right now. Check your connection and try again.');
     } finally {
       setSearchingCity(false);
     }
@@ -266,52 +290,42 @@ export function DailyPlannerView({
     setGoalNotes('');
   };
 
-  const plannerSpaces: ToolSpaceItem<PlannerToolSpace>[] = useMemo(
+  const plannerSpaces: PlannerSpaceMeta[] = useMemo(
     () => [
       {
         id: 'tasks',
         title: 'Tasks & Alarms',
         description:
-          'Add what you need to get done today and choose when an alarm should remind you.',
+          'Schedule what matters today and arm chime alerts at exact times.',
         statText: `${pendingTasks.length} left`,
-        artwork: 'tasks',
-        tone: 'emerald',
       },
       {
         id: 'goals',
         title: 'Monthly & Yearly Goals',
         description:
-          'Set bigger monthly or yearly targets, move your progress bar, or ask Sage when stuck.',
+          'Track multi-week targets, adjust progress, or ask Sage when blocked.',
         statText: `${activeGoalsCount} active`,
-        artwork: 'goals',
-        tone: 'indigo',
       },
       {
         id: 'affirmation',
         title: 'Words of Affirmation',
         description:
-          'Write a short note for yourself today and pick where it shows up on your device.',
-        statText: settings.dailyAffirmation?.trim() ? 'Set today' : 'Open',
-        artwork: 'affirmation',
-        tone: 'amber',
+          'Write a calm daily note and choose Home widget or lock-screen visibility.',
+        statText: settings.dailyAffirmation?.trim() ? 'Set today' : 'Write note',
       },
       {
         id: 'weather',
         title: 'Weather & City',
         description:
-          'Check local rain and UV updates, switch cities, or turn on your GPS forecast.',
-        statText: weather ? `${weather.temperatureC}°C` : 'Live GPS',
-        artwork: 'weather',
-        tone: 'sky',
+          'Check rain and UV advisories, switch cities, or refresh GPS weather.',
+        statText: weather ? `${weather.temperatureC}°C` : profile.weatherCity,
       },
       {
         id: 'rest',
         title: 'Screen Rest Guard',
         description:
-          'Keep an eye on long screen stretches and reset the timer whenever you step away.',
-        statText: `${restPct}%`,
-        artwork: 'rest',
-        tone: restAdvised ? 'rose' : 'emerald',
+          'Watch continuous screen stretches and reset whenever you take a break.',
+        statText: restAdvised ? `${restPct}% · Rest Advised` : `${restPct}%`,
       },
     ],
     [
@@ -319,6 +333,7 @@ export function DailyPlannerView({
       activeGoalsCount,
       settings.dailyAffirmation,
       weather,
+      profile.weatherCity,
       restPct,
       restAdvised,
     ]
@@ -334,16 +349,52 @@ export function DailyPlannerView({
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const renderSpaceIcon = (id: PlannerToolSpace) => {
+    switch (id) {
+      case 'tasks':
+        return <AlarmClock className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />;
+      case 'goals':
+        return <Target className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />;
+      case 'affirmation':
+        return <Sparkles className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />;
+      case 'weather':
+        return weather?.needsUmbrella ? (
+          <Umbrella className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
+        ) : (
+          <Sun className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
+        );
+      case 'rest':
+        return (
+          <Coffee
+            className={`w-4 h-4 ${
+              restAdvised
+                ? 'text-[#8F3F3F] dark:text-[#E2A9A9]'
+                : 'text-[#284B38] dark:text-[#A8C2AA]'
+            }`}
+            aria-hidden="true"
+          />
+        );
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 text-balance">
-            Plans, Goals &amp; Weather
-          </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+    <div className="max-w-5xl mx-auto space-y-6 animate-terra-fade-in">
+      {/* Date & Alert Controls Row (Page H1 is provided by App.tsx) */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2 text-xs text-[#525F54] dark:text-[#A9B7AA]">
+          <span className="font-medium text-[#343B35] dark:text-[#F2F0E8]">
             {formatDateShort(selectedDate)}
-          </p>
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className="font-mono tabular-nums">{currentWeekKey}</span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {notificationPermission === 'granted'
+              ? 'Alerts active'
+              : notificationPermission === 'denied'
+              ? 'Alerts blocked'
+              : 'Alerts muted'}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -352,18 +403,18 @@ export function DailyPlannerView({
               <button
                 type="button"
                 onClick={onRequestNotificationPermission}
-                className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md text-xs font-medium text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
-                <Bell className="w-3.5 h-3.5 text-emerald-500" />
+                <Bell className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
                 <span>Enable Browser Notifications</span>
               </button>
             )}
           <button
             type="button"
             onClick={onTestAlarm}
-            className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md text-xs font-medium text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 whitespace-nowrap transition-colors"
+            className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
           >
-            <Volume2 className="w-3.5 h-3.5 text-sky-500" />
+            <Volume2 className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
             <span>Test Alarm Chime</span>
           </button>
         </div>
@@ -378,18 +429,20 @@ export function DailyPlannerView({
       )}
 
       {!activeSpaceMeta ? (
-        <>
-          {/* Top Daily Plan Summary */}
-          <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-2xl border border-[#DFD5BC] dark:border-emerald-800/75 bg-white/90 dark:bg-[#0D1F15]/85 backdrop-blur-md p-4 space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-semibold text-emerald-700 dark:text-emerald-300">
-                <span>Today&apos;s Tasks</span>
-                <AlarmClock className="w-4 h-4" />
+        <div className="space-y-8">
+          {/* Editorial 4-Column Overview Strip */}
+          <section
+            aria-label="Daily planning overview"
+            className="grid grid-cols-2 lg:grid-cols-4 gap-4 lg:gap-0 border-y border-[#DEDCCF] dark:border-[#24352B] py-4 lg:divide-x lg:divide-[#DEDCCF] dark:lg:divide-[#24352B]"
+          >
+            <div className="lg:pr-5 min-w-0">
+              <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+                Today&apos;s Tasks
               </div>
-              <div className="font-mono tabular-nums text-2xl font-bold text-slate-900 dark:text-slate-50">
+              <div className="mt-1 font-mono tabular-nums text-xl sm:text-2xl font-medium text-[#343B35] dark:text-[#F2F0E8]">
                 {pendingTasks.length} pending
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
+              <p className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA] truncate">
                 {nextPendingTask
                   ? `Next: ${nextPendingTask.title} (${nextPendingTask.timeHHMM})`
                   : dayTasks.length > 0
@@ -398,91 +451,252 @@ export function DailyPlannerView({
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#DFD5BC] dark:border-emerald-800/75 bg-white/90 dark:bg-[#0D1F15]/85 backdrop-blur-md p-4 space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-semibold text-indigo-700 dark:text-indigo-300">
-                <span>Long-Term Goals</span>
-                <Target className="w-4 h-4" />
+            <div className="lg:px-5 min-w-0">
+              <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+                Long-Term Goals
               </div>
-              <div className="font-mono tabular-nums text-2xl font-bold text-slate-900 dark:text-slate-50">
+              <div className="mt-1 font-mono tabular-nums text-xl sm:text-2xl font-medium text-[#343B35] dark:text-[#F2F0E8]">
                 {activeGoalsCount} active
               </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                {longTermGoals.length} monthly &amp; yearly saved · {currentWeekKey}
+              <p className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA] truncate">
+                {longTermGoals.length} monthly &amp; yearly saved
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#DFD5BC] dark:border-emerald-800/75 bg-white/90 dark:bg-[#0D1F15]/85 backdrop-blur-md p-4 space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-semibold text-amber-700 dark:text-amber-300">
-                <span>Today&apos;s Affirmation</span>
-                <Sparkles className="w-4 h-4" />
+            <div className="lg:px-5 min-w-0">
+              <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+                Affirmation
               </div>
-              <div className="text-sm font-semibold text-slate-900 dark:text-slate-50 line-clamp-2 min-h-[2.25rem]">
+              <div className="mt-1 text-xs sm:text-sm font-medium text-[#343B35] dark:text-[#F2F0E8] line-clamp-2 min-h-[2.25rem]">
                 {settings.dailyAffirmation?.trim()
                   ? `“${settings.dailyAffirmation.trim()}”`
-                  : 'No affirmation written for today'}
+                  : 'No affirmation written yet'}
               </div>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="mt-0.5 text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
                 {settings.affirmationWidgetAllowed ? 'Home widget on' : 'Home widget off'}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#DFD5BC] dark:border-emerald-800/75 bg-white/90 dark:bg-[#0D1F15]/85 backdrop-blur-md p-4 space-y-1.5">
-              <div className="flex items-center justify-between text-xs font-semibold text-sky-700 dark:text-sky-300">
-                <span>Weather &amp; Rest</span>
-                {weather?.needsUmbrella ? (
-                  <Umbrella className="w-4 h-4" />
-                ) : (
-                  <Sun className="w-4 h-4 text-amber-500" />
-                )}
+            <div className="lg:pl-5 min-w-0">
+              <div className="text-[11px] font-medium uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
+                Weather &amp; Rest
               </div>
-              <div className="font-mono tabular-nums text-2xl font-bold text-slate-900 dark:text-slate-50">
+              <div className="mt-1 font-mono tabular-nums text-xl sm:text-2xl font-medium text-[#343B35] dark:text-[#F2F0E8]">
                 {weather ? `${weather.temperatureC}°C` : '--°C'}
               </div>
               <p
-                className={`text-xs truncate ${
+                className={`mt-0.5 text-xs truncate ${
                   restAdvised
-                    ? 'text-rose-600 dark:text-rose-400 font-semibold'
-                    : 'text-slate-500 dark:text-slate-400'
+                    ? 'text-[#8F3F3F] dark:text-[#E2A9A9] font-semibold'
+                    : 'text-[#525F54] dark:text-[#A9B7AA]'
                 }`}
               >
-                {weather ? `${weather.precipProbabilityPct}% rain · ` : `${profile.weatherCity} · `}
+                {weather
+                  ? `${weather.precipProbabilityPct}% rain · `
+                  : `${profile.weatherCity} · `}
                 Screen stretch {restPct}%
               </p>
             </div>
           </section>
 
-          <ToolSpaceLauncherGrid
-            heading="Open a Planner Space"
-            subheading="Choose any box below to edit tasks, goals, affirmations, city weather, or rest breaks"
-            items={plannerSpaces}
-            onSelect={openSpace}
-          />
-        </>
+          {/* 2-Tier Native POI Directory */}
+          <section aria-label="Planner spaces" className="space-y-8">
+            {/* Tier 1: Primary Planning (Tasks & Goals) */}
+            <div className="space-y-3">
+              <h2 className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]">
+                Schedule &amp; Goals
+              </h2>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <button
+                  type="button"
+                  onClick={() => openSpace('tasks')}
+                  className="group min-h-[120px] rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] hover:border-[#78977B] dark:hover:border-[#78977B] p-5 text-left flex flex-col justify-between gap-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-10 h-10 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] flex items-center justify-center shrink-0">
+                        <AlarmClock className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-[family-name:var(--font-botanical)] text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                          Tasks &amp; Alarms
+                        </div>
+                        <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                          Add items for today and set exact alarm times
+                        </p>
+                      </div>
+                    </div>
+                    <ArrowUpRight className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#F2F0E8] shrink-0 transition-colors" aria-hidden="true" />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums text-[#284B38] dark:text-[#A8C2AA] border-t border-[#DEDCCF]/70 dark:border-[#24352B] pt-3">
+                    <span>{pendingTasks.length} left today</span>
+                    <span className="text-[#525F54] dark:text-[#A9B7AA] truncate">
+                      {nextPendingTask ? `Next ${nextPendingTask.timeHHMM}` : `${dayTasks.length} logged`}
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openSpace('goals')}
+                  className="group min-h-[120px] rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] hover:border-[#78977B] dark:hover:border-[#78977B] p-5 text-left flex flex-col justify-between gap-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-10 h-10 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] flex items-center justify-center shrink-0">
+                        <Target className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-[family-name:var(--font-botanical)] text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                          Monthly &amp; Yearly Goals
+                        </div>
+                        <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                          Set longer milestones, adjust progress, or ask Sage
+                        </p>
+                      </div>
+                    </div>
+                    <ArrowUpRight className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#F2F0E8] shrink-0 transition-colors" aria-hidden="true" />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums text-[#284B38] dark:text-[#A8C2AA] border-t border-[#DEDCCF]/70 dark:border-[#24352B] pt-3">
+                    <span>{activeGoalsCount} active</span>
+                    <span className="text-[#525F54] dark:text-[#A9B7AA]">
+                      {longTermGoals.length} saved
+                    </span>
+                  </div>
+                </button>
+              </div>
+            </div>
+
+            {/* Tier 2: Hairline Secondary Spaces (Affirmation, Weather, Rest Guard) */}
+            <div className="space-y-2">
+              <h3 className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#525F54] dark:text-[#A9B7AA]">
+                Mindset, Weather &amp; Screen Rest
+              </h3>
+              <div className="divide-y divide-[#DEDCCF] dark:divide-[#24352B] border-y border-[#DEDCCF] dark:border-[#24352B]">
+                {plannerSpaces.slice(2).map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => openSpace(item.id)}
+                    className="group w-full min-h-[68px] py-3.5 px-1 flex items-center justify-between gap-4 text-left hover:bg-[#ECEAE0]/45 dark:hover:bg-[#132018]/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <span className="w-9 h-9 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] flex items-center justify-center shrink-0">
+                        {renderSpaceIcon(item.id)}
+                      </span>
+                      <div className="min-w-0">
+                        <div className="text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                          {item.title}
+                        </div>
+                        <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] truncate sm:whitespace-normal">
+                          {item.description}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <span
+                        className={`hidden sm:inline font-mono text-xs tabular-nums ${
+                          item.id === 'rest' && restAdvised
+                            ? 'text-[#8F3F3F] dark:text-[#E2A9A9] font-semibold'
+                            : 'text-[#525F54] dark:text-[#A9B7AA]'
+                        }`}
+                      >
+                        {item.statText}
+                      </span>
+                      <ArrowUpRight className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#F2F0E8] transition-colors" aria-hidden="true" />
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </section>
+        </div>
       ) : (
-        <ToolSpaceShell
-          activeTool={activeSpaceMeta}
-          items={plannerSpaces}
-          parentTab="planner"
-          backLabel="Back to Plan Summary"
-          onBack={() => setActiveSpace(null)}
-          onSelectTool={openSpace}
-        >
-          {activeSpace === 'tasks' && (
-            <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6 space-y-5">
-              <div className="flex items-center justify-between gap-4 pb-4 border-b border-slate-100 dark:border-slate-800">
-                <div>
-                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-2">
-                    <AlarmClock className="w-4 h-4 text-emerald-500" />
-                    <span>Tasks &amp; Alarms</span>
-                  </h2>
+        <div className="space-y-5 animate-terra-fade-in">
+          {/* Native POI Sub-Space Header & Tab Strip */}
+          <div className="border-b border-[#DEDCCF] dark:border-[#24352B] pb-3 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={() => setActiveSpace(null)}
+                  aria-label="Back to Plan Summary"
+                  title="Back to Plan Summary"
+                  className="min-h-[44px] px-3 py-1.5 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-[#343B35] dark:text-[#F2F0E8] inline-flex items-center gap-2 shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                >
+                  <ArrowLeft className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA] shrink-0" aria-hidden="true" />
+                  <img
+                    src={TOOL_IMAGES.planner.src}
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="w-6 h-6 rounded-md object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0"
+                  />
+                </button>
+
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] flex items-center justify-center shrink-0">
+                    {renderSpaceIcon(activeSpaceMeta.id)}
+                  </span>
+                  <div className="min-w-0">
+                    <h2 className="font-[family-name:var(--font-botanical)] text-lg sm:text-xl font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8] truncate">
+                      {activeSpaceMeta.title}
+                    </h2>
+                    <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] truncate">
+                      {activeSpaceMeta.description}
+                    </p>
+                  </div>
                 </div>
-                <span className="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+              </div>
+
+              <div className="font-mono tabular-nums text-xs sm:text-sm font-medium text-[#284B38] dark:text-[#A8C2AA] shrink-0">
+                {activeSpaceMeta.statText}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 overflow-x-auto pt-1">
+              {plannerSpaces.map((item) => {
+                const isCurrent = item.id === activeSpaceMeta.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => openSpace(item.id)}
+                    aria-current={isCurrent ? 'page' : undefined}
+                    className={`min-h-[44px] px-3 inline-flex items-center text-xs whitespace-nowrap shrink-0 border-b-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-xs ${
+                      isCurrent
+                        ? 'border-[#284B38] dark:border-[#91AD94] text-[#284B38] dark:text-[#F2F0E8] font-semibold'
+                        : 'border-transparent text-[#525F54] dark:text-[#A9B7AA] hover:text-[#284B38] dark:hover:text-[#F2F0E8] font-medium'
+                    }`}
+                  >
+                    {item.title}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {activeSpace === 'tasks' && (
+            <section
+              aria-label="Tasks and alarms"
+              className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6 space-y-5"
+            >
+              <div className="flex items-center justify-between gap-4 pb-4 border-b border-[#DEDCCF] dark:border-[#24352B]">
+                <div>
+                  <h3 className="font-[family-name:var(--font-botanical)] text-base sm:text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                    Tasks &amp; Alarms
+                  </h3>
+                  <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                    Ordered chronologically for {formatDateShort(selectedDate)}
+                  </p>
+                </div>
+                <span className="font-mono tabular-nums text-xs text-[#525F54] dark:text-[#A9B7AA] whitespace-nowrap">
                   {pendingTasks.length} pending
                 </span>
               </div>
 
               <form onSubmit={handleAdd} className="space-y-3">
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                   <input
                     type="text"
                     required
@@ -491,7 +705,7 @@ export function DailyPlannerView({
                     onChange={(e) => setTitle(e.target.value)}
                     placeholder="What do you want to do today?"
                     aria-label="Task description"
-                    className="sm:col-span-6 min-h-[42px] px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="sm:col-span-6 min-h-[44px] px-4 py-2 text-sm rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#525F54]/65 dark:placeholder:text-[#A9B7AA]/65 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
                   />
                   <input
                     type="time"
@@ -499,18 +713,18 @@ export function DailyPlannerView({
                     value={timeHHMM}
                     onChange={(e) => setTimeHHMM(e.target.value)}
                     aria-label="Alarm time"
-                    className="sm:col-span-3 min-h-[42px] px-3 py-2 text-sm font-mono tabular-nums rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="sm:col-span-3 min-h-[44px] px-3.5 py-2 text-sm font-mono tabular-nums rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
                   />
                   <button
                     type="submit"
-                    className="sm:col-span-3 min-h-[42px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                    className="sm:col-span-3 min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
-                    <Plus className="w-4 h-4" />
+                    <Plus className="w-4 h-4" aria-hidden="true" />
                     <span>Add Alarm</span>
                   </button>
                 </div>
 
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <input
                     type="text"
                     maxLength={240}
@@ -518,23 +732,23 @@ export function DailyPlannerView({
                     onChange={(e) => setNotes(e.target.value)}
                     placeholder="Optional note (e.g., bring water bottle or project deck)"
                     aria-label="Optional task notes"
-                    className="flex-1 min-h-[38px] px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    className="flex-1 min-w-0 min-h-[44px] px-4 py-2 text-xs rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#525F54]/65 dark:placeholder:text-[#A9B7AA]/65 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
                   />
-                  <label className="flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer shrink-0">
+                  <label className="min-h-[44px] px-2 flex items-center gap-2.5 text-xs font-medium text-[#343B35] dark:text-[#F2F0E8] cursor-pointer shrink-0 select-none">
                     <input
                       type="checkbox"
                       checked={alarmEnabled}
                       onChange={(e) => setAlarmEnabled(e.target.checked)}
-                      className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                      className="w-4 h-4 rounded border-[#DEDCCF] dark:border-[#2A3F32] accent-[#284B38] dark:accent-[#78977B]"
                     />
                     <span>Trigger alarm</span>
                   </label>
                 </div>
               </form>
 
-              <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+              <div className="divide-y divide-[#DEDCCF] dark:divide-[#24352B]">
                 {dayTasks.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                  <div className="py-10 text-center text-xs text-[#525F54] dark:text-[#A9B7AA]">
                     No tasks scheduled for {formatDateShort(selectedDate)}. Add your first item and alarm time above.
                   </div>
                 ) : (
@@ -543,33 +757,35 @@ export function DailyPlannerView({
                       key={task.taskId}
                       className="py-3.5 flex items-start justify-between gap-3"
                     >
-                      <div className="flex items-start gap-3 min-w-0">
+                      <div className="flex items-start gap-2 min-w-0">
                         <button
                           type="button"
                           onClick={() => onToggleTaskComplete(task.taskId)}
                           aria-label={
-                            task.completed ? 'Mark task incomplete' : 'Mark task complete'
+                            task.completed
+                              ? `Mark ${task.title} incomplete`
+                              : `Mark ${task.title} complete`
                           }
-                          className="mt-0.5 text-slate-400 hover:text-emerald-500 transition-colors shrink-0"
+                          className="min-h-[44px] min-w-[44px] -ml-2 -mt-1.5 rounded-full flex items-center justify-center text-[#525F54] dark:text-[#A9B7AA] hover:text-[#284B38] dark:hover:text-[#A8C2AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                         >
                           {task.completed ? (
-                            <CheckCircle2 className="w-5 h-5 text-emerald-500" />
+                            <CheckCircle2 className="w-5 h-5 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
                           ) : (
-                            <Circle className="w-5 h-5" />
+                            <Circle className="w-5 h-5" aria-hidden="true" />
                           )}
                         </button>
-                        <div className="min-w-0">
+                        <div className="min-w-0 pt-1">
                           <div
-                            className={`text-sm font-semibold ${
+                            className={`text-sm font-semibold break-words ${
                               task.completed
-                                ? 'line-through text-slate-400 dark:text-slate-500'
-                                : 'text-slate-900 dark:text-slate-100'
+                                ? 'line-through text-[#525F54]/70 dark:text-[#A9B7AA]/60'
+                                : 'text-[#343B35] dark:text-[#F2F0E8]'
                             }`}
                           >
                             {task.title}
                           </div>
-                          <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center gap-2">
-                            <span className="font-mono tabular-nums font-medium text-emerald-600 dark:text-emerald-400">
+                          <div className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA] flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="font-mono tabular-nums font-medium text-[#284B38] dark:text-[#A8C2AA]">
                               {task.timeHHMM}
                             </span>
                             <span aria-hidden="true">·</span>
@@ -579,7 +795,7 @@ export function DailyPlannerView({
                             {task.notes && (
                               <>
                                 <span aria-hidden="true">·</span>
-                                <span className="truncate">{task.notes}</span>
+                                <span className="break-words">{task.notes}</span>
                               </>
                             )}
                           </div>
@@ -591,23 +807,25 @@ export function DailyPlannerView({
                           type="button"
                           onClick={() => onToggleTaskAlarm(task.taskId)}
                           aria-label={
-                            task.alarmEnabled ? 'Mute alarm' : 'Arm alarm'
-                          }
-                          className={`min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center border transition-colors ${
                             task.alarmEnabled
-                              ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                              : 'border-slate-200 dark:border-slate-700 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200'
+                              ? `Mute alarm for ${task.title}`
+                              : `Arm alarm for ${task.title}`
+                          }
+                          className={`min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
+                            task.alarmEnabled
+                              ? 'border-[#78977B]/60 bg-[#E6EFE6] dark:bg-[#1E3125] text-[#284B38] dark:text-[#A8C2AA]'
+                              : 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#525F54] dark:text-[#A9B7AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
                           }`}
                         >
-                          <AlarmClock className="w-4 h-4" />
+                          <AlarmClock className="w-4 h-4" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
                           onClick={() => onDeleteTask(task.taskId)}
                           aria-label={`Delete ${task.title}`}
-                          className="min-h-[36px] min-w-[36px] rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                          className="min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center text-[#525F54] dark:text-[#A9B7AA] hover:text-[#8F3F3F] dark:hover:text-[#E2A9A9] hover:bg-[#F4E8E8] dark:hover:bg-[#2D1F1F] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                         >
-                          <Trash2 className="w-4 h-4" />
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -620,46 +838,50 @@ export function DailyPlannerView({
           {activeSpace === 'goals' && (
             <section
               id="long-term-goals"
-              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6 space-y-5"
+              aria-label="Monthly and yearly health goals"
+              className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6 space-y-5"
             >
-              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-4 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-4 border-b border-[#DEDCCF] dark:border-[#24352B]">
                 <div>
-                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-2">
-                    <Target className="w-4 h-4 text-indigo-500" />
-                    <span>Monthly &amp; Yearly Health Goals</span>
-                  </h2>
-                  <p className="mt-0.5 text-xs font-mono text-slate-500 dark:text-slate-400">
-                    {currentWeekKey}
+                  <h3 className="font-[family-name:var(--font-botanical)] text-base sm:text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                    Monthly &amp; Yearly Health Goals
+                  </h3>
+                  <p className="mt-0.5 text-xs font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
+                    Active week {currentWeekKey}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <div
                     role="group"
                     aria-label="Filter goals by period"
-                    className="inline-flex items-center rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 p-0.5 text-xs"
+                    className="inline-flex items-center rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] p-1 text-xs"
                   >
-                    {(['all', 'month', 'year'] as const).map((tab) => (
-                      <button
-                        key={tab}
-                        type="button"
-                        onClick={() => setGoalFilter(tab)}
-                        className={`px-2.5 py-1 rounded-md font-medium whitespace-nowrap transition-colors ${
-                          goalFilter === tab
-                            ? 'bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 shadow-xs'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
-                        }`}
-                      >
-                        {tab === 'all' ? 'All' : tab === 'month' ? 'Monthly' : 'Yearly'}
-                      </button>
-                    ))}
+                    {(['all', 'month', 'year'] as const).map((tab) => {
+                      const active = goalFilter === tab;
+                      return (
+                        <button
+                          key={tab}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => setGoalFilter(tab)}
+                          className={`min-h-[44px] px-3.5 py-2 rounded-full font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
+                            active
+                              ? 'bg-[#284B38] text-[#F6F5EF] dark:bg-[#78977B] dark:text-[#0D1611]'
+                              : 'text-[#525F54] dark:text-[#A9B7AA] hover:text-[#343B35] dark:hover:text-[#F2F0E8]'
+                          }`}
+                        >
+                          {tab === 'all' ? 'All' : tab === 'month' ? 'Monthly' : 'Yearly'}
+                        </button>
+                      );
+                    })}
                   </div>
                   <button
                     type="button"
                     onClick={onTriggerWeeklyGoalReminder}
                     disabled={activeGoalsCount === 0}
-                    className="min-h-[36px] px-3 py-1.5 rounded-lg border border-indigo-500/40 bg-indigo-500/10 hover:bg-indigo-500/20 disabled:opacity-50 text-xs font-semibold text-indigo-700 dark:text-indigo-300 flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                    className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-50 text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] inline-flex items-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
-                    <Bell className="w-3.5 h-3.5" />
+                    <Bell className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Remind Me Now</span>
                   </button>
                 </div>
@@ -673,7 +895,7 @@ export function DailyPlannerView({
                       setGoalPeriodType(e.target.value === 'year' ? 'year' : 'month')
                     }
                     aria-label="Goal timeframe"
-                    className="sm:col-span-2 min-h-[42px] px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    className="sm:col-span-2 min-h-[44px] px-3 py-2 text-xs font-medium rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
                   >
                     <option value="month">Monthly</option>
                     <option value="year">Yearly</option>
@@ -686,7 +908,7 @@ export function DailyPlannerView({
                       value={goalMonthKey}
                       onChange={(e) => setGoalMonthKey(e.target.value)}
                       aria-label="Target month"
-                      className="sm:col-span-3 min-h-[42px] px-3 py-2 text-xs font-mono tabular-nums rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                      className="sm:col-span-3 min-h-[44px] px-3 py-2 text-xs font-mono tabular-nums rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
                     />
                   ) : (
                     <input
@@ -697,7 +919,7 @@ export function DailyPlannerView({
                       value={goalYearKey}
                       onChange={(e) => setGoalYearKey(e.target.value.slice(0, 4))}
                       aria-label="Target year"
-                      className="sm:col-span-3 min-h-[42px] px-3 py-2 text-xs font-mono tabular-nums rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                      className="sm:col-span-3 min-h-[44px] px-3 py-2 text-xs font-mono tabular-nums rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
                     />
                   )}
 
@@ -707,7 +929,7 @@ export function DailyPlannerView({
                       setGoalCategory(e.target.value as LongTermGoalCategory)
                     }
                     aria-label="Goal category"
-                    className="sm:col-span-2 min-h-[42px] px-3 py-2 text-xs font-medium rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    className="sm:col-span-2 min-h-[44px] px-3 py-2 text-xs font-medium rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
                   >
                     <option value="Fitness">Fitness</option>
                     <option value="Nutrition">Nutrition</option>
@@ -724,7 +946,7 @@ export function DailyPlannerView({
                     onChange={(e) => setGoalTitle(e.target.value)}
                     placeholder="Write your monthly or yearly goal (e.g., Run 80 km this month)"
                     aria-label="Goal title"
-                    className="sm:col-span-5 min-h-[42px] px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="sm:col-span-5 min-h-[44px] px-4 py-2 text-sm rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#525F54]/65 dark:placeholder:text-[#A9B7AA]/65 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
                   />
                 </div>
 
@@ -736,7 +958,7 @@ export function DailyPlannerView({
                     onChange={(e) => setGoalTarget(e.target.value)}
                     placeholder="Measurable target (e.g., 2,100 kcal/day & 9,000 steps)"
                     aria-label="Measurable target"
-                    className="sm:col-span-5 min-h-[38px] px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    className="sm:col-span-5 min-h-[44px] px-4 py-2 text-xs rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#525F54]/65 dark:placeholder:text-[#A9B7AA]/65 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
                   />
                   <input
                     type="text"
@@ -745,20 +967,20 @@ export function DailyPlannerView({
                     onChange={(e) => setGoalNotes(e.target.value)}
                     placeholder="Why this matters or obstacles to watch"
                     aria-label="Goal notes"
-                    className="sm:col-span-5 min-h-[38px] px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                    className="sm:col-span-5 min-h-[44px] px-4 py-2 text-xs rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#525F54]/65 dark:placeholder:text-[#A9B7AA]/65 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
                   />
                   <button
                     type="submit"
-                    className="sm:col-span-2 min-h-[38px] px-4 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors"
+                    className="sm:col-span-2 min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold flex items-center justify-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
-                    <Plus className="w-4 h-4" />
+                    <Plus className="w-4 h-4" aria-hidden="true" />
                     <span>Save Goal</span>
                   </button>
                 </div>
               </form>
 
               {filteredLongTermGoals.length === 0 ? (
-                <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400 border-t border-slate-100 dark:border-slate-800">
+                <div className="py-10 text-center text-xs text-[#525F54] dark:text-[#A9B7AA] border-t border-[#DEDCCF] dark:border-[#24352B]">
                   No {goalFilter === 'all' ? 'monthly or yearly' : goalFilter === 'month' ? 'monthly' : 'yearly'} goals set yet. Add one above to get weekly check-in reminders and tailored guidance from Sage.
                 </div>
               ) : (
@@ -773,23 +995,23 @@ export function DailyPlannerView({
                     return (
                       <article
                         key={goal.goalId}
-                        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/60 p-4 space-y-3"
+                        className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-4 sm:p-5 space-y-3.5"
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
-                            <div className="text-[11px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                            <div className="text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
                               {goal.periodType === 'year' ? 'Yearly' : 'Monthly'} · {goal.periodKey} · {goal.category}
                             </div>
-                            <h3 className="mt-0.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                            <h4 className="mt-1 font-[family-name:var(--font-botanical)] text-base font-medium text-[#343B35] dark:text-[#F2F0E8] break-words">
                               {goal.title}
-                            </h3>
+                            </h4>
                             {goal.targetDescription && (
-                              <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300">
+                              <p className="mt-1 text-xs text-[#343B35] dark:text-[#DDE3DC] leading-relaxed">
                                 Target: {goal.targetDescription}
                               </p>
                             )}
                             {goal.notes && (
-                              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                              <p className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
                                 {goal.notes}
                               </p>
                             )}
@@ -799,9 +1021,9 @@ export function DailyPlannerView({
                             type="button"
                             onClick={() => onDeleteLongTermGoal(goal.goalId)}
                             aria-label={`Delete goal ${goal.title}`}
-                            className="min-h-[32px] min-w-[32px] rounded-lg flex items-center justify-center text-slate-400 hover:text-rose-500 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors shrink-0"
+                            className="min-h-[44px] min-w-[44px] -mr-2 -mt-2 rounded-full flex items-center justify-center text-[#525F54] dark:text-[#A9B7AA] hover:text-[#8F3F3F] dark:hover:text-[#E2A9A9] hover:bg-[#F4E8E8] dark:hover:bg-[#2D1F1F] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Trash2 className="w-4 h-4" aria-hidden="true" />
                           </button>
                         </div>
 
@@ -831,50 +1053,52 @@ export function DailyPlannerView({
                           return (
                             <div className="space-y-1.5">
                               <div className="flex items-center justify-between text-xs">
-                                <span className="text-slate-600 dark:text-slate-400">
+                                <span className="text-[#525F54] dark:text-[#A9B7AA]">
                                   Progress ·{' '}
                                   <span
                                     className={`font-semibold ${
                                       goal.status === 'completed'
-                                        ? 'text-emerald-600 dark:text-emerald-400'
+                                        ? 'text-[#284B38] dark:text-[#A8C2AA]'
                                         : goal.status === 'struggling'
-                                        ? 'text-amber-600 dark:text-amber-400'
-                                        : 'text-indigo-600 dark:text-indigo-400'
+                                        ? 'text-[#7E622B] dark:text-[#DBC189]'
+                                        : 'text-[#343B35] dark:text-[#F2F0E8]'
                                     }`}
                                   >
                                     {statusLabel}
                                   </span>
                                 </span>
-                                <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+                                <span className="font-mono tabular-nums font-semibold text-[#343B35] dark:text-[#F2F0E8]">
                                   {displayedPct}%
                                 </span>
                               </div>
-                              <input
-                                type="range"
-                                min={0}
-                                max={100}
-                                step={5}
-                                value={displayedPct}
-                                onChange={(e) => {
-                                  const pct = Number(e.target.value);
-                                  setGoalProgressDrafts((prev) => ({
-                                    ...prev,
-                                    [goal.goalId]: pct,
-                                  }));
-                                }}
-                                onPointerUp={commitProgressDraft}
-                                onTouchEnd={commitProgressDraft}
-                                onKeyUp={commitProgressDraft}
-                                onBlur={commitProgressDraft}
-                                aria-label={`Update progress for ${goal.title}`}
-                                className="w-full accent-indigo-600 cursor-pointer"
-                              />
+                              <div className="min-h-[44px] flex items-center">
+                                <input
+                                  type="range"
+                                  min={0}
+                                  max={100}
+                                  step={5}
+                                  value={displayedPct}
+                                  onChange={(e) => {
+                                    const pct = Number(e.target.value);
+                                    setGoalProgressDrafts((prev) => ({
+                                      ...prev,
+                                      [goal.goalId]: pct,
+                                    }));
+                                  }}
+                                  onPointerUp={commitProgressDraft}
+                                  onTouchEnd={commitProgressDraft}
+                                  onKeyUp={commitProgressDraft}
+                                  onBlur={commitProgressDraft}
+                                  aria-label={`Update progress for ${goal.title}`}
+                                  className="w-full accent-[#284B38] dark:accent-[#78977B] cursor-pointer"
+                                />
+                              </div>
                             </div>
                           );
                         })()}
 
-                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-slate-200/70 dark:border-slate-800">
-                          <div className="flex items-center gap-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-[#DEDCCF] dark:border-[#24352B]">
+                          <div className="flex flex-wrap items-center gap-2">
                             <select
                               value={goal.status}
                               onChange={(e) => {
@@ -892,29 +1116,29 @@ export function DailyPlannerView({
                                 });
                               }}
                               aria-label={`Status for ${goal.title}`}
-                              className="min-h-[32px] px-2 py-1 text-[11px] font-medium rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200"
+                              className="min-h-[44px] px-3 py-1.5 text-xs font-medium rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] text-[#343B35] dark:text-[#F2F0E8] focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
                             >
                               <option value="on_track">On Track</option>
                               <option value="struggling">Struggling</option>
                               <option value="completed">Completed</option>
                             </select>
-                            <span className="text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                            <span className="text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
                               {goal.lastRemindedWeek
                                 ? `Reminded ${goal.lastRemindedWeek}`
-                                : 'Pending weekly reminder'}
+                                : 'Weekly reminder ready'}
                             </span>
                           </div>
 
                           <button
                             type="button"
                             onClick={() => onAskSageAboutGoal(goal)}
-                            className="min-h-[32px] px-2.5 py-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                            className="min-h-[44px] px-4 py-2 rounded-full border border-[#78977B]/55 bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] inline-flex items-center gap-2 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                           >
                             <img
                               src={SAGE_PORTRAIT_IMAGE.src}
                               alt=""
                               referrerPolicy="no-referrer"
-                              className="w-4 h-4 rounded-full object-cover ring-1 ring-emerald-500/45 shrink-0"
+                              className="w-4 h-4 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0"
                             />
                             <span>Having difficulty? Ask Sage</span>
                           </button>
@@ -930,23 +1154,26 @@ export function DailyPlannerView({
           {activeSpace === 'affirmation' && (
             <section
               id="daily-affirmation"
-              className="rounded-xl border border-emerald-500/30 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6 space-y-4"
+              aria-label="Daily words of affirmation"
+              className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6 space-y-5"
             >
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-4 border-b border-[#DEDCCF] dark:border-[#24352B]">
                 <div>
-                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-emerald-500" />
-                    <span>Words of Affirmation</span>
-                  </h2>
+                  <h3 className="font-[family-name:var(--font-botanical)] text-base sm:text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                    Words of Affirmation
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                    Shown calmly on your Home view when enabled below.
+                  </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onClick={onGrantWidgetAccess}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                    className={`min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
                       settings.affirmationWidgetAllowed
-                        ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                        : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 hover:bg-amber-500/20'
+                        ? 'border-[#78977B]/60 bg-[#E6EFE6] dark:bg-[#1E3125] text-[#284B38] dark:text-[#A8C2AA]'
+                        : 'border-[#B6985A]/55 bg-[#F9F6EE] dark:bg-[#231D12] text-[#7E622B] dark:text-[#DBC189] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
                     }`}
                   >
                     {settings.affirmationWidgetAllowed
@@ -956,11 +1183,11 @@ export function DailyPlannerView({
                   <button
                     type="button"
                     onClick={onRequestLockScreenPermission}
-                    className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                    className={`min-h-[44px] px-4 py-2 rounded-full text-xs font-semibold border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
                       settings.lockScreenAffirmationAllowed &&
                       notificationPermission === 'granted'
-                        ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                        : 'border-amber-500/40 bg-amber-500/10 text-amber-800 dark:text-amber-200 hover:bg-amber-500/20'
+                        ? 'border-[#78977B]/60 bg-[#E6EFE6] dark:bg-[#1E3125] text-[#284B38] dark:text-[#A8C2AA]'
+                        : 'border-[#B6985A]/55 bg-[#F9F6EE] dark:bg-[#231D12] text-[#7E622B] dark:text-[#DBC189] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23]'
                     }`}
                   >
                     {settings.lockScreenAffirmationAllowed &&
@@ -976,7 +1203,13 @@ export function DailyPlannerView({
                   e.preventDefault();
                   onSaveAffirmation(affirmationDraft.trim().slice(0, 200));
                   setAffirmationSaved(true);
-                  window.setTimeout(() => setAffirmationSaved(false), 2200);
+                  if (affirmationTimerRef.current !== null) {
+                    window.clearTimeout(affirmationTimerRef.current);
+                  }
+                  affirmationTimerRef.current = window.setTimeout(
+                    () => setAffirmationSaved(false),
+                    2200
+                  );
                 }}
                 className="flex flex-col sm:flex-row gap-2.5"
               >
@@ -987,11 +1220,11 @@ export function DailyPlannerView({
                   onChange={(e) => setAffirmationDraft(e.target.value)}
                   placeholder="Write today's affirmation (e.g. I honor my body with steady movement and calm focus today.)"
                   aria-label="Daily words of affirmation"
-                  className="flex-1 min-h-[42px] px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                  className="flex-1 min-w-0 min-h-[44px] px-4 py-2 text-sm rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#525F54]/65 dark:placeholder:text-[#A9B7AA]/65 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
                 />
                 <button
                   type="submit"
-                  className="min-h-[42px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold whitespace-nowrap transition-colors"
+                  className="min-h-[44px] px-5 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   {affirmationSaved ? 'Saved for Today ✓' : 'Update Affirmation'}
                 </button>
@@ -1000,18 +1233,21 @@ export function DailyPlannerView({
           )}
 
           {activeSpace === 'weather' && (
-            <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6 space-y-4">
-              <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <section
+              aria-label="Weather forecast and city lookup"
+              className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6 space-y-5"
+            >
+              <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#DEDCCF] dark:border-[#24352B]">
                 <div>
-                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-2">
+                  <h3 className="font-[family-name:var(--font-botanical)] text-base sm:text-lg font-medium text-[#343B35] dark:text-[#F2F0E8] flex items-center gap-2">
                     {weather?.needsUmbrella ? (
-                      <Umbrella className="w-4 h-4 text-sky-500" />
+                      <Umbrella className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
                     ) : (
-                      <Sun className="w-4 h-4 text-amber-500" />
+                      <Sun className="w-4 h-4 text-[#7E622B] dark:text-[#DBC189]" aria-hidden="true" />
                     )}
                     <span>Weather Forecast &amp; Advice</span>
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA]">
                     {profile.weatherCity} ·{' '}
                     {weather ? `Updated ${weather.fetchedAt}` : 'Live Open-Meteo feed'}
                   </p>
@@ -1020,20 +1256,21 @@ export function DailyPlannerView({
                   type="button"
                   onClick={onRefreshWeatherAndNotify}
                   disabled={weatherLoading}
-                  className="min-h-[36px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5 transition-colors"
+                  className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-50 text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${weatherLoading ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
                   />
                   <span>Notify</span>
                 </button>
               </div>
 
               {weatherError && (
-                <div className="space-y-2">
+                <div className="space-y-2.5">
                   <div
                     role="alert"
-                    className="rounded-lg border border-rose-500/30 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-700 dark:text-rose-300 space-y-2"
+                    className="rounded-2xl border border-[#B87B7B]/55 bg-[#F6F5EF] dark:bg-[#0D1611] px-4 py-3 text-xs text-[#8F3F3F] dark:text-[#E2A9A9] space-y-2.5"
                   >
                     <p className="leading-relaxed">{weatherError}</p>
                     <div className="flex flex-wrap items-center gap-2">
@@ -1041,17 +1278,17 @@ export function DailyPlannerView({
                         type="button"
                         onClick={onRefreshWeatherAndNotify}
                         disabled={weatherLoading}
-                        className="min-h-[30px] px-2.5 py-1 rounded-md bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-[11px] font-semibold flex items-center gap-1.5 transition-colors"
+                        className="min-h-[44px] px-4 py-2 rounded-full bg-[#8F3F3F] hover:bg-[#7A3535] disabled:opacity-50 text-[#F6F5EF] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       >
-                        <RefreshCw className="w-3 h-3" />
+                        <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Retry Weather</span>
                       </button>
                       <button
                         type="button"
                         onClick={onUseGpsWeather}
-                        className="min-h-[30px] px-2.5 py-1 rounded-md border border-rose-500/40 hover:bg-rose-500/15 text-[11px] font-semibold flex items-center gap-1.5 transition-colors"
+                        className="min-h-[44px] px-4 py-2 rounded-full border border-[#B87B7B]/55 hover:bg-[#F4E8E8] dark:hover:bg-[#2D1F1F] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       >
-                        <MapPin className="w-3 h-3" />
+                        <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
                         <span>Retry GPS Location</span>
                       </button>
                     </div>
@@ -1068,18 +1305,27 @@ export function DailyPlannerView({
                 </div>
               )}
 
+              {weatherLoading && !weather && (
+                <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] px-4 py-4">
+                  <SageLoadingMotion
+                    variant="inline"
+                    message="Loading your local weather forecast..."
+                  />
+                </div>
+              )}
+
               {weather && (
                 <div className="space-y-4">
-                  <div className="flex items-baseline justify-between gap-4">
+                  <div className="flex flex-wrap items-baseline justify-between gap-4">
                     <div>
-                      <div className="font-mono tabular-nums text-3xl font-bold text-slate-900 dark:text-slate-50">
+                      <div className="font-mono tabular-nums text-3xl sm:text-4xl font-medium text-[#343B35] dark:text-[#F2F0E8]">
                         {weather.temperatureC}°C
                       </div>
-                      <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                      <div className="mt-1 text-xs text-[#525F54] dark:text-[#A9B7AA]">
                         {weather.conditionLabel} · Feels like {weather.apparentTempC}°C
                       </div>
                     </div>
-                    <div className="text-right text-xs font-mono tabular-nums text-slate-600 dark:text-slate-400 space-y-0.5">
+                    <div className="text-left sm:text-right text-xs font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA] space-y-0.5">
                       <div>Rain chance: {weather.precipProbabilityPct}%</div>
                       <div>Wind: {weather.windSpeedKmh} km/h</div>
                       <div>UV index: {weather.uvIndex}</div>
@@ -1087,22 +1333,30 @@ export function DailyPlannerView({
                   </div>
 
                   <div
-                    className={`p-3.5 rounded-lg border text-xs leading-relaxed ${
+                    className={`p-4 rounded-2xl border text-xs leading-relaxed ${
                       weather.needsUmbrella
-                        ? 'border-sky-500/30 bg-sky-500/10 text-sky-900 dark:text-sky-200'
-                        : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-900 dark:text-emerald-200'
+                        ? 'border-[#B6985A]/55 bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8]'
+                        : 'border-[#78977B]/55 bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8]'
                     }`}
                   >
-                    <div className="font-semibold flex items-center gap-1.5">
-                      {weather.needsUmbrella && <CloudRain className="w-3.5 h-3.5" />}
+                    <div
+                      className={`font-semibold flex items-center gap-1.5 ${
+                        weather.needsUmbrella
+                          ? 'text-[#7E622B] dark:text-[#DBC189]'
+                          : 'text-[#284B38] dark:text-[#A8C2AA]'
+                      }`}
+                    >
+                      {weather.needsUmbrella && <CloudRain className="w-3.5 h-3.5" aria-hidden="true" />}
                       <span>{weather.adviceTitle}</span>
                     </div>
-                    <p className="mt-1 opacity-90">{weather.adviceMessage}</p>
+                    <p className="mt-1 text-[#525F54] dark:text-[#A9B7AA]">
+                      {weather.adviceMessage}
+                    </p>
                   </div>
 
                   {(weather.needsUmbrella || weather.uvIndex >= 5) && onOpenGearPicks && (
-                    <div className="flex items-center justify-between gap-3 pt-1 text-[11px] text-slate-600 dark:text-slate-400">
-                      <span className="truncate">
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-1 text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                      <span className="min-w-0 truncate">
                         {weather.needsUmbrella
                           ? 'Partner gear: Storm-guard travel umbrella'
                           : `Partner gear: Polarized UV400 running shades (UV ${weather.uvIndex})`}
@@ -1110,7 +1364,7 @@ export function DailyPlannerView({
                       <button
                         type="button"
                         onClick={onOpenGearPicks}
-                        className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline whitespace-nowrap shrink-0"
+                        className="min-h-[44px] px-3 rounded-full font-semibold text-[#284B38] dark:text-[#A8C2AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] whitespace-nowrap shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       >
                         View gear →
                       </button>
@@ -1119,38 +1373,53 @@ export function DailyPlannerView({
                 </div>
               )}
 
-              <form onSubmit={handleCitySearch} className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <div className="flex gap-2">
-                  <div className="relative flex-1">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <form
+                onSubmit={(e) => void handleCitySearch(e)}
+                className="space-y-2.5 pt-4 border-t border-[#DEDCCF] dark:border-[#24352B]"
+              >
+                <div className="flex flex-wrap sm:flex-nowrap gap-2">
+                  <div className="relative flex-1 min-w-[200px]">
+                    <Search className="w-3.5 h-3.5 text-[#525F54] dark:text-[#A9B7AA] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                     <input
                       type="text"
                       value={cityQuery}
-                      onChange={(e) => setCityQuery(e.target.value)}
+                      onChange={(e) => {
+                        setCityQuery(e.target.value);
+                        if (citySearchNotice) setCitySearchNotice(null);
+                      }}
                       placeholder="Change city (e.g. Lagos, New York)..."
                       aria-label="Search weather city"
-                      className="w-full min-h-[38px] pl-8 pr-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+                      className="w-full min-h-[44px] pl-9 pr-4 py-2 text-xs rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#525F54]/65 dark:placeholder:text-[#A9B7AA]/65 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
                     />
                   </div>
-                  <button
-                    type="submit"
-                    disabled={searchingCity}
-                    className="min-h-[38px] px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-950 text-xs font-semibold shrink-0"
-                  >
-                    {searchingCity ? '...' : 'Find'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={onUseGpsWeather}
-                    aria-label="Use current GPS location for weather"
-                    className="min-h-[38px] min-w-[38px] rounded-lg border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                  >
-                    <MapPin className="w-4 h-4" />
-                  </button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="submit"
+                      disabled={searchingCity}
+                      className="min-h-[44px] px-5 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] disabled:opacity-50 text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                    >
+                      {searchingCity ? 'Searching...' : 'Find'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onUseGpsWeather}
+                      aria-label="Use current GPS location for weather"
+                      title="Use GPS location"
+                      className="min-h-[44px] min-w-[44px] rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] flex items-center justify-center text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                    >
+                      <MapPin className="w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
                 </div>
 
+                {citySearchNotice && (
+                  <p role="status" className="text-xs text-[#7E622B] dark:text-[#DBC189] px-1">
+                    {citySearchNotice}
+                  </p>
+                )}
+
                 {cityResults.length > 0 && (
-                  <div className="rounded-lg border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 bg-slate-50 dark:bg-slate-900">
+                  <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] divide-y divide-[#DEDCCF] dark:divide-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] overflow-hidden">
                     {cityResults.map((c, idx) => (
                       <button
                         key={`${c.name}-${idx}`}
@@ -1163,8 +1432,9 @@ export function DailyPlannerView({
                           );
                           setCityResults([]);
                           setCityQuery('');
+                          setCitySearchNotice(null);
                         }}
-                        className="w-full text-left px-3 py-2 text-xs text-slate-700 dark:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-800 transition-colors"
+                        className="w-full min-h-[44px] text-left px-4 py-2.5 text-xs text-[#343B35] dark:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                       >
                         {c.name}
                         {c.admin1 ? `, ${c.admin1}` : ''} · {c.country}
@@ -1177,66 +1447,73 @@ export function DailyPlannerView({
           )}
 
           {activeSpace === 'rest' && (
-            <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6 space-y-4">
-              <div className="flex items-start justify-between gap-3 pb-3 border-b border-slate-100 dark:border-slate-800">
+            <section
+              aria-label="12-hour screen rest guard"
+              className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6 space-y-5"
+            >
+              <div className="flex items-start justify-between gap-3 pb-4 border-b border-[#DEDCCF] dark:border-[#24352B]">
                 <div>
-                  <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-2">
-                    <Coffee className="w-4 h-4 text-amber-500" />
-                    <span>12-Hour Screen Rest Guard</span>
-                  </h2>
+                  <h3 className="font-[family-name:var(--font-botanical)] text-base sm:text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                    12-Hour Screen Rest Guard
+                  </h3>
+                  <p className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                    Monitors long uninterrupted screen stretches so you can step away and reset.
+                  </p>
                 </div>
                 <span
-                  className={`text-xs font-semibold ${
+                  className={`text-xs font-semibold whitespace-nowrap ${
                     restAdvised
-                      ? 'text-rose-600 dark:text-rose-400'
-                      : 'text-emerald-600 dark:text-emerald-400'
+                      ? 'text-[#8F3F3F] dark:text-[#E2A9A9]'
+                      : 'text-[#284B38] dark:text-[#A8C2AA]'
                   }`}
                 >
                   {restAdvised ? 'Rest Advised' : 'Nominal'}
                 </span>
               </div>
 
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="text-slate-600 dark:text-slate-400">
+              <div className="space-y-2.5">
+                <div className="flex items-center justify-between text-xs gap-2">
+                  <span className="text-[#525F54] dark:text-[#A9B7AA]">
                     Continuous stretch ({formatDuration(effectiveContinuousMin)} / 12h 0m)
                   </span>
-                  <span className="font-mono tabular-nums font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="font-mono tabular-nums font-semibold text-[#343B35] dark:text-[#F2F0E8]">
                     {restPct}%
                   </span>
                 </div>
-                <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div className="h-2 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] overflow-hidden">
                   <div
                     style={{ width: `${restPct}%` }}
-                    className={`h-full rounded-full ${
-                      restAdvised ? 'bg-rose-500' : 'bg-emerald-500'
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      restAdvised
+                        ? 'bg-[#8F3F3F] dark:bg-[#E2A9A9]'
+                        : 'bg-[#284B38] dark:bg-[#78977B]'
                     }`}
                   />
                 </div>
-                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                  Today&apos;s longest uninterrupted hourly screen streak: {longestHourlyStreak} hr(s) · Total logged today: {formatDuration(snapshot.totalScreenMinutes)}
+                <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] font-mono tabular-nums">
+                  Longest uninterrupted hourly streak: {longestHourlyStreak} hr(s) · Total logged today: {formatDuration(snapshot.totalScreenMinutes)}
                 </p>
               </div>
 
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="flex flex-wrap gap-2.5 pt-1">
                 <button
                   type="button"
                   onClick={onResetRestTimer}
-                  className="min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors"
+                  className="min-h-[44px] px-5 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   Take Break &amp; Reset
                 </button>
                 <button
                   type="button"
                   onClick={onSimulateTwelveHourScreen}
-                  className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   Test 12h+ Rest Alert
                 </button>
               </div>
             </section>
           )}
-        </ToolSpaceShell>
+        </div>
       )}
     </div>
   );

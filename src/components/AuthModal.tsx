@@ -156,6 +156,17 @@ function AuthCardContent({
     }
   }, [isActive, initialMode, prefillEmail, guidanceNotice]);
 
+  useEffect(() => {
+    if (!isActive || !showCloseButton || !onClose) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isActive, showCloseButton, onClose]);
+
   const activeError = localError || error;
   const busy = syncing || submitting;
   const lowerErr = (activeError || '').toLowerCase();
@@ -235,14 +246,14 @@ function AuthCardContent({
   };
 
   return (
-    <div className="w-full rounded-3xl border border-amber-700/20 dark:border-emerald-800/70 bg-white dark:bg-[#0D1F15] shadow-2xl overflow-hidden">
-      <div className="relative px-6 pt-5 pb-4 border-b border-slate-100 dark:border-emerald-900/60 bg-gradient-to-br from-emerald-500/8 via-transparent to-amber-500/8">
-        <div className="flex items-start justify-between gap-4">
+    <div className="w-full rounded-3xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] shadow-xl overflow-hidden">
+      <div className="px-4 sm:px-6 pt-5 pb-4 border-b border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF]/75 dark:bg-[#0D1611]/55">
+        <div className="flex items-start justify-between gap-3">
           <TerraLogoLiveMotion
             size="md"
             subtitle={
               mode === 'signup'
-                ? 'Email & password to begin onboarding immediately'
+                ? 'Email & password to begin onboarding'
                 : 'Sign in with your verified account'
             }
           />
@@ -252,16 +263,16 @@ function AuthCardContent({
               type="button"
               onClick={onClose}
               aria-label="Close sign-in dialog"
-              className="min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100 hover:bg-slate-100/80 dark:hover:bg-slate-800/80 transition-colors shrink-0"
+              className="min-w-[44px] min-h-[44px] -mr-1.5 -mt-1 rounded-full flex items-center justify-center text-[#525F54] hover:text-[#343B35] dark:text-[#A9B7AA] dark:hover:text-[#F2F0E8] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </button>
           )}
         </div>
 
         <h2
           id="auth-modal-title"
-          className="mt-3 font-display text-lg font-bold tracking-tight text-emerald-700 dark:text-amber-200"
+          className="mt-4 font-[family-name:var(--font-botanical)] text-xl font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]"
         >
           {mode === 'signup'
             ? 'Create your Terra Daily account'
@@ -269,33 +280,41 @@ function AuthCardContent({
         </h2>
       </div>
 
-      <div className="p-6 space-y-4">
-        {/* Mode switcher */}
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-emerald-950/5 dark:bg-emerald-950/60 border border-amber-500/20 dark:border-emerald-800/70">
+      <div className="p-4 sm:p-6 space-y-4">
+        {/* Accessible Mode Switcher */}
+        <div
+          role="tablist"
+          aria-label="Authentication mode"
+          className="grid grid-cols-2 gap-1 p-1 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] border border-[#DEDCCF] dark:border-[#24352B]"
+        >
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'signup'}
             onClick={() => {
               setMode('signup');
               clearErrorsAndNotice();
             }}
-            className={`min-h-[44px] rounded-lg font-display text-xs sm:text-sm font-semibold transition-colors ${
+            className={`min-h-[44px] px-3 rounded-full text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
               mode === 'signup'
-                ? 'bg-white dark:bg-[#12291C] text-emerald-700 dark:text-amber-200 shadow-xs'
-                : 'text-emerald-700/70 dark:text-emerald-200/70 hover:text-emerald-800 dark:hover:text-amber-100'
+                ? 'bg-[#FAF9F5] dark:bg-[#132018] text-[#284B38] dark:text-[#F2F0E8] shadow-xs'
+                : 'text-[#525F54] dark:text-[#A9B7AA] hover:text-[#343B35] dark:hover:text-[#F2F0E8]'
             }`}
           >
             Create Account
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'signin'}
             onClick={() => {
               setMode('signin');
               clearErrorsAndNotice();
             }}
-            className={`min-h-[44px] rounded-lg font-display text-xs sm:text-sm font-semibold transition-colors ${
+            className={`min-h-[44px] px-3 rounded-full text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
               mode === 'signin'
-                ? 'bg-white dark:bg-[#12291C] text-emerald-700 dark:text-amber-200 shadow-xs'
-                : 'text-emerald-700/70 dark:text-emerald-200/70 hover:text-emerald-800 dark:hover:text-amber-100'
+                ? 'bg-[#FAF9F5] dark:bg-[#132018] text-[#284B38] dark:text-[#F2F0E8] shadow-xs'
+                : 'text-[#525F54] dark:text-[#A9B7AA] hover:text-[#343B35] dark:hover:text-[#F2F0E8]'
             }`}
           >
             Sign In
@@ -304,9 +323,12 @@ function AuthCardContent({
 
         {activeError && (
           <div className="space-y-2.5">
-            <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-700 dark:text-rose-300 space-y-2 leading-relaxed">
+            <div
+              role="alert"
+              className="p-3.5 rounded-2xl border border-[#B87B7B]/55 bg-[#F6F5EF] dark:bg-[#0D1611] text-xs text-[#8F3F3F] dark:text-[#E2A9A9] space-y-2.5 leading-relaxed"
+            >
               <div className="font-semibold flex items-center gap-1.5">
-                <AlertCircle className="w-4 h-4 shrink-0" />
+                <AlertCircle className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>Couldn&apos;t complete yet</span>
               </div>
               <p>{activeError}</p>
@@ -323,7 +345,7 @@ function AuthCardContent({
                         : 'Enter your email and password below to create your account and start onboarding.'
                     );
                   }}
-                  className="min-h-[40px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors"
+                  className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   Create Account with Email →
                 </button>
@@ -341,7 +363,7 @@ function AuthCardContent({
                         : 'Switched to Sign In — sign in with Google, Apple ID, or Email below.'
                     );
                   }}
-                  className="min-h-[40px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors"
+                  className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   Switch to Sign In →
                 </button>
@@ -355,14 +377,18 @@ function AuthCardContent({
         )}
 
         {noticeMessage && (
-          <div className="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-700 dark:text-emerald-300 flex items-start gap-2 leading-relaxed">
-            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+          <div
+            role="status"
+            aria-live="polite"
+            className="p-3.5 rounded-2xl border border-[#78977B]/55 bg-[#E6EFE6]/75 dark:bg-[#1E3125]/75 text-xs text-[#284B38] dark:text-[#A8C2AA] flex items-start gap-2 leading-relaxed"
+          >
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
             <span>{noticeMessage}</span>
           </div>
         )}
 
         {mode === 'signup' && (
-          <p className="text-xs text-emerald-700/85 dark:text-emerald-200/85 leading-relaxed">
+          <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
             Enter your email address and create a password to start your personalized onboarding. Once onboarding finishes, we&apos;ll send an email verification link so Google or Apple ID sign-in stays synced next time.
           </p>
         )}
@@ -376,9 +402,9 @@ function AuthCardContent({
                 clearErrorsAndNotice();
                 onSignInWithGoogle(undefined, true);
               }}
-              className="w-full min-h-[46px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs sm:text-sm font-semibold flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60"
+              className="w-full min-h-[46px] px-4 py-2.5 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs sm:text-sm font-semibold flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
-              <GoogleBrandMark className="w-4 h-4 bg-white rounded-full p-0.5" />
+              <GoogleBrandMark className="w-4 h-4 bg-[#FAF9F5] rounded-full p-0.5 shrink-0" />
               <span>{busy ? 'Connecting...' : 'Sign In with Google'}</span>
             </button>
 
@@ -389,25 +415,25 @@ function AuthCardContent({
                 clearErrorsAndNotice();
                 onSignInWithApple(undefined, true);
               }}
-              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-slate-950 hover:bg-slate-900 dark:bg-white dark:hover:bg-slate-100 text-white dark:text-slate-950 text-xs font-semibold flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60"
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#343B35] hover:bg-[#252A26] dark:bg-[#F2F0E8] dark:hover:bg-[#E5E2D6] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold flex items-center justify-center gap-2.5 transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
-              <AppleBrandMark className="w-4 h-4" />
+              <AppleBrandMark className="w-4 h-4 shrink-0" />
               <span>{busy ? 'Connecting...' : 'Sign In with Apple ID'}</span>
             </button>
 
             <div className="relative flex items-center py-1">
-              <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
-              <span className="shrink mx-3 text-[11px] text-slate-400">
+              <div className="flex-grow border-t border-[#DEDCCF] dark:border-[#24352B]" />
+              <span className="shrink mx-3 text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
                 or sign in with email &amp; password
               </span>
-              <div className="flex-grow border-t border-slate-200 dark:border-slate-800" />
+              <div className="flex-grow border-t border-[#DEDCCF] dark:border-[#24352B]" />
             </div>
           </div>
         )}
 
-        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3">
-          <label className="block space-y-1">
-            <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
+        <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5" noValidate>
+          <label className="block space-y-1.5">
+            <span className="text-xs font-medium text-[#343B35] dark:text-[#DDE3DC]">
               Email Address
             </span>
             <input
@@ -416,20 +442,24 @@ function AuthCardContent({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
-              className="w-full min-h-[42px] px-3 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              className="w-full min-h-[44px] px-3.5 py-2 text-sm rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#525F54]/60 dark:placeholder:text-[#A9B7AA]/60 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus-visible:ring-[#91AD94] focus:border-transparent transition-shadow"
             />
           </label>
 
-          <div className="space-y-1">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="auth-password-input"
+                className="text-xs font-medium text-[#343B35] dark:text-[#DDE3DC]"
+              >
                 Password
-              </span>
+              </label>
               {mode === 'signin' && (
                 <button
                   type="button"
+                  disabled={busy}
                   onClick={() => void handleForgotPassword()}
-                  className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
+                  className="min-h-[44px] -my-2.5 px-1.5 inline-flex items-center text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] hover:underline disabled:opacity-50 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   Forgot password?
                 </button>
@@ -437,23 +467,25 @@ function AuthCardContent({
             </div>
             <div className="relative">
               <input
+                id="auth-password-input"
                 type={showPassword ? 'text' : 'password'}
                 autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder={mode === 'signup' ? 'At least 6 characters' : 'Your password'}
-                className="w-full min-h-[42px] pl-3 pr-10 py-2 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                className="w-full min-h-[44px] pl-3.5 pr-12 py-2 text-sm rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#525F54]/60 dark:placeholder:text-[#A9B7AA]/60 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94] focus:border-transparent transition-shadow"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] flex items-center justify-center text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                aria-pressed={showPassword}
+                className="absolute right-0.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-[#525F54] hover:text-[#343B35] dark:text-[#A9B7AA] dark:hover:text-[#F2F0E8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
                 {showPassword ? (
-                  <EyeOff className="w-4 h-4" />
+                  <EyeOff className="w-4 h-4" aria-hidden="true" />
                 ) : (
-                  <Eye className="w-4 h-4" />
+                  <Eye className="w-4 h-4" aria-hidden="true" />
                 )}
               </button>
             </div>
@@ -462,13 +494,13 @@ function AuthCardContent({
           <button
             type="submit"
             disabled={busy}
-            className={`w-full min-h-[46px] px-4 py-2.5 rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 ${
+            className={`w-full min-h-[46px] px-4 py-2.5 rounded-full text-xs sm:text-sm font-semibold flex items-center justify-center gap-2 transition-colors disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] ${
               mode === 'signup'
-                ? 'bg-emerald-600 hover:bg-emerald-500 text-white'
-                : 'border border-emerald-500/40 bg-emerald-500/12 hover:bg-emerald-500/20 text-emerald-800 dark:text-emerald-300'
+                ? 'bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611]'
+                : 'border border-[#78977B]/60 bg-[#E6EFE6]/80 dark:bg-[#1E3125] hover:bg-[#ECEAE0] dark:hover:bg-[#243B2D] text-[#284B38] dark:text-[#A8C2AA]'
             }`}
           >
-            <Mail className="w-4 h-4" />
+            <Mail className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>
               {busy
                 ? 'Please wait...'
@@ -488,7 +520,7 @@ function AuthCardContent({
         </form>
 
         {mode === 'signin' ? (
-          <div className="text-center text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="text-center text-xs text-[#525F54] dark:text-[#A9B7AA]">
             New to Terra Daily?{' '}
             <button
               type="button"
@@ -496,13 +528,13 @@ function AuthCardContent({
                 setMode('signup');
                 clearErrorsAndNotice();
               }}
-              className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+              className="min-h-[44px] -my-2 px-1 inline-flex items-center font-semibold text-[#284B38] dark:text-[#A8C2AA] hover:underline rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
               Create an account
             </button>
           </div>
         ) : (
-          <div className="text-center text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="text-center text-xs text-[#525F54] dark:text-[#A9B7AA]">
             Already created &amp; verified your account?{' '}
             <button
               type="button"
@@ -510,17 +542,17 @@ function AuthCardContent({
                 setMode('signin');
                 clearErrorsAndNotice();
               }}
-              className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+              className="min-h-[44px] -my-2 px-1 inline-flex items-center font-semibold text-[#284B38] dark:text-[#A8C2AA] hover:underline rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
               Sign in with Google, Apple ID, or Email
             </button>
           </div>
         )}
 
-        <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500 dark:text-slate-400">
-          <span className="flex items-center gap-1.5">
-            <Lock className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            Onboarding starts right after account creation
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#DEDCCF]/70 dark:border-[#24352B] text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
+          <span className="flex items-center gap-1.5 min-w-0">
+            <Lock className="w-3.5 h-3.5 text-[#284B38] dark:text-[#A8C2AA] shrink-0" aria-hidden="true" />
+            <span>Onboarding starts right after account creation</span>
           </span>
           {showAccountSettingsLink && onClose && onOpenCloudTab && (
             <button
@@ -529,7 +561,7 @@ function AuthCardContent({
                 onClose();
                 onOpenCloudTab();
               }}
-              className="font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+              className="min-h-[44px] -my-2 px-1 inline-flex items-center font-semibold text-[#284B38] dark:text-[#A8C2AA] hover:underline shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
               Account Settings
             </button>
@@ -542,71 +574,74 @@ function AuthCardContent({
 
 export function AccountGateScreen(props: AuthPanelSharedProps) {
   return (
-    <div className="min-h-screen bg-[#FAF8F3] text-slate-900 dark:bg-[#07120C] dark:text-slate-100 flex flex-col justify-center px-4 py-6 sm:px-6 lg:px-10">
-      <div className="w-full max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-stretch">
-        {/* Nature & Wellness Welcome Showcase */}
-        <section className="lg:col-span-6 relative rounded-3xl overflow-hidden border border-amber-700/25 dark:border-emerald-800/70 min-h-[240px] lg:min-h-[580px] shadow-xl flex flex-col justify-between">
+    <div className="min-h-screen bg-[#F6F5EF] text-[#343B35] dark:bg-[#0D1611] dark:text-[#F2F0E8] flex flex-col justify-center px-3 py-5 sm:px-6 lg:px-10">
+      <div className="w-full max-w-5xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-8 items-stretch">
+        {/* Botanical & Wellness Welcome Showcase */}
+        <section
+          aria-label="Terra Daily introduction"
+          className="lg:col-span-6 relative rounded-3xl overflow-hidden border border-[#DEDCCF] dark:border-[#24352B] min-h-[260px] lg:min-h-[600px] shadow-xl flex flex-col justify-between bg-[#132018]"
+        >
           <img
             src="/assets/aistudio/clear_sky_96e7a7dd.png"
             alt="Terra Daily tranquil sunlit park"
             referrerPolicy="no-referrer"
             className="absolute inset-0 w-full h-full object-cover object-center"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#05140C]/95 via-[#071A10]/65 to-[#071A10]/35" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0D1611]/95 via-[#0D1611]/65 to-[#0D1611]/30" />
 
-          <div className="relative z-10 p-6 sm:p-8 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3">
+          <div className="relative z-10 p-5 sm:p-8 flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
               <img
                 src="/assets/aistudio/Terra_Daily_124c8731.png"
                 alt="Terra Daily crest"
                 referrerPolicy="no-referrer"
-                className="w-12 h-12 rounded-2xl object-cover ring-1 ring-amber-400/60 bg-[#FAF8F3] shadow-md shrink-0"
+                className="w-12 h-12 rounded-2xl object-cover ring-1 ring-[#F2F0E8]/30 bg-[#FAF9F5] shadow-md shrink-0"
               />
-              <div>
-                <div className="font-display text-lg font-bold tracking-tight text-amber-100">
+              <div className="min-w-0">
+                <div className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.02em] text-[#F6F5EF] truncate">
                   Terra Daily
                 </div>
-                <div className="text-xs font-medium text-amber-300/95">
+                <div className="text-xs font-normal text-[#A8C2AA] truncate">
                   Live Healthy · Live Better
                 </div>
               </div>
             </div>
 
-            <div className="hidden sm:flex items-center gap-2 text-emerald-200/90" aria-hidden="true">
-              <Leaf className="w-5 h-5 animate-leaf-sway" />
-              <Sun className="w-5 h-5 text-amber-300 animate-sun-breath" />
+            <div className="hidden sm:flex items-center gap-2 text-[#A8C2AA]" aria-hidden="true">
+              <Leaf className="w-4 h-4 animate-leaf-sway motion-reduce:animate-none" />
+              <Sun className="w-4 h-4 text-[#DBC189] animate-sun-breath motion-reduce:animate-none" />
             </div>
           </div>
 
-          <div className="relative z-10 p-6 sm:p-8 space-y-5">
+          <div className="relative z-10 p-5 sm:p-8 space-y-5">
             <div className="space-y-2">
-              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-amber-100 text-balance">
+              <h1 className="font-[family-name:var(--font-botanical)] text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-[#F6F5EF] text-balance leading-tight">
                 Create your account to begin
               </h1>
-              <p className="text-xs sm:text-sm text-emerald-100/90 leading-relaxed max-w-md">
+              <p className="text-xs sm:text-sm text-[#DDE3DC] leading-relaxed max-w-md">
                 Register with email &amp; password, complete onboarding once, then verify your email so Google &amp; Apple ID sign-in stay synced next time.
               </p>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs text-emerald-50">
-              <div className="rounded-2xl bg-black/30 backdrop-blur-xs border border-white/15 p-3 space-y-1">
-                <HeartPulse className="w-4 h-4 text-rose-300" />
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs text-[#F2F0E8]">
+              <div className="rounded-2xl bg-[#0D1611]/55 backdrop-blur-xs border border-[#F2F0E8]/15 p-3.5 space-y-1">
+                <HeartPulse className="w-4 h-4 text-[#A8C2AA]" aria-hidden="true" />
                 <div className="font-semibold">Health &amp; Sage</div>
-                <p className="text-[11px] text-emerald-100/80 leading-snug">
+                <p className="text-[11px] text-[#DDE3DC]/85 leading-snug">
                   BMI, calories, hydration &amp; personal advisor
                 </p>
               </div>
-              <div className="rounded-2xl bg-black/30 backdrop-blur-xs border border-white/15 p-3 space-y-1">
-                <Compass className="w-4 h-4 text-amber-300" />
+              <div className="rounded-2xl bg-[#0D1611]/55 backdrop-blur-xs border border-[#F2F0E8]/15 p-3.5 space-y-1">
+                <Compass className="w-4 h-4 text-[#DBC189]" aria-hidden="true" />
                 <div className="font-semibold">Maps &amp; Weather</div>
-                <p className="text-[11px] text-emerald-100/80 leading-snug">
+                <p className="text-[11px] text-[#DDE3DC]/85 leading-snug">
                   3D routes &amp; live local conditions
                 </p>
               </div>
-              <div className="rounded-2xl bg-black/30 backdrop-blur-xs border border-white/15 p-3 space-y-1">
-                <ShieldCheck className="w-4 h-4 text-emerald-300" />
+              <div className="rounded-2xl bg-[#0D1611]/55 backdrop-blur-xs border border-[#F2F0E8]/15 p-3.5 space-y-1">
+                <ShieldCheck className="w-4 h-4 text-[#A8C2AA]" aria-hidden="true" />
                 <div className="font-semibold">Verify &amp; Sync</div>
-                <p className="text-[11px] text-emerald-100/80 leading-snug">
+                <p className="text-[11px] text-[#DDE3DC]/85 leading-snug">
                   Email verify links Google &amp; Apple sign-in
                 </p>
               </div>
@@ -615,7 +650,7 @@ export function AccountGateScreen(props: AuthPanelSharedProps) {
         </section>
 
         {/* Account Creation / Sign-In Card */}
-        <section className="lg:col-span-6 flex items-center">
+        <section className="lg:col-span-6 flex items-center min-w-0">
           <AuthCardContent
             {...props}
             isActive
@@ -653,7 +688,7 @@ export function AuthModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/65 backdrop-blur-sm overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#0D1611]/60 backdrop-blur-xs overflow-y-auto"
       role="dialog"
       aria-modal="true"
       aria-labelledby="auth-modal-title"
