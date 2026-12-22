@@ -180,6 +180,38 @@ export interface LongTermGoal {
 
 export type CalorieCategory = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack' | 'Workout';
 
+export type MealTimeSource =
+  | 'user_reported'
+  | 'logged_at'
+  | 'estimated_slot';
+
+export type NutritionSource =
+  | 'user_entered'
+  | 'label_reported'
+  | 'ai_estimated'
+  | 'quick_preset';
+
+export type NutritionConfidence = 'low' | 'medium' | 'high';
+
+export type MacroFieldKey =
+  | 'proteinG'
+  | 'carbsG'
+  | 'fatG'
+  | 'fiberG'
+  | 'sugarG'
+  | 'sodiumMg';
+
+export interface MacroNutrients {
+  proteinG?: number;
+  carbsG?: number;
+  fatG?: number;
+  fiberG?: number;
+  sugarG?: number;
+  sodiumMg?: number;
+}
+
+export type MacroNutrientSources = Partial<Record<MacroFieldKey, NutritionSource>>;
+
 export interface CalorieLog {
   logId: string;
   ownerId: string;
@@ -189,6 +221,50 @@ export interface CalorieLog {
   calories: number;
   category: CalorieCategory;
   portion?: string;
+  notes?: string;
+  timeHHMM?: string;
+  timeSource?: MealTimeSource;
+  nutritionSource?: NutritionSource;
+  nutritionConfidence?: NutritionConfidence;
+  ingredients?: string[];
+  macros?: MacroNutrients;
+  macroSources?: MacroNutrientSources;
+  foodGroupTags?: string[];
+}
+
+export type SleepSource =
+  | 'manual'
+  | 'health_connect'
+  | 'healthkit'
+  | 'apple_health_import';
+
+export type SleepDurationSource =
+  | 'estimated_from_bed_wake'
+  | 'user_reported'
+  | 'wearable_measured'
+  | 'imported_measured';
+
+export interface SleepStages {
+  remMin?: number;
+  deepMin?: number;
+  lightMin?: number;
+  awakeMin?: number;
+}
+
+export interface SleepLog {
+  sleepId: string;
+  ownerId: string;
+  dateKey: string; // Wake-up date for overnight sleep; nap date for naps
+  bedtimeHHMM: string;
+  wakeTimeHHMM: string;
+  durationMinutes: number; // Estimated or recorded actual sleep
+  timeInBedMinutes: number; // Elapsed bedtime-to-wake interval
+  durationSource: SleepDurationSource;
+  stages?: SleepStages;
+  qualityRating?: number; // 1..5 integer
+  awakeningsCount?: number; // 0..50 integer
+  isNap?: boolean;
+  source: SleepSource;
   notes?: string;
 }
 

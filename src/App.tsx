@@ -32,6 +32,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { PermissionsSyncView } from './components/PermissionsSyncView';
 import { SettingsView } from './components/SettingsView';
+import { SleepDeleteResult } from './components/SleepTrackingCard';
 import {
   resolveSceneForTab,
   StoryScene,
@@ -115,6 +116,7 @@ import {
   SageSlideItem,
 } from './lib/sageSlides';
 import { TOOL_IMAGES } from './lib/toolImages';
+import { validateSleepLog } from './lib/sleepUtils';
 import {
   createInitialCalorieLogs,
   createInitialPlannerTasks,
@@ -133,17 +135,34 @@ import {
   sendAdvisorChatTurn,
 } from './services/advisorService';
 import {
+  buildNextSyncMetaAfterMerge,
   CalorieLogSyncStatus,
-  clearConfirmedUserRoots,
+  clearLocalTelemetryOnSignOut,
+  clearPendingStage12Id,
+  dedupeCalorieLogs,
+  dedupeSleepLogs,
   deleteCalorieLogFromCloud,
   deleteLongTermGoalFromCloud,
   deleteMeasurementLogFromCloud,
   deletePlannerTaskFromCloud,
+  deleteSleepLogFromCloud,
   deleteUserAccountDataFromCloud,
   deleteWaterLogFromCloud,
   fetchSageMessagesFromCloud,
   fetchUserCloudBundle,
   isValidCalorieLogId,
+  isValidSleepLogId,
+  loadLocalStage12Telemetry,
+  LocalSyncMetadata,
+  mergeCalorieLogsWithCloud,
+  mergeSleepLogsWithCloud,
+  migrateGuestRecordsToAccount,
+  normalizeLocalSyncMetadata,
+  recordPendingStage12Delete,
+  recordPendingStage12Upsert,
+  replayPendingStage12Sync,
+  saveLocalStage12Telemetry,
+  SleepLogSyncStatus,
   syncAllToCloud,
   syncCalorieLogToCloud,
   syncDailyUpdateToCloud,
@@ -152,6 +171,7 @@ import {
   syncPlannerTaskToCloud,
   syncSageMessageToCloud,
   syncSageReportToCloud,
+  syncSleepLogToCloud,
   syncUserSettingsToCloud,
   syncWaterLogToCloud,
   syncWellnessProfileToCloud,
@@ -181,6 +201,7 @@ import {
   SavedAccountSummary,
   SavedSageChatSession,
   SavedSageReport,
+  SleepLog,
   SyncStatusState,
   TrackedAppConfig,
   UserSettings,
@@ -329,6 +350,8 @@ interface PersistedLocalState {
   friendSharing?: FriendSharingPreferences;
   calorieLogs: CalorieLog[];
   waterLogs?: WaterLog[];
+  sleepLogs?: SleepLog[];
+  stage12SyncMeta?: LocalSyncMetadata;
   measurementLogs?: MeasurementLog[];
   advisorMessages?: AdvisorChatMessage[];
   sageReports?: SavedSageReport[];
@@ -427,6 +450,20 @@ function loadInitialState(): PersistedLocalState {
             resolvedSettings = { ...resolvedSettings, theme: 'light' };
           }
         }
+        const loadedStage12 = loadLocalStage12Telemetry(
+          localStorage,
+          resolvedSettings.uid
+        );
+        const resolvedCalorieLogs =
+          Array.isArray(parsed.calorieLogs) && parsed.calorieLogs.length > 0
+            ? loadedStage12.calorieLogs.length > 0
+              ? loadedStage12.calorieLogs
+              : resolvedSettings.uid === 'local-device'
+              ? createInitialCalorieLogs(latestKey)
+              : []
+            : resolvedSettings.uid === 'local-device'
+            ? createInitialCalorieLogs(latestKey)
+            : [];
         return {
           settings: resolvedSettings,
           trackedApps: parsed.trackedApps,
@@ -447,13 +484,12 @@ function loadInitialState(): PersistedLocalState {
                 shareScreenTime: Boolean(parsed.friendSharing.shareScreenTime),
               }
             : DEFAULT_FRIEND_SHARING,
-          calorieLogs:
-            Array.isArray(parsed.calorieLogs) && parsed.calorieLogs.length > 0
-              ? parsed.calorieLogs
-              : createInitialCalorieLogs(latestKey),
+          calorieLogs: resolvedCalorieLogs,
           waterLogs: Array.isArray(parsed.waterLogs)
             ? parsed.waterLogs
             : createInitialWaterLogs(latestKey),
+          sleepLogs: loadedStage12.sleepLogs,
+          stage12SyncMeta: loadedStage12.syncMeta,
           measurementLogs: Array.isArray(parsed.measurementLogs)
             ? parsed.measurementLogs
             : [],
@@ -484,6 +520,8 @@ function loadInitialState(): PersistedLocalState {
     friendSharing: DEFAULT_FRIEND_SHARING,
     calorieLogs: createInitialCalorieLogs(latestKey),
     waterLogs: createInitialWaterLogs(latestKey),
+    sleepLogs: [],
+    stage12SyncMeta: normalizeLocalSyncMetadata(null),
     measurementLogs: [],
     advisorMessages: [],
     sageReports: [],
@@ -519,6 +557,12 @@ function DashboardShell() {
   );
   const [waterLogs, setWaterLogs] = useState<WaterLog[]>(
     () => initial.waterLogs ?? []
+  );
+  const [sleepLogs, setSleepLogs] = useState<SleepLog[]>(
+    () => initial.sleepLogs ?? []
+  );
+  const [stage12SyncMeta, setStage12SyncMeta] = useState<LocalSyncMetadata>(() =>
+    normalizeLocalSyncMetadata(initial.stage12SyncMeta)
   );
   const [measurementLogs, setMeasurementLogs] = useState<MeasurementLog[]>(
     () => initial.measurementLogs ?? []
@@ -769,9 +813,54 @@ function DashboardShell() {
   const friendSyncTimeoutRef = useRef<number | null>(null);
   const lastVerificationPollRef = useRef(0);
   const calorieEditSeqRef = useRef<Map<string, number>>(new Map());
+  const sleepEditSeqRef = useRef<Map<string, number>>(new Map());
+  const stage12ReplayInFlightRef = useRef(false);
+  const manualSyncInFlightRef = useRef(false);
+  const lastAuthUidRef = useRef<string | null>(null);
+  const syncMetaRef = useRef<LocalSyncMetadata>(stage12SyncMeta);
   const [calorieSyncStates, setCalorieSyncStates] = useState<
     Record<string, CalorieLogSyncStatus>
   >({});
+  const [sleepSyncStates, setSleepSyncStates] = useState<
+    Record<string, SleepLogSyncStatus>
+  >(() => {
+    const initialStates: Record<string, SleepLogSyncStatus> = {};
+    for (const id of stage12SyncMeta.pendingSleepLogIds) {
+      initialStates[id] = {
+        state: 'pending',
+        error:
+          typeof navigator !== 'undefined' && !navigator.onLine
+            ? 'Offline — saved locally until connection returns.'
+            : undefined,
+      };
+    }
+    return initialStates;
+  });
+
+  const applyStage12SyncMeta = useCallback(
+    (
+      updater:
+        | LocalSyncMetadata
+        | ((prev: LocalSyncMetadata) => LocalSyncMetadata),
+      persistOpts?: {
+        calorieLogs?: CalorieLog[];
+        sleepLogs?: SleepLog[];
+      }
+    ): LocalSyncMetadata => {
+      const next =
+        typeof updater === 'function' ? updater(syncMetaRef.current) : updater;
+      const normalized = normalizeLocalSyncMetadata(next);
+      syncMetaRef.current = normalized;
+      setStage12SyncMeta(normalized);
+      saveLocalStage12Telemetry({
+        calorieLogs: persistOpts?.calorieLogs,
+        sleepLogs: persistOpts?.sleepLogs,
+        syncMeta: normalized,
+      });
+      return normalized;
+    },
+    []
+  );
 
   const latestStateRef = useRef({
     settings,
@@ -784,12 +873,15 @@ function DashboardShell() {
     friendSharing,
     calorieLogs,
     waterLogs,
+    sleepLogs,
+    stage12SyncMeta,
     measurementLogs,
     advisorMessages,
     sageReports,
   });
 
   useEffect(() => {
+    syncMetaRef.current = stage12SyncMeta;
     latestStateRef.current = {
       settings,
       trackedApps,
@@ -801,6 +893,8 @@ function DashboardShell() {
       friendSharing,
       calorieLogs,
       waterLogs,
+      sleepLogs,
+      stage12SyncMeta,
       measurementLogs,
       advisorMessages,
       sageReports,
@@ -816,6 +910,8 @@ function DashboardShell() {
     friendSharing,
     calorieLogs,
     waterLogs,
+    sleepLogs,
+    stage12SyncMeta,
     measurementLogs,
     advisorMessages,
     sageReports,
@@ -856,10 +952,19 @@ function DashboardShell() {
     return () => window.clearInterval(timer);
   }, []);
 
-  // Persist locally
+  // Persist base state locally while preserving Stage 12 keys inside terra_daily_state_v3
   useEffect(() => {
     try {
-      const payload: PersistedLocalState = {
+      let existingBase: Record<string, unknown> = {};
+      const existingRaw = localStorage.getItem(LOCAL_STORAGE_KEY);
+      if (existingRaw) {
+        const parsed = JSON.parse(existingRaw) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          existingBase = parsed as Record<string, unknown>;
+        }
+      }
+      const payload: Record<string, unknown> = {
+        ...existingBase,
         settings,
         trackedApps,
         snapshots,
@@ -868,7 +973,6 @@ function DashboardShell() {
         plannerTasks,
         longTermGoals: longTermGoals.slice(0, 60),
         friendSharing,
-        calorieLogs,
         waterLogs: waterLogs.slice(0, 250),
         measurementLogs: measurementLogs.slice(0, 120),
         advisorMessages: advisorMessages.slice(-200),
@@ -887,12 +991,20 @@ function DashboardShell() {
     plannerTasks,
     longTermGoals,
     friendSharing,
-    calorieLogs,
     waterLogs,
     measurementLogs,
     advisorMessages,
     sageReports,
   ]);
+
+  // Persist Stage 12 records & sync metadata through saveLocalStage12Telemetry (same terra_daily_state_v3 key)
+  useEffect(() => {
+    saveLocalStage12Telemetry({
+      calorieLogs,
+      sleepLogs,
+      syncMeta: stage12SyncMeta,
+    });
+  }, [calorieLogs, sleepLogs, stage12SyncMeta]);
 
   const todayKey = useMemo(() => formatDateKey(clockTick), [clockTick]);
 
@@ -967,6 +1079,144 @@ function DashboardShell() {
     [user]
   );
 
+  const runStage12Replay = useCallback(
+    async (
+      uid: string,
+      forceOnline = false
+    ): Promise<{
+      ok: boolean;
+      failedCalorieIds: string[];
+      failedSleepIds: string[];
+      skipped?: boolean;
+    }> => {
+      if (stage12ReplayInFlightRef.current) {
+        return {
+          ok: false,
+          failedCalorieIds: [],
+          failedSleepIds: [],
+          skipped: true,
+        };
+      }
+      if (!forceOnline && typeof navigator !== 'undefined' && !navigator.onLine) {
+        return {
+          ok: false,
+          failedCalorieIds: [],
+          failedSleepIds: [],
+          skipped: true,
+        };
+      }
+      const metaSnapshot = syncMetaRef.current;
+      const hasPendingWork =
+        metaSnapshot.pendingCalorieLogIds.length > 0 ||
+        metaSnapshot.pendingSleepLogIds.length > 0 ||
+        metaSnapshot.deletedCalorieLogIds.length > 0 ||
+        metaSnapshot.deletedSleepLogIds.length > 0;
+      if (!hasPendingWork) {
+        return { ok: true, failedCalorieIds: [], failedSleepIds: [] };
+      }
+
+      stage12ReplayInFlightRef.current = true;
+      try {
+        const currentLogs = latestStateRef.current;
+        const scopedCals = currentLogs.calorieLogs.filter(
+          (l) => l.ownerId === uid || l.ownerId === 'local-device'
+        );
+        const scopedSleeps = currentLogs.sleepLogs.filter(
+          (s) => s.ownerId === uid || s.ownerId === 'local-device'
+        );
+        const replay = await replayPendingStage12Sync({
+          uid,
+          localCalorieLogs: scopedCals,
+          localSleepLogs: scopedSleeps,
+          meta: metaSnapshot,
+        });
+
+        setCalorieSyncStates((prev) => ({
+          ...prev,
+          ...replay.calorieStatuses,
+        }));
+        setSleepSyncStates((prev) => ({
+          ...prev,
+          ...replay.sleepStatuses,
+        }));
+
+        // Preserve any newer offline edits/deletes made while the replay was in flight.
+        applyStage12SyncMeta((current) => {
+          const nextPendingCal = new Set(current.pendingCalorieLogIds);
+          for (const id of metaSnapshot.pendingCalorieLogIds) {
+            if (
+              !replay.nextMeta.pendingCalorieLogIds.includes(id) &&
+              current.calorieLogUpdatedAtMs[id] ===
+                metaSnapshot.calorieLogUpdatedAtMs[id]
+            ) {
+              nextPendingCal.delete(id);
+            }
+          }
+          const nextDeletedCal = new Set(current.deletedCalorieLogIds);
+          for (const id of metaSnapshot.deletedCalorieLogIds) {
+            if (!replay.nextMeta.deletedCalorieLogIds.includes(id)) {
+              nextDeletedCal.delete(id);
+            }
+          }
+          const nextPendingSleep = new Set(current.pendingSleepLogIds);
+          for (const id of metaSnapshot.pendingSleepLogIds) {
+            if (
+              !replay.nextMeta.pendingSleepLogIds.includes(id) &&
+              current.sleepLogUpdatedAtMs[id] ===
+                metaSnapshot.sleepLogUpdatedAtMs[id]
+            ) {
+              nextPendingSleep.delete(id);
+            }
+          }
+          const nextDeletedSleep = new Set(current.deletedSleepLogIds);
+          for (const id of metaSnapshot.deletedSleepLogIds) {
+            if (!replay.nextMeta.deletedSleepLogIds.includes(id)) {
+              nextDeletedSleep.delete(id);
+            }
+          }
+          return {
+            ...current,
+            pendingCalorieLogIds: Array.from(nextPendingCal).sort(),
+            pendingSleepLogIds: Array.from(nextPendingSleep).sort(),
+            deletedCalorieLogIds: Array.from(nextDeletedCal).sort(),
+            deletedSleepLogIds: Array.from(nextDeletedSleep).sort(),
+          };
+        });
+
+        const failedCalorieIds = Object.entries(replay.calorieStatuses)
+          .filter(([, s]) => s.state === 'failed')
+          .map(([id]) => id);
+        const failedSleepIds = Object.entries(replay.sleepStatuses)
+          .filter(([, s]) => s.state === 'failed')
+          .map(([id]) => id);
+        const hasFailure =
+          failedCalorieIds.length > 0 || failedSleepIds.length > 0;
+        if (!hasFailure) {
+          setSyncStatus((s) => ({
+            ...s,
+            lastSyncedAt: stampSyncTime(),
+          }));
+        }
+        return {
+          ok: !hasFailure,
+          failedCalorieIds,
+          failedSleepIds,
+        };
+      } finally {
+        stage12ReplayInFlightRef.current = false;
+      }
+    },
+    [applyStage12SyncMeta]
+  );
+
+  // Replay pending offline Stage 12 mutations when connectivity returns
+  useEffect(() => {
+    if (!isOnline || !user || !user.emailVerified || cloudHydratedUid !== user.uid) {
+      return;
+    }
+    void runStage12Replay(user.uid, true);
+  }, [isOnline, user, cloudHydratedUid, runStage12Replay]);
+
   // Firebase Auth & initial Cloud Sync (with one-time fresh-start reset epoch)
   useEffect(() => {
     let active = true;
@@ -1020,7 +1270,41 @@ function DashboardShell() {
         setAuthReady(true);
 
         if (!nextUser) {
-          clearConfirmedUserRoots();
+          const persistedUid = latestStateRef.current.settings.uid;
+          const hadAuthenticatedOwner =
+            lastAuthUidRef.current !== null ||
+            Boolean(persistedUid && persistedUid !== 'local-device');
+          lastAuthUidRef.current = null;
+          if (hadAuthenticatedOwner) {
+            clearLocalTelemetryOnSignOut();
+            calorieEditSeqRef.current.clear();
+            sleepEditSeqRef.current.clear();
+            const fresh = generateSeedDataset('local-device');
+            const freshKeys = Object.keys(fresh.snapshots).sort();
+            const freshLatest =
+              freshKeys[freshKeys.length - 1] ?? formatDateKey(new Date());
+            setSettings(DEFAULT_USER_SETTINGS);
+            setTrackedApps(fresh.trackedApps);
+            setSnapshots(fresh.snapshots);
+            setAppUsagesByDate(fresh.appUsagesByDate);
+            setWellnessProfile(DEFAULT_WELLNESS_PROFILE);
+            setPlannerTasks(createInitialPlannerTasks(freshLatest, 'local-device'));
+            setLongTermGoals([]);
+            setFriendSharing(DEFAULT_FRIEND_SHARING);
+            setCalorieLogs(createInitialCalorieLogs(freshLatest, 'local-device'));
+            setSleepLogs([]);
+            setWaterLogs(createInitialWaterLogs(freshLatest, 'local-device'));
+            setMeasurementLogs([]);
+            setCalorieSyncStates({});
+            setSleepSyncStates({});
+            const clearedMeta = normalizeLocalSyncMetadata(null);
+            syncMetaRef.current = clearedMeta;
+            setStage12SyncMeta(clearedMeta);
+            setAdvisorMessages([]);
+            setSageReports([]);
+            setAdvisorAnalysis(null);
+            setSelectedDate(freshLatest);
+          }
           setCloudHydratedUid(null);
           setIsOnboardingOpen(false);
           setActiveTab('home');
@@ -1028,6 +1312,8 @@ function DashboardShell() {
           setSyncStatus((prev) => ({ ...prev, syncing: false }));
           return;
         }
+
+        lastAuthUidRef.current = nextUser.uid;
 
         const nextAccountEntry: SavedAccountSummary = {
           uid: nextUser.uid,
@@ -1073,11 +1359,22 @@ function DashboardShell() {
             setLongTermGoals([]);
             setFriendSharing(DEFAULT_FRIEND_SHARING);
             setCalorieLogs([]);
+            setSleepLogs([]);
             setWaterLogs([]);
             setMeasurementLogs([]);
             setAdvisorMessages([]);
             setSageReports([]);
             setAdvisorAnalysis(null);
+            setCalorieSyncStates({});
+            setSleepSyncStates({});
+            const clearedMeta = normalizeLocalSyncMetadata(null);
+            syncMetaRef.current = clearedMeta;
+            setStage12SyncMeta(clearedMeta);
+            saveLocalStage12Telemetry({
+              calorieLogs: [],
+              sleepLogs: [],
+              syncMeta: clearedMeta,
+            });
             setSelectedDate(freshLatest);
           } else if (cur.settings.uid === 'local-device') {
             setSettings((prev) => ({ ...prev, uid: nextUser.uid }));
@@ -1142,9 +1439,38 @@ function DashboardShell() {
               ownerId: nextUser.uid,
             }
           );
+          const localStage12 = loadLocalStage12Telemetry(
+            localStorage,
+            nextUser.uid
+          );
+          const calMerge = mergeCalorieLogsWithCloud({
+            localLogs: localStage12.calorieLogs,
+            cloudLogs: cloud.calorieLogs,
+            ownerId: nextUser.uid,
+            meta: localStage12.syncMeta,
+            cloudUpdatedAtMs: cloud.calorieLogUpdatedAtMs,
+          });
+          const sleepMerge = mergeSleepLogsWithCloud({
+            localLogs: localStage12.sleepLogs,
+            cloudLogs: cloud.sleepLogs,
+            ownerId: nextUser.uid,
+            meta: localStage12.syncMeta,
+            cloudUpdatedAtMs: cloud.sleepLogUpdatedAtMs,
+          });
+          const mergedMeta = buildNextSyncMetaAfterMerge({
+            prevMeta: localStage12.syncMeta,
+            calorieToUpload: calMerge.toUpload,
+            calorieToDeleteRemote: calMerge.toDeleteRemote,
+            sleepToUpload: sleepMerge.toUpload,
+            sleepToDeleteRemote: sleepMerge.toDeleteRemote,
+            cloudCalorieUpdatedAtMs: cloud.calorieLogUpdatedAtMs,
+            cloudSleepUpdatedAtMs: cloud.sleepLogUpdatedAtMs,
+          });
+
           setPlannerTasks(cloud.plannerTasks);
           setLongTermGoals(cloud.longTermGoals);
-          setCalorieLogs(cloud.calorieLogs);
+          setCalorieLogs(calMerge.merged);
+          setSleepLogs(sleepMerge.merged);
           setWaterLogs(cloud.waterLogs);
           setMeasurementLogs(cloud.measurementLogs);
           setAdvisorMessages(cloud.sageMessages);
@@ -1154,6 +1480,38 @@ function DashboardShell() {
               ? cloud.sageReports[cloud.sageReports.length - 1].analysis
               : null
           );
+          syncMetaRef.current = mergedMeta;
+          setStage12SyncMeta(mergedMeta);
+          if (mergedMeta.pendingSleepLogIds.length > 0) {
+            setSleepSyncStates((prev) => {
+              const next = { ...prev };
+              for (const id of mergedMeta.pendingSleepLogIds) {
+                if (!next[id] || next[id].state !== 'failed') {
+                  next[id] = {
+                    state: 'pending',
+                    error:
+                      typeof navigator !== 'undefined' && !navigator.onLine
+                        ? 'Offline — saved locally until connection returns.'
+                        : undefined,
+                  };
+                }
+              }
+              return next;
+            });
+          }
+          saveLocalStage12Telemetry({
+            calorieLogs: calMerge.merged,
+            sleepLogs: sleepMerge.merged,
+            syncMeta: mergedMeta,
+          });
+          const hasReplayWork =
+            mergedMeta.pendingCalorieLogIds.length > 0 ||
+            mergedMeta.pendingSleepLogIds.length > 0 ||
+            mergedMeta.deletedCalorieLogIds.length > 0 ||
+            mergedMeta.deletedSleepLogIds.length > 0;
+          if (hasReplayWork && (typeof navigator === 'undefined' || navigator.onLine)) {
+            void runStage12Replay(nextUser.uid);
+          }
         } else {
           const cur = latestStateRef.current;
           const isForeignLocalOwner =
@@ -1165,6 +1523,13 @@ function DashboardShell() {
           const freshKeys = Object.keys(fresh.snapshots).sort();
           const freshLatest =
             freshKeys[freshKeys.length - 1] ?? formatDateKey(new Date());
+
+          const migrated = migrateGuestRecordsToAccount({
+            guestCalorieLogs: cur.calorieLogs,
+            guestSleepLogs: cur.sleepLogs,
+            sourceOwnerId: cur.settings.uid,
+            targetUid: nextUser.uid,
+          });
 
           const seedSettings = isForeignLocalOwner
             ? { ...DEFAULT_USER_SETTINGS, uid: nextUser.uid }
@@ -1189,7 +1554,10 @@ function DashboardShell() {
             : cur.longTermGoals.map((g) => ({ ...g, ownerId: nextUser.uid }));
           const seedLogs = isForeignLocalOwner
             ? []
-            : cur.calorieLogs.map((l) => ({ ...l, ownerId: nextUser.uid }));
+            : migrated.migratedCalorieLogs;
+          const seedSleepLogs = isForeignLocalOwner
+            ? []
+            : migrated.migratedSleepLogs;
           const seedWaterLogs = isForeignLocalOwner
             ? []
             : cur.waterLogs.map((w) => ({ ...w, ownerId: nextUser.uid }));
@@ -1208,12 +1576,18 @@ function DashboardShell() {
             setPlannerTasks([]);
             setLongTermGoals([]);
             setCalorieLogs([]);
+            setSleepLogs([]);
             setWaterLogs([]);
             setMeasurementLogs([]);
             setAdvisorMessages([]);
             setSageReports([]);
             setAdvisorAnalysis(null);
+            setCalorieSyncStates({});
+            setSleepSyncStates({});
             setSelectedDate(freshLatest);
+          } else {
+            setCalorieLogs(seedLogs);
+            setSleepLogs(seedSleepLogs);
           }
 
           await syncAllToCloud(
@@ -1230,8 +1604,17 @@ function DashboardShell() {
             freshLatest,
             seedGoals,
             seedWaterLogs,
-            seedMeasurements
+            seedMeasurements,
+            seedSleepLogs
           );
+          const clearedMeta = normalizeLocalSyncMetadata(null);
+          syncMetaRef.current = clearedMeta;
+          setStage12SyncMeta(clearedMeta);
+          saveLocalStage12Telemetry({
+            calorieLogs: seedLogs,
+            sleepLogs: seedSleepLogs,
+            syncMeta: clearedMeta,
+          });
           if (!isForeignLocalOwner) {
             setSettings((prev) => ({ ...prev, uid: nextUser.uid }));
           }
@@ -1450,55 +1833,157 @@ function DashboardShell() {
   }, [plannerTasks, latestDayKey, notifPermission, pushNotification, user?.displayName]);
 
   const handleManualSync = useCallback(async () => {
-    if (!user) return;
-    let verified = Boolean(user.emailVerified);
-    if (!verified) {
-      verified = await reloadCurrentUser().catch(() => false);
-      if (verified) {
-        setAuthRefreshTick((n) => n + 1);
-      }
-    }
-    if (!verified) {
-      setSyncStatus({
-        syncing: false,
-        lastSyncedAt: null,
-        error:
-          'Verify your email address before syncing to the cloud database. Check Inbox or Spam for your link, then tap "I Verified · Sync Now".',
-      });
-      return;
-    }
-    setSyncStatus((prev) => ({ ...prev, syncing: true, error: null }));
+    if (!user || manualSyncInFlightRef.current) return;
+    manualSyncInFlightRef.current = true;
     try {
+      let verified = Boolean(user.emailVerified);
+      if (!verified) {
+        verified = await reloadCurrentUser().catch(() => false);
+        if (verified) {
+          setAuthRefreshTick((n) => n + 1);
+        }
+      }
+      if (!verified) {
+        setSyncStatus({
+          syncing: false,
+          lastSyncedAt: null,
+          error:
+            'Verify your email address before syncing to the cloud database. Check Inbox or Spam for your link, then tap "I Verified · Sync Now".',
+        });
+        return;
+      }
+      setSyncStatus((prev) => ({ ...prev, syncing: true, error: null }));
       await user.getIdToken(true).catch(() => {});
+      const replayResult = await runStage12Replay(user.uid, true);
+
+      // Always read the latest state after async token/replay operations.
+      const latest = latestStateRef.current;
+      const metaNow = syncMetaRef.current;
+      const deletedCalIds = new Set(metaNow.deletedCalorieLogIds);
+      const deletedSleepIds = new Set(metaNow.deletedSleepLogIds);
+      const failedCalIds = new Set(replayResult.failedCalorieIds);
+      const failedSleepIds = new Set(replayResult.failedSleepIds);
+      const skippedPendingCalIds = new Set(
+        replayResult.skipped ? metaNow.pendingCalorieLogIds : []
+      );
+      const skippedPendingSleepIds = new Set(
+        replayResult.skipped ? metaNow.pendingSleepLogIds : []
+      );
+
+      const syncableCalories = dedupeCalorieLogs(
+        latest.calorieLogs
+          .filter(
+            (l) =>
+              !deletedCalIds.has(l.logId) &&
+              !failedCalIds.has(l.logId) &&
+              !skippedPendingCalIds.has(l.logId)
+          )
+          .map((l) => ({ ...l, ownerId: user.uid }))
+      );
+      const syncableSleeps = dedupeSleepLogs(
+        latest.sleepLogs
+          .filter(
+            (s) =>
+              !deletedSleepIds.has(s.sleepId) &&
+              !failedSleepIds.has(s.sleepId) &&
+              !skippedPendingSleepIds.has(s.sleepId)
+          )
+          .map((s) => ({ ...s, ownerId: user.uid }))
+      );
+      const preUploadSleepUpdatedAt: Record<string, number> = {
+        ...metaNow.sleepLogUpdatedAtMs,
+      };
+      const preUploadCalUpdatedAt: Record<string, number> = {
+        ...metaNow.calorieLogUpdatedAtMs,
+      };
+
       await syncAllToCloud(
         user.uid,
-        { ...settings, uid: user.uid },
-        trackedApps,
-        snapshots,
-        appUsagesByDate,
-        { ...wellnessProfile, ownerId: user.uid },
-        plannerTasks.map((t) => ({ ...t, ownerId: user.uid })),
-        calorieLogs.map((l) => ({ ...l, ownerId: user.uid })),
-        advisorMessages,
-        sageReports,
+        { ...latest.settings, uid: user.uid },
+        latest.trackedApps,
+        latest.snapshots,
+        latest.appUsagesByDate,
+        { ...latest.wellnessProfile, ownerId: user.uid },
+        latest.plannerTasks.map((t) => ({ ...t, ownerId: user.uid })),
+        syncableCalories,
+        latest.advisorMessages,
+        latest.sageReports,
         selectedDate,
-        longTermGoals.map((g) => ({ ...g, ownerId: user.uid })),
-        waterLogs.map((w) => ({ ...w, ownerId: user.uid })),
-        measurementLogs.map((m) => ({ ...m, ownerId: user.uid }))
+        latest.longTermGoals.map((g) => ({ ...g, ownerId: user.uid })),
+        latest.waterLogs.map((w) => ({ ...w, ownerId: user.uid })),
+        latest.measurementLogs.map((m) => ({ ...m, ownerId: user.uid })),
+        syncableSleeps
       );
+
+      const confirmedSleepIds = syncableSleeps
+        .map((s) => s.sleepId)
+        .filter(
+          (id) =>
+            !syncMetaRef.current.deletedSleepLogIds.includes(id) &&
+            !failedSleepIds.has(id) &&
+            syncMetaRef.current.sleepLogUpdatedAtMs[id] ===
+              preUploadSleepUpdatedAt[id]
+        );
+      const confirmedCalIds = syncableCalories
+        .map((l) => l.logId)
+        .filter(
+          (id) =>
+            !syncMetaRef.current.deletedCalorieLogIds.includes(id) &&
+            !failedCalIds.has(id) &&
+            syncMetaRef.current.calorieLogUpdatedAtMs[id] ===
+              preUploadCalUpdatedAt[id]
+        );
+
+      if (confirmedSleepIds.length > 0 || confirmedCalIds.length > 0) {
+        applyStage12SyncMeta((prev) => {
+          let next = prev;
+          for (const id of confirmedSleepIds) {
+            if (
+              prev.pendingSleepLogIds.includes(id) &&
+              prev.sleepLogUpdatedAtMs[id] === preUploadSleepUpdatedAt[id]
+            ) {
+              next = clearPendingStage12Id(next, 'sleep', id);
+            }
+          }
+          for (const id of confirmedCalIds) {
+            if (
+              prev.pendingCalorieLogIds.includes(id) &&
+              prev.calorieLogUpdatedAtMs[id] === preUploadCalUpdatedAt[id]
+            ) {
+              next = clearPendingStage12Id(next, 'calorie', id);
+            }
+          }
+          return next;
+        });
+      }
+
+      if (confirmedSleepIds.length > 0) {
+        setSleepSyncStates((prev) => {
+          const next = { ...prev };
+          for (const id of confirmedSleepIds) {
+            next[id] = { state: 'synced' };
+          }
+          return next;
+        });
+      }
+
+      const hasReplayFailures =
+        failedCalIds.size > 0 || failedSleepIds.size > 0;
       setSyncStatus({
         syncing: false,
         lastSyncedAt: stampSyncTime(),
-        error: null,
+        error: hasReplayFailures
+          ? 'Some records could not be synced. Use Retry on flagged items.'
+          : null,
       });
       void ensureMyFriendRegistration({
         uid: user.uid,
         email: user.email,
         displayName: user.displayName,
-        nickname: settings.nickname,
-        avatarColor: settings.avatarColor,
-        bio: settings.bio,
-        sharing: friendSharing,
+        nickname: latest.settings.nickname,
+        avatarColor: latest.settings.avatarColor,
+        bio: latest.settings.bio,
+        sharing: latest.friendSharing,
       }).catch(() => {});
       trackAnalyticsEvent('cloud_sync_success', { mode: 'manual' });
     } catch (err) {
@@ -1509,24 +1994,10 @@ function DashboardShell() {
         syncing: false,
         error: formatFriendlySyncError(err, 'Cloud sync failed.'),
       }));
+    } finally {
+      manualSyncInFlightRef.current = false;
     }
-  }, [
-    user,
-    settings,
-    trackedApps,
-    snapshots,
-    appUsagesByDate,
-    wellnessProfile,
-    plannerTasks,
-    longTermGoals,
-    calorieLogs,
-    waterLogs,
-    measurementLogs,
-    advisorMessages,
-    sageReports,
-    selectedDate,
-    friendSharing,
-  ]);
+  }, [user, selectedDate, runStage12Replay, applyStage12SyncMeta]);
 
   const handleSignInWithGoogle = useCallback(
     async (_draft?: ProfileDraft, _existingOnly = true) => {
@@ -1746,12 +2217,10 @@ function DashboardShell() {
   const handleSignOut = useCallback(async () => {
     await signOutUser();
     trackAnalyticsEvent('auth_logout');
-    clearConfirmedUserRoots();
-    try {
-      localStorage.removeItem(LOCAL_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+    lastAuthUidRef.current = null;
+    clearLocalTelemetryOnSignOut();
+    calorieEditSeqRef.current.clear();
+    sleepEditSeqRef.current.clear();
     const fresh = generateSeedDataset('local-device');
     const freshKeys = Object.keys(fresh.snapshots).sort();
     const freshLatest = freshKeys[freshKeys.length - 1] ?? formatDateKey(new Date());
@@ -1765,8 +2234,14 @@ function DashboardShell() {
     setLongTermGoals([]);
     setFriendSharing(DEFAULT_FRIEND_SHARING);
     setCalorieLogs(createInitialCalorieLogs(freshLatest, 'local-device'));
+    setSleepLogs([]);
     setWaterLogs(createInitialWaterLogs(freshLatest, 'local-device'));
     setMeasurementLogs([]);
+    setCalorieSyncStates({});
+    setSleepSyncStates({});
+    const clearedMeta = normalizeLocalSyncMetadata(null);
+    syncMetaRef.current = clearedMeta;
+    setStage12SyncMeta(clearedMeta);
     setAdvisorMessages([]);
     setSageReports([]);
     setAdvisorAnalysis(null);
@@ -2346,22 +2821,55 @@ function DashboardShell() {
 
   const handleAddCalorieLog = useCallback(
     (entry: Omit<CalorieLog, 'logId' | 'ownerId'>) => {
+      const nowMs = Date.now();
       const newLog: CalorieLog = {
         ...entry,
-        logId: `cal_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        logId: `cal_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
         ownerId: user?.uid ?? 'local-device',
       };
-      setCalorieLogs((prev) => [newLog, ...prev]);
+      const nextLogs = dedupeCalorieLogs([newLog, ...latestStateRef.current.calorieLogs]);
+      setCalorieLogs(nextLogs);
+      applyStage12SyncMeta(
+        (prev) => recordPendingStage12Upsert(prev, 'calorie', newLog.logId, nowMs),
+        { calorieLogs: nextLogs }
+      );
+      setCalorieSyncStates((prev) => ({
+        ...prev,
+        [newLog.logId]: {
+          state: 'pending',
+          error: !user
+            ? 'Sign in to sync across devices.'
+            : !user.emailVerified
+            ? 'Verify your email to sync updates to the cloud.'
+            : !isOnline
+            ? 'Offline — saved locally until connection returns.'
+            : undefined,
+        },
+      }));
+      if (!isOnline) return;
       void runCloudSync((uid) =>
         syncCalorieLogToCloud(uid, newLog, latestStateRef.current.settings)
-      );
+      ).then((ok) => {
+        if (ok) {
+          applyStage12SyncMeta((prev) =>
+            prev.calorieLogUpdatedAtMs[newLog.logId] === nowMs
+              ? clearPendingStage12Id(prev, 'calorie', newLog.logId)
+              : prev
+          );
+          setCalorieSyncStates((prev) => ({
+            ...prev,
+            [newLog.logId]: { state: 'synced' },
+          }));
+        }
+      });
     },
-    [user?.uid, runCloudSync]
+    [user, isOnline, runCloudSync, applyStage12SyncMeta]
   );
 
   const syncCalorieEditWithHonestStatus = useCallback(
     (normalized: CalorieLog) => {
       const logId = normalized.logId;
+      const nowMs = Date.now();
       const seq = (calorieEditSeqRef.current.get(logId) ?? 0) + 1;
       calorieEditSeqRef.current.set(logId, seq);
 
@@ -2376,6 +2884,16 @@ function DashboardShell() {
         }));
         return;
       }
+
+      const updatedLogs = dedupeCalorieLogs(
+        latestStateRef.current.calorieLogs.map((l) =>
+          l.logId === logId ? normalized : l
+        )
+      );
+      applyStage12SyncMeta(
+        (prev) => recordPendingStage12Upsert(prev, 'calorie', logId, nowMs),
+        { calorieLogs: updatedLogs }
+      );
 
       if (!user || !user.emailVerified || !isOnline) {
         setCalorieSyncStates((prev) => ({
@@ -2410,6 +2928,11 @@ function DashboardShell() {
             latestStateRef.current.settings
           );
           if (calorieEditSeqRef.current.get(logId) !== seq) return;
+          applyStage12SyncMeta((prev) =>
+            prev.calorieLogUpdatedAtMs[logId] === nowMs
+              ? clearPendingStage12Id(prev, 'calorie', logId)
+              : prev
+          );
           setSyncStatus((s) => ({
             ...s,
             lastSyncedAt: stampSyncTime(),
@@ -2433,7 +2956,7 @@ function DashboardShell() {
         }
       })();
     },
-    [user, isOnline]
+    [user, isOnline, applyStage12SyncMeta]
   );
 
   const handleUpdateCalorieLog = useCallback(
@@ -2443,7 +2966,9 @@ function DashboardShell() {
         ownerId: user?.uid ?? updated.ownerId ?? 'local-device',
       };
       setCalorieLogs((prev) =>
-        prev.map((l) => (l.logId === normalized.logId ? normalized : l))
+        dedupeCalorieLogs(
+          prev.map((l) => (l.logId === normalized.logId ? normalized : l))
+        )
       );
       syncCalorieEditWithHonestStatus(normalized);
     },
@@ -2475,10 +3000,260 @@ function DashboardShell() {
         delete next[logId];
         return next;
       });
-      setCalorieLogs((prev) => prev.filter((l) => l.logId !== logId));
-      void runCloudSync((uid) => deleteCalorieLogFromCloud(uid, logId));
+      const remaining = latestStateRef.current.calorieLogs.filter(
+        (l) => l.logId !== logId
+      );
+      setCalorieLogs(remaining);
+      applyStage12SyncMeta(
+        (prev) => recordPendingStage12Delete(prev, 'calorie', logId, Boolean(user)),
+        { calorieLogs: remaining }
+      );
+      if (!isOnline) return;
+      void runCloudSync((uid) => deleteCalorieLogFromCloud(uid, logId)).then(
+        (ok) => {
+          if (ok) {
+            applyStage12SyncMeta((prev) =>
+              clearPendingStage12Id(prev, 'calorie', logId)
+            );
+          }
+        }
+      );
     },
-    [runCloudSync]
+    [user, isOnline, runCloudSync, applyStage12SyncMeta]
+  );
+
+  const syncSleepEditWithHonestStatus = useCallback(
+    (
+      normalized: SleepLog,
+      opts?: { nowMs?: number; updatedLogs?: SleepLog[] }
+    ) => {
+      const sleepId = normalized.sleepId;
+      const nowMs = opts?.nowMs ?? Date.now();
+      const seq = (sleepEditSeqRef.current.get(sleepId) ?? 0) + 1;
+      sleepEditSeqRef.current.set(sleepId, seq);
+
+      if (!isValidSleepLogId(sleepId)) {
+        setSleepSyncStates((prev) => ({
+          ...prev,
+          [sleepId]: {
+            state: 'failed',
+            error:
+              'Cannot sync this sleep record because its ID format is invalid. Delete and re-log it to sync safely.',
+          },
+        }));
+        return;
+      }
+
+      const updatedLogs =
+        opts?.updatedLogs ??
+        dedupeSleepLogs(
+          latestStateRef.current.sleepLogs.map((l) =>
+            l.sleepId === sleepId ? normalized : l
+          )
+        );
+      applyStage12SyncMeta(
+        (prev) => recordPendingStage12Upsert(prev, 'sleep', sleepId, nowMs),
+        { sleepLogs: updatedLogs }
+      );
+
+      if (!user || !user.emailVerified || !isOnline) {
+        setSleepSyncStates((prev) => ({
+          ...prev,
+          [sleepId]: {
+            state: 'pending',
+            error: !user
+              ? 'Sign in to sync across devices.'
+              : !user.emailVerified
+              ? 'Verify your email to sync updates to the cloud.'
+              : 'Offline — saved locally until connection returns.',
+          },
+        }));
+        return;
+      }
+
+      setSleepSyncStates((prev) => ({
+        ...prev,
+        [sleepId]: { state: 'pending' },
+      }));
+
+      void (async () => {
+        try {
+          const tokenRes = await user.getIdTokenResult().catch(() => null);
+          if (!tokenRes || tokenRes.claims.email_verified !== true) {
+            await user.getIdToken(true).catch(() => {});
+          }
+          if (sleepEditSeqRef.current.get(sleepId) !== seq) return;
+          await syncSleepLogToCloud(
+            user.uid,
+            { ...normalized, ownerId: user.uid },
+            latestStateRef.current.settings
+          );
+          if (sleepEditSeqRef.current.get(sleepId) !== seq) return;
+          applyStage12SyncMeta((prev) =>
+            prev.sleepLogUpdatedAtMs[sleepId] === nowMs
+              ? clearPendingStage12Id(prev, 'sleep', sleepId)
+              : prev
+          );
+          setSyncStatus((s) => ({
+            ...s,
+            lastSyncedAt: stampSyncTime(),
+            error: null,
+          }));
+          setSleepSyncStates((prev) => ({
+            ...prev,
+            [sleepId]: { state: 'synced' },
+          }));
+        } catch (err) {
+          if (sleepEditSeqRef.current.get(sleepId) !== seq) return;
+          const message = formatFriendlySyncError(
+            err,
+            'Unable to save sleep update to cloud database.'
+          );
+          setSyncStatus((s) => ({ ...s, error: message }));
+          setSleepSyncStates((prev) => ({
+            ...prev,
+            [sleepId]: { state: 'failed', error: message },
+          }));
+        }
+      })();
+    },
+    [user, isOnline, applyStage12SyncMeta]
+  );
+
+  const handleAddSleepLog = useCallback(
+    (
+      entry: Omit<SleepLog, 'sleepId' | 'ownerId'>
+    ): { ok: true } | { ok: false; error: string } => {
+      const nowMs = Date.now();
+      const newLog: SleepLog = {
+        ...entry,
+        sleepId: `slp_${nowMs}_${Math.random().toString(36).slice(2, 6)}`,
+        ownerId: user?.uid ?? 'local-device',
+      };
+      const check = validateSleepLog(newLog);
+      if (!check.valid) {
+        return {
+          ok: false,
+          error: check.errors[0] ?? 'Please check the sleep details and try again.',
+        };
+      }
+      const nextLogs = dedupeSleepLogs([newLog, ...latestStateRef.current.sleepLogs]);
+      setSleepLogs(nextLogs);
+      syncSleepEditWithHonestStatus(newLog, { nowMs, updatedLogs: nextLogs });
+      return { ok: true };
+    },
+    [user?.uid, syncSleepEditWithHonestStatus]
+  );
+
+  const handleUpdateSleepLog = useCallback(
+    (updated: SleepLog): { ok: true } | { ok: false; error: string } => {
+      const normalized: SleepLog = {
+        ...updated,
+        ownerId: user?.uid ?? updated.ownerId ?? 'local-device',
+      };
+      const check = validateSleepLog(normalized);
+      if (!check.valid) {
+        return {
+          ok: false,
+          error: check.errors[0] ?? 'Please check the sleep details and try again.',
+        };
+      }
+      const nextLogs = dedupeSleepLogs(
+        latestStateRef.current.sleepLogs.map((l) =>
+          l.sleepId === normalized.sleepId ? normalized : l
+        )
+      );
+      setSleepLogs(nextLogs);
+      syncSleepEditWithHonestStatus(normalized, { updatedLogs: nextLogs });
+      return { ok: true };
+    },
+    [user?.uid, syncSleepEditWithHonestStatus]
+  );
+
+  const handleRetrySleepLogSync = useCallback(
+    (sleepId: string) => {
+      const latest = latestStateRef.current.sleepLogs.find(
+        (l) => l.sleepId === sleepId
+      );
+      if (!latest) return;
+      const normalized: SleepLog = {
+        ...latest,
+        ownerId: user?.uid ?? latest.ownerId ?? 'local-device',
+      };
+      syncSleepEditWithHonestStatus(normalized);
+    },
+    [user?.uid, syncSleepEditWithHonestStatus]
+  );
+
+  const handleDeleteSleepLog = useCallback(
+    async (sleepId: string): Promise<SleepDeleteResult> => {
+      sleepEditSeqRef.current.delete(sleepId);
+      setSleepSyncStates((prev) => {
+        if (!(sleepId in prev)) return prev;
+        const next = { ...prev };
+        delete next[sleepId];
+        return next;
+      });
+      const remaining = latestStateRef.current.sleepLogs.filter(
+        (l) => l.sleepId !== sleepId
+      );
+      setSleepLogs(remaining);
+      applyStage12SyncMeta(
+        (prev) => recordPendingStage12Delete(prev, 'sleep', sleepId, Boolean(user)),
+        { sleepLogs: remaining }
+      );
+      if (!user) {
+        return {
+          status: 'pending',
+          message:
+            'Sleep record deleted on this device. Sign in to sync across devices.',
+        };
+      }
+      if (!user.emailVerified) {
+        return {
+          status: 'pending',
+          message:
+            'Sleep record deleted on this device. Verify your email to sync this deletion.',
+        };
+      }
+      if (!isOnline) {
+        return {
+          status: 'pending',
+          message:
+            'Deleted on this device while offline. Cloud deletion is pending reconnection.',
+        };
+      }
+      try {
+        const tokenRes = await user.getIdTokenResult().catch(() => null);
+        if (!tokenRes || tokenRes.claims.email_verified !== true) {
+          await user.getIdToken(true).catch(() => {});
+        }
+        await deleteSleepLogFromCloud(user.uid, sleepId);
+        applyStage12SyncMeta((prev) =>
+          clearPendingStage12Id(prev, 'sleep', sleepId)
+        );
+        setSyncStatus((s) => ({
+          ...s,
+          lastSyncedAt: stampSyncTime(),
+          error: null,
+        }));
+        return {
+          status: 'deleted_cloud',
+          message: 'Sleep record deleted from this device and the cloud.',
+        };
+      } catch (err) {
+        const message = formatFriendlySyncError(
+          err,
+          'Deleted locally, but cloud deletion failed. It will retry when you reconnect or sync.'
+        );
+        setSyncStatus((s) => ({ ...s, error: message }));
+        return {
+          status: 'failed',
+          message,
+        };
+      }
+    },
+    [user, isOnline, applyStage12SyncMeta]
   );
 
   const handleAddWaterLog = useCallback(
@@ -3053,13 +3828,15 @@ function DashboardShell() {
           selectedDate,
           longTermGoals.map((g) => ({ ...g, ownerId: uid })),
           waterLogs.map((w) => ({ ...w, ownerId: uid })),
-          measurementLogs.map((m) => ({ ...m, ownerId: uid }))
+          measurementLogs.map((m) => ({ ...m, ownerId: uid })),
+          sleepLogs.map((s) => ({ ...s, ownerId: uid }))
         )
       );
     },
     [
       appUsagesByDate,
       calorieLogs,
+      sleepLogs,
       waterLogs,
       measurementLogs,
       plannerTasks,
@@ -3120,7 +3897,8 @@ function DashboardShell() {
         freshLatest,
         longTermGoals.map((g) => ({ ...g, ownerId: uid })),
         freshWater,
-        measurementLogs.map((m) => ({ ...m, ownerId: uid }))
+        measurementLogs.map((m) => ({ ...m, ownerId: uid })),
+        sleepLogs.map((s) => ({ ...s, ownerId: uid }))
       )
     );
   }, [
@@ -3131,6 +3909,7 @@ function DashboardShell() {
     sageReports,
     longTermGoals,
     measurementLogs,
+    sleepLogs,
     runCloudSync,
   ]);
 
@@ -3524,19 +4303,19 @@ function DashboardShell() {
         await deleteUserAccountDataFromCloud(targetUid, user.email).catch(() => {});
       }
       await deleteCurrentAuthAccount();
-      clearConfirmedUserRoots();
+      clearLocalTelemetryOnSignOut();
       trackAnalyticsEvent('account_deleted');
       setSavedAccounts((prev) => {
         const updated = prev.filter((a) => a.uid !== targetUid);
         persistSavedAccounts(updated);
         return updated;
       });
+    } else {
+      clearLocalTelemetryOnSignOut();
     }
-    try {
-      localStorage.removeItem(LOCAL_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+    lastAuthUidRef.current = null;
+    calorieEditSeqRef.current.clear();
+    sleepEditSeqRef.current.clear();
     const fresh = generateSeedDataset('local-device');
     const freshKeys = Object.keys(fresh.snapshots).sort();
     const freshLatest = freshKeys[freshKeys.length - 1] ?? formatDateKey(new Date());
@@ -3550,8 +4329,14 @@ function DashboardShell() {
     setLongTermGoals([]);
     setFriendSharing(DEFAULT_FRIEND_SHARING);
     setCalorieLogs([]);
+    setSleepLogs([]);
     setWaterLogs([]);
     setMeasurementLogs([]);
+    setCalorieSyncStates({});
+    setSleepSyncStates({});
+    const clearedMeta = normalizeLocalSyncMetadata(null);
+    syncMetaRef.current = clearedMeta;
+    setStage12SyncMeta(clearedMeta);
     setAdvisorMessages([]);
     setSageReports([]);
     setAdvisorAnalysis(null);
@@ -5057,6 +5842,12 @@ function DashboardShell() {
             onRetryCalorieLogSync={handleRetryCalorieLogSync}
             calorieSyncStates={calorieSyncStates}
             onDeleteCalorieLog={handleDeleteCalorieLog}
+            sleepLogs={sleepLogs}
+            sleepSyncStates={sleepSyncStates}
+            onAddSleepLog={handleAddSleepLog}
+            onUpdateSleepLog={handleUpdateSleepLog}
+            onDeleteSleepLog={handleDeleteSleepLog}
+            onRetrySleepLogSync={handleRetrySleepLogSync}
             waterLogs={waterLogs}
             onAddWaterLog={handleAddWaterLog}
             onUpdateWaterLog={handleUpdateWaterLog}

@@ -636,6 +636,44 @@
           "minLength": 0,
           "maxLength": 240
         },
+        "timeHHMM": {
+          "type": "string",
+          "description": "Optional 24-hour HH:MM time associated with the meal. Must be paired with timeSource.",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "timeSource": {
+          "type": "string",
+          "enum": ["user_reported", "logged_at", "estimated_slot"],
+          "description": "Distinguishes user-entered consumption time, automatic logging time, and estimated meal-slot time."
+        },
+        "nutritionSource": {
+          "type": "string",
+          "enum": ["user_entered", "label_reported", "ai_estimated", "quick_preset"],
+          "description": "Record-level provenance for calorie/nutrition values. Uses label_reported (never independent verification)."
+        },
+        "nutritionConfidence": {
+          "type": "string",
+          "enum": ["low", "medium", "high"],
+          "description": "Optional confidence rating for estimated nutrition entries."
+        },
+        "ingredients": {
+          "type": "array",
+          "description": "Optional normalized list of up to 12 ingredients, each 1 to 40 characters."
+        },
+        "macros": {
+          "type": "object",
+          "description": "Optional partial macronutrient map (proteinG, carbsG, fatG, fiberG, sugarG, sodiumMg). Missing values stay omitted, never zero-filled."
+        },
+        "macroSources": {
+          "type": "object",
+          "description": "Optional field-level provenance map for keys present in macros, using valid NutritionSource values."
+        },
+        "foodGroupTags": {
+          "type": "array",
+          "description": "Optional list of up to 6 food-group tags, each 1 to 24 characters."
+        },
         "updatedAt": {
           "type": "string",
           "format": "date-time",
@@ -652,6 +690,105 @@
         "category",
         "portion",
         "notes",
+        "updatedAt"
+      ]
+    },
+    "SleepLog": {
+      "title": "SleepLog",
+      "description": "Manual, wearable, or imported sleep session separating actual/estimated sleep duration from elapsed time in bed.",
+      "type": "object",
+      "properties": {
+        "sleepId": {
+          "type": "string",
+          "description": "Unique sleep session identifier.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "description": "Local wake-up date (YYYY-MM-DD) for overnight sleep, or local nap date for naps.",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "bedtimeHHMM": {
+          "type": "string",
+          "description": "24-hour local bedtime (HH:MM).",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "wakeTimeHHMM": {
+          "type": "string",
+          "description": "24-hour local wake time (HH:MM).",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+        },
+        "durationMinutes": {
+          "type": "number",
+          "description": "Estimated or recorded actual sleep duration in minutes (1 to 1440, <= timeInBedMinutes)."
+        },
+        "timeInBedMinutes": {
+          "type": "number",
+          "description": "Elapsed bedtime-to-wake interval in minutes (1 to 1440)."
+        },
+        "durationSource": {
+          "type": "string",
+          "enum": ["estimated_from_bed_wake", "user_reported", "wearable_measured", "imported_measured"],
+          "description": "Distinguishes estimated, user-reported, wearable-measured, and imported sleep duration."
+        },
+        "stages": {
+          "type": "object",
+          "description": "Optional measured sleep stage durations map (remMin, deepMin, lightMin, awakeMin). Never fabricated."
+        },
+        "qualityRating": {
+          "type": "number",
+          "description": "Optional subjective sleep quality integer rating (1 to 5)."
+        },
+        "awakeningsCount": {
+          "type": "number",
+          "description": "Optional integer count of awakenings (0 to 50)."
+        },
+        "isNap": {
+          "type": "boolean",
+          "description": "True for daytime naps; false or omitted for overnight main sleep."
+        },
+        "source": {
+          "type": "string",
+          "enum": ["manual", "health_connect", "healthkit", "apple_health_import"],
+          "description": "Origin of the sleep record."
+        },
+        "notes": {
+          "type": "string",
+          "description": "Optional user sleep note.",
+          "minLength": 0,
+          "maxLength": 240
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp."
+        }
+      },
+      "required": [
+        "sleepId",
+        "ownerId",
+        "dateKey",
+        "bedtimeHHMM",
+        "wakeTimeHHMM",
+        "durationMinutes",
+        "timeInBedMinutes",
+        "durationSource",
+        "source",
         "updatedAt"
       ]
     },
@@ -1292,6 +1429,10 @@
     "/users/{userId}/waterLogs/{logId}": {
       "schema": { "$ref": "#/entities/WaterLog" },
       "description": "Daily water and hydration intake entries."
+    },
+    "/users/{userId}/sleepLogs/{sleepId}": {
+      "schema": { "$ref": "#/entities/SleepLog" },
+      "description": "Per-user sleep and nap sessions with explicit duration provenance and optional stage durations."
     },
     "/users/{userId}/measurementLogs/{logId}": {
       "schema": { "$ref": "#/entities/MeasurementLog" },

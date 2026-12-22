@@ -2,12 +2,15 @@ import {
   collection,
   deleteDoc,
   doc,
+  DocumentData,
   getDoc,
   getDocs,
   limit,
   query,
+  QueryDocumentSnapshot,
   serverTimestamp,
   setDoc,
+  startAfter,
   where,
   writeBatch,
 } from 'firebase/firestore';
@@ -20,10 +23,46 @@ import {
 import { inferFluidCategory } from '../lib/fluidClassification';
 import { DEFAULT_USER_SETTINGS, formatDateKey } from '../lib/seedData';
 import {
+  buildNextSyncMetaAfterMerge,
+  buildSanitizedCalorieLogData,
+  buildSanitizedSleepLogData,
+  CALORIE_LOG_MAX_PAGES,
+  CALORIE_LOG_PAGE_SIZE,
+  clearLocalTelemetryStorage,
+  clearPendingStage12Id,
+  dedupeCalorieLogs,
+  dedupeSleepLogs,
+  extractFirestoreTimestampMs,
+  fetchPaginatedRecords,
+  isValidCalorieLogId,
+  isValidSleepLogId,
+  loadLocalStage12Telemetry,
+  mergeCalorieLogsWithCloud,
+  mergeSleepLogsWithCloud,
+  migrateGuestRecordsToAccount,
+  normalizeLocalSyncMetadata,
+  readCalorieLogFromDoc,
+  readSleepLogFromDoc,
+  recordPendingStage12Delete,
+  recordPendingStage12Upsert,
+  replayPendingStage12SyncWithHandlers,
+  saveLocalStage12Telemetry,
+  SLEEP_LOG_MAX_PAGES,
+  SLEEP_LOG_PAGE_SIZE,
+  sortCalorieLogsDeterministically,
+  sortSleepLogsDeterministically,
+  TERRA_LOCAL_STORAGE_KEY,
+  type CalorieLogSyncStatus,
+  type LocalSyncMetadata,
+  type SanitizedCalorieLogData,
+  type SanitizedSleepLogData,
+  type SleepLogSyncStatus,
+  type StorageLike,
+} from './stage12SyncCore';
+import {
   AdvisorChatMessage,
   AppCategory,
   AppDailyUsage,
-  CalorieCategory,
   CalorieLog,
   DailySnapshot,
   HealthAdvisorAnalysis,
@@ -33,12 +72,47 @@ import {
   MeasurementLog,
   PlannerTask,
   SavedSageReport,
+  SleepLog,
   TrackedAppConfig,
   UserSettings,
   WaterLog,
   WellnessProfile,
 } from '../types/telemetry';
 import { deriveDefaultFriendCode, sha256Hex } from './friendsService';
+
+export {
+  buildNextSyncMetaAfterMerge,
+  CALORIE_LOG_MAX_PAGES,
+  CALORIE_LOG_PAGE_SIZE,
+  clearPendingStage12Id,
+  dedupeCalorieLogs,
+  dedupeSleepLogs,
+  extractFirestoreTimestampMs,
+  fetchPaginatedRecords,
+  isValidCalorieLogId,
+  isValidSleepLogId,
+  loadLocalStage12Telemetry,
+  mergeCalorieLogsWithCloud,
+  mergeSleepLogsWithCloud,
+  migrateGuestRecordsToAccount,
+  normalizeLocalSyncMetadata,
+  readCalorieLogFromDoc,
+  readSleepLogFromDoc,
+  recordPendingStage12Delete,
+  recordPendingStage12Upsert,
+  saveLocalStage12Telemetry,
+  SLEEP_LOG_MAX_PAGES,
+  SLEEP_LOG_PAGE_SIZE,
+  sortCalorieLogsDeterministically,
+  sortSleepLogsDeterministically,
+  TERRA_LOCAL_STORAGE_KEY,
+  type CalorieLogSyncStatus,
+  type LocalSyncMetadata,
+  type SanitizedCalorieLogData,
+  type SanitizedSleepLogData,
+  type SleepLogSyncStatus,
+  type StorageLike,
+};
 
 const VALID_APP_CATEGORIES: AppCategory[] = [
   'Social',
@@ -49,14 +123,6 @@ const VALID_APP_CATEGORIES: AppCategory[] = [
   'Fitness',
   'Gaming',
   'Utilities',
-];
-
-const VALID_CALORIE_CATEGORIES: CalorieCategory[] = [
-  'Breakfast',
-  'Lunch',
-  'Dinner',
-  'Snack',
-  'Workout',
 ];
 
 const confirmedUserRootUids = new Set<string>();
@@ -409,32 +475,63 @@ export function sanitizeLongTermGoal(goal: LongTermGoal, uid: string) {
   };
 }
 
-export interface CalorieLogSyncStatus {
-  state: 'synced' | 'pending' | 'failed';
-  error?: string;
-}
+export type SanitizedCalorieLogPayload = SanitizedCalorieLogData & {
+  updatedAt: ReturnType<typeof serverTimestamp>;
+};
 
-export function isValidCalorieLogId(id: string | undefined | null): id is string {
-  return typeof id === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(id);
-}
+export type SanitizedSleepLogPayload = SanitizedSleepLogData & {
+  updatedAt: ReturnType<typeof serverTimestamp>;
+};
 
-export function sanitizeCalorieLog(log: CalorieLog, uid: string) {
-  const safeId =
-    String(log.logId || '')
-      .replace(/[^a-zA-Z0-9_-]/g, '_')
-      .slice(0, 64) || 'log';
+export function sanitizeCalorieLog(
+  log: CalorieLog,
+  uid: string
+): SanitizedCalorieLogPayload {
   return {
-    logId: safeId,
-    ownerId: uid,
-    dateKey: safeDateKeyOrToday(log.dateKey),
-    label: cleanNonEmpty(log.label, 80, 'Entry'),
-    entryType: log.entryType === 'burn' ? 'burn' : 'intake',
-    calories: Math.round(clamp(log.calories, 0, 15000)),
-    category: VALID_CALORIE_CATEGORIES.includes(log.category) ? log.category : 'Meal' === String(log.category) ? 'Lunch' : 'Snack',
-    portion: (typeof log.portion === 'string' ? log.portion : '').trim().slice(0, 100),
-    notes: (typeof log.notes === 'string' ? log.notes : '').trim().slice(0, 240),
+    ...buildSanitizedCalorieLogData(log, uid),
     updatedAt: serverTimestamp(),
   };
+}
+
+export function sanitizeSleepLog(
+  log: SleepLog,
+  uid: string
+): SanitizedSleepLogPayload {
+  return {
+    ...buildSanitizedSleepLogData(log, uid),
+    updatedAt: serverTimestamp(),
+  };
+}
+
+export function clearLocalTelemetryOnSignOut(storage?: StorageLike | null): void {
+  clearConfirmedUserRoots();
+  clearLocalTelemetryStorage(storage);
+}
+
+export async function replayPendingStage12Sync(params: {
+  uid: string;
+  localCalorieLogs: CalorieLog[];
+  localSleepLogs: SleepLog[];
+  meta: LocalSyncMetadata;
+  uploadCalorieLog?: (uid: string, log: CalorieLog) => Promise<void>;
+  deleteCalorieLog?: (uid: string, logId: string) => Promise<void>;
+  uploadSleepLog?: (uid: string, log: SleepLog) => Promise<void>;
+  deleteSleepLog?: (uid: string, sleepId: string) => Promise<void>;
+}): Promise<{
+  calorieStatuses: Record<string, CalorieLogSyncStatus>;
+  sleepStatuses: Record<string, SleepLogSyncStatus>;
+  nextMeta: LocalSyncMetadata;
+}> {
+  return replayPendingStage12SyncWithHandlers({
+    uid: params.uid,
+    localCalorieLogs: params.localCalorieLogs,
+    localSleepLogs: params.localSleepLogs,
+    meta: params.meta,
+    uploadCalorieLog: params.uploadCalorieLog ?? syncCalorieLogToCloud,
+    deleteCalorieLog: params.deleteCalorieLog ?? deleteCalorieLogFromCloud,
+    uploadSleepLog: params.uploadSleepLog ?? syncSleepLogToCloud,
+    deleteSleepLog: params.deleteSleepLog ?? deleteSleepLogFromCloud,
+  });
 }
 
 export function sanitizeWaterLog(log: WaterLog, uid: string) {
@@ -637,6 +734,130 @@ export function sanitizeSageAnalysisReport(
   };
 }
 
+export async function fetchCalorieLogsFromCloud(
+  uid: string
+): Promise<{
+  logs: CalorieLog[];
+  truncated: boolean;
+  updatedAtMs: Record<string, number>;
+}> {
+  await ensureFreshVerifiedToken().catch(() => false);
+  const logsPath = `users/${uid}/calorieLogs`;
+  const updatedAtMs: Record<string, number> = {};
+  try {
+    const { items, truncated } = await fetchPaginatedRecords<
+      CalorieLog,
+      QueryDocumentSnapshot<DocumentData>
+    >({
+      pageSize: CALORIE_LOG_PAGE_SIZE,
+      maxPages: CALORIE_LOG_MAX_PAGES,
+      fetchPage: async (cursor, pageSize) => {
+        const q = cursor
+          ? query(
+              collection(db, logsPath),
+              where('ownerId', '==', uid),
+              startAfter(cursor),
+              limit(pageSize)
+            )
+          : query(
+              collection(db, logsPath),
+              where('ownerId', '==', uid),
+              limit(pageSize)
+            );
+        const snap = await getDocs(q);
+        const pageLogs: CalorieLog[] = [];
+        snap.forEach((docSnap) => {
+          const data = docSnap.data();
+          const parsed = readCalorieLogFromDoc(data, uid);
+          if (parsed && parsed.ownerId === uid) {
+            pageLogs.push(parsed);
+            const ms = extractFirestoreTimestampMs(data.updatedAt);
+            if (ms !== null) {
+              updatedAtMs[parsed.logId] = ms;
+            }
+          }
+        });
+        const lastCursor =
+          snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+        return {
+          items: pageLogs,
+          lastCursor,
+          rawCount: snap.docs.length,
+        };
+      },
+    });
+    return {
+      logs: dedupeCalorieLogs(items),
+      truncated,
+      updatedAtMs,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, logsPath);
+  }
+}
+
+export async function fetchSleepLogsFromCloud(
+  uid: string
+): Promise<{
+  logs: SleepLog[];
+  truncated: boolean;
+  updatedAtMs: Record<string, number>;
+}> {
+  await ensureFreshVerifiedToken().catch(() => false);
+  const sleepPath = `users/${uid}/sleepLogs`;
+  const updatedAtMs: Record<string, number> = {};
+  try {
+    const { items, truncated } = await fetchPaginatedRecords<
+      SleepLog,
+      QueryDocumentSnapshot<DocumentData>
+    >({
+      pageSize: SLEEP_LOG_PAGE_SIZE,
+      maxPages: SLEEP_LOG_MAX_PAGES,
+      fetchPage: async (cursor, pageSize) => {
+        const q = cursor
+          ? query(
+              collection(db, sleepPath),
+              where('ownerId', '==', uid),
+              startAfter(cursor),
+              limit(pageSize)
+            )
+          : query(
+              collection(db, sleepPath),
+              where('ownerId', '==', uid),
+              limit(pageSize)
+            );
+        const snap = await getDocs(q);
+        const pageLogs: SleepLog[] = [];
+        snap.forEach((docSnap) => {
+          const data = docSnap.data();
+          const parsed = readSleepLogFromDoc(data, uid);
+          if (parsed && parsed.ownerId === uid) {
+            pageLogs.push(parsed);
+            const ms = extractFirestoreTimestampMs(data.updatedAt);
+            if (ms !== null) {
+              updatedAtMs[parsed.sleepId] = ms;
+            }
+          }
+        });
+        const lastCursor =
+          snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+        return {
+          items: pageLogs,
+          lastCursor,
+          rawCount: snap.docs.length,
+        };
+      },
+    });
+    return {
+      logs: dedupeSleepLogs(items),
+      truncated,
+      updatedAtMs,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, sleepPath);
+  }
+}
+
 export async function fetchUserCloudBundle(uid: string): Promise<{
   settings: UserSettings | null;
   trackedApps: TrackedAppConfig[];
@@ -647,9 +868,16 @@ export async function fetchUserCloudBundle(uid: string): Promise<{
   longTermGoals: LongTermGoal[];
   calorieLogs: CalorieLog[];
   waterLogs: WaterLog[];
+  sleepLogs: SleepLog[];
   measurementLogs: MeasurementLog[];
   sageMessages: AdvisorChatMessage[];
   sageReports: SavedSageReport[];
+  calorieLogUpdatedAtMs: Record<string, number>;
+  sleepLogUpdatedAtMs: Record<string, number>;
+  syncPagination: {
+    calorieLogsTruncated: boolean;
+    sleepLogsTruncated: boolean;
+  };
 }> {
   await ensureFreshVerifiedToken().catch(() => false);
   const userPath = `users/${uid}`;
@@ -914,32 +1142,16 @@ export async function fetchUserCloudBundle(uid: string): Promise<{
     handleFirestoreError(error, OperationType.LIST, goalsPath);
   }
 
-  const calorieLogs: CalorieLog[] = [];
-  const logsPath = `users/${uid}/calorieLogs`;
-  try {
-    const logsQ = query(
-      collection(db, logsPath),
-      where('ownerId', '==', uid),
-      limit(200)
-    );
-    const logsSnap = await getDocs(logsQ);
-    logsSnap.forEach((docSnap) => {
-      const c = docSnap.data();
-      calorieLogs.push({
-        logId: c.logId,
-        ownerId: c.ownerId,
-        dateKey: c.dateKey,
-        label: c.label,
-        entryType: c.entryType === 'burn' ? 'burn' : 'intake',
-        calories: c.calories,
-        category: c.category,
-        portion: typeof c.portion === 'string' ? c.portion : '',
-        notes: typeof c.notes === 'string' ? c.notes : '',
-      });
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, logsPath);
-  }
+  const {
+    logs: calorieLogs,
+    truncated: calorieLogsTruncated,
+    updatedAtMs: calorieLogUpdatedAtMs,
+  } = await fetchCalorieLogsFromCloud(uid);
+  const {
+    logs: sleepLogs,
+    truncated: sleepLogsTruncated,
+    updatedAtMs: sleepLogUpdatedAtMs,
+  } = await fetchSleepLogsFromCloud(uid);
 
   const waterLogs: WaterLog[] = [];
   const waterPath = `users/${uid}/waterLogs`;
@@ -1087,9 +1299,16 @@ export async function fetchUserCloudBundle(uid: string): Promise<{
     longTermGoals,
     calorieLogs,
     waterLogs,
+    sleepLogs,
     measurementLogs,
     sageMessages,
     sageReports,
+    calorieLogUpdatedAtMs,
+    sleepLogUpdatedAtMs,
+    syncPagination: {
+      calorieLogsTruncated,
+      sleepLogsTruncated,
+    },
   };
 }
 
@@ -1107,7 +1326,8 @@ export async function syncAllToCloud(
   fallbackDateKey?: string,
   longTermGoals?: LongTermGoal[],
   waterLogs?: WaterLog[],
-  measurementLogs?: MeasurementLog[]
+  measurementLogs?: MeasurementLog[],
+  sleepLogs?: SleepLog[]
 ): Promise<void> {
   // 1. Always write the root user settings document first cleanly (no merge) so
   // legacy fields are stripped and exists(/users/{uid}) is guaranteed for all subcollections.
@@ -1201,10 +1421,18 @@ export async function syncAllToCloud(
   }
 
   if (calorieLogs) {
-    for (const log of calorieLogs) {
+    for (const log of dedupeCalorieLogs(calorieLogs)) {
       const cleanLog = sanitizeCalorieLog(log, uid);
       const p = `users/${uid}/calorieLogs/${cleanLog.logId}`;
-      queueSet(p, doc(db, p), cleanLog);
+      queueSet(p, doc(db, p), cleanLog as unknown as Record<string, unknown>);
+    }
+  }
+
+  if (sleepLogs) {
+    for (const sLog of dedupeSleepLogs(sleepLogs)) {
+      const cleanSleep = sanitizeSleepLog(sLog, uid);
+      const p = `users/${uid}/sleepLogs/${cleanSleep.sleepId}`;
+      queueSet(p, doc(db, p), cleanSleep as unknown as Record<string, unknown>);
     }
   }
 
@@ -1376,7 +1604,50 @@ export async function deleteCalorieLogFromCloud(
   uid: string,
   logId: string
 ): Promise<void> {
+  if (!isValidCalorieLogId(logId)) {
+    throw new Error('Cannot delete calorie record because its ID format is invalid.');
+  }
   const path = `users/${uid}/calorieLogs/${logId}`;
+  try {
+    await deleteDoc(doc(db, path));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function syncSleepLogToCloud(
+  uid: string,
+  log: SleepLog,
+  fallbackSettings?: UserSettings
+): Promise<void> {
+  if (!isValidSleepLogId(log.sleepId)) {
+    throw new Error(
+      'Cannot sync this sleep record because its ID format is invalid. Delete and re-log it to sync safely.'
+    );
+  }
+  await ensureUserRootExists(uid, fallbackSettings);
+  const clean = sanitizeSleepLog(log, uid);
+  if (clean.sleepId !== log.sleepId) {
+    throw new Error(
+      'Cannot sync this sleep record because its ID would change during sanitization.'
+    );
+  }
+  const path = `users/${uid}/sleepLogs/${clean.sleepId}`;
+  try {
+    await setDoc(doc(db, path), clean);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteSleepLogFromCloud(
+  uid: string,
+  sleepId: string
+): Promise<void> {
+  if (!isValidSleepLogId(sleepId)) {
+    throw new Error('Cannot delete sleep record because its ID format is invalid.');
+  }
+  const path = `users/${uid}/sleepLogs/${sleepId}`;
   try {
     await deleteDoc(doc(db, path));
   } catch (error) {
@@ -1585,7 +1856,6 @@ export async function deleteUserAccountDataFromCloud(
     'wellnessProfile',
     'plannerTasks',
     'longTermGoals',
-    'calorieLogs',
     'waterLogs',
     'measurementLogs',
     'sageMessages',
@@ -1600,6 +1870,47 @@ export async function deleteUserAccountDataFromCloud(
         query(collection(db, `users/${uid}/${sub}`), where('ownerId', '==', uid), limit(300))
       );
       snap.forEach((d) => docRefsToDelete.push(d.ref));
+    } catch {
+      // Ignore empty/inaccessible subcollection during cleanup
+    }
+  }
+
+  for (const paginatedSub of ['calorieLogs', 'sleepLogs'] as const) {
+    try {
+      const maxPages =
+        paginatedSub === 'calorieLogs' ? CALORIE_LOG_MAX_PAGES : SLEEP_LOG_MAX_PAGES;
+      const pageSize =
+        paginatedSub === 'calorieLogs' ? CALORIE_LOG_PAGE_SIZE : SLEEP_LOG_PAGE_SIZE;
+      const { items } = await fetchPaginatedRecords<
+        ReturnType<typeof doc>,
+        QueryDocumentSnapshot<DocumentData>
+      >({
+        pageSize,
+        maxPages,
+        fetchPage: async (cursor, size) => {
+          const q = cursor
+            ? query(
+                collection(db, `users/${uid}/${paginatedSub}`),
+                where('ownerId', '==', uid),
+                startAfter(cursor),
+                limit(size)
+              )
+            : query(
+                collection(db, `users/${uid}/${paginatedSub}`),
+                where('ownerId', '==', uid),
+                limit(size)
+              );
+          const snap = await getDocs(q);
+          const refs: ReturnType<typeof doc>[] = [];
+          snap.forEach((d) => refs.push(d.ref));
+          return {
+            items: refs,
+            lastCursor: snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null,
+            rawCount: snap.docs.length,
+          };
+        },
+      });
+      docRefsToDelete.push(...items);
     } catch {
       // Ignore empty/inaccessible subcollection during cleanup
     }

@@ -6,6 +6,7 @@ import { NavTab } from '../types/telemetry';
 export type ToolSpaceArtworkKind =
   | 'calories'
   | 'hydration'
+  | 'sleep'
   | 'sage'
   | 'body'
   | 'sensors'
@@ -148,6 +149,36 @@ function renderAnimatedScene(artwork: ToolSpaceArtworkKind, glassClipId: string)
           <ellipse cx="32" cy="34" rx="18" ry="5.5" fill="#FDE68A" />
           <path d="M14 35c0 10.5 7.5 18 18 18s18-7.5 18-18H14z" fill="#15803D" stroke="#FDE68A" strokeWidth="1.8" />
           <path d="M21 43h22" stroke="#86EFAC" strokeWidth="2" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'sleep':
+      return (
+        <svg viewBox="0 0 64 64" fill="none" className="w-full h-full">
+          {/* Soft ambient halo */}
+          <circle cx="32" cy="32" r="20" fill="#818CF8" opacity="0.16" />
+          {/* Crescent moon */}
+          <path
+            d="M39.5 16.5A16.5 16.5 0 1047.5 41.5 13 13 0 0139.5 16.5z"
+            fill="#FDE68A"
+            stroke="#FEF3C7"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          {/* Twinkling stars */}
+          <path
+            d="M44 17l1.2 2.8L48 21l-2.8 1.2L44 25l-1.2-2.8L40 21l2.8-1.2L44 17z"
+            fill="#E0E7FF"
+          />
+          <circle cx="49" cy="29" r="1.8" fill="#C7D2FE" />
+          <circle cx="21" cy="19" r="1.4" fill="#FEF3C7" opacity="0.85" />
+          <path
+            d="M17 44h30"
+            stroke="#A5B4FC"
+            strokeWidth="2"
+            strokeLinecap="round"
+            opacity="0.55"
+          />
         </svg>
       );
 

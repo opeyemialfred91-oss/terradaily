@@ -20,9 +20,10 @@ import { SensorErrorSource } from '../hooks/useHealthSensors';
 import { AppleHealthImportSummary, parseAppleHealthExport } from '../lib/appleHealthImport';
 import { formatDateShort, formatHourLabel } from '../lib/formatters';
 import { isNativeMobile } from '../lib/nativeBridge';
+import { formatSleepMinutes } from '../lib/sleepFormUtils';
 import { SAGE_PORTRAIT_IMAGE } from '../lib/toolImages';
 import { SageChatRequestOptions } from '../services/advisorService';
-import { CalorieLogSyncStatus } from '../services/cloudSync';
+import { CalorieLogSyncStatus, SleepLogSyncStatus } from '../services/cloudSync';
 import {
   AdvisorChatMessage,
   CalorieLog,
@@ -34,6 +35,7 @@ import {
   SageProposedAction,
   SavedSageChatSession,
   SensorLiveMetrics,
+  SleepLog,
   UserSettings,
   WaterLog,
   WeatherForecast,
@@ -45,6 +47,7 @@ import { HomeWidgetSection } from './HomeWidgetSection';
 import { QuickWaterResult } from './HomeHubView';
 import { HydrationTrackerCard } from './HydrationTrackerCard';
 import { MeasurementHistoryCard } from './MeasurementHistoryCard';
+import { SleepDeleteResult, SleepTrackingCard } from './SleepTrackingCard';
 import {
   ToolSpaceItem,
   ToolSpaceShell,
@@ -53,6 +56,7 @@ import {
 export type HealthToolSpace =
   | 'calories'
   | 'hydration'
+  | 'sleep'
   | 'sage'
   | 'body'
   | 'sensors';
@@ -116,6 +120,16 @@ interface HealthSensorsViewProps {
   onRetryCalorieLogSync: (logId: string) => void;
   calorieSyncStates: Record<string, CalorieLogSyncStatus>;
   onDeleteCalorieLog: (logId: string) => void;
+  sleepLogs: SleepLog[];
+  sleepSyncStates: Record<string, SleepLogSyncStatus>;
+  onAddSleepLog: (
+    entry: Omit<SleepLog, 'sleepId' | 'ownerId'>
+  ) => { ok: true } | { ok: false; error: string };
+  onUpdateSleepLog: (
+    entry: SleepLog
+  ) => { ok: true } | { ok: false; error: string };
+  onDeleteSleepLog: (sleepId: string) => void | Promise<SleepDeleteResult>;
+  onRetrySleepLogSync?: (sleepId: string) => void;
   waterLogs: WaterLog[];
   onAddWaterLog: (
     entry: Omit<WaterLog, 'logId' | 'ownerId'>
@@ -144,6 +158,8 @@ function mapSectionToSpace(section: HealthCheckupSection): HealthToolSpace | nul
       return 'calories';
     case 'hydration':
       return 'hydration';
+    case 'sleep':
+      return 'sleep';
     case 'sage':
     case 'vitals':
       return 'sage';
@@ -213,6 +229,12 @@ export function HealthSensorsView({
   onRetryCalorieLogSync,
   calorieSyncStates,
   onDeleteCalorieLog,
+  sleepLogs,
+  sleepSyncStates,
+  onAddSleepLog,
+  onUpdateSleepLog,
+  onDeleteSleepLog,
+  onRetrySleepLogSync,
   waterLogs,
   onAddWaterLog,
   onUpdateWaterLog,
@@ -370,6 +392,14 @@ export function HealthSensorsView({
     [calorieLogs, snapshot.dateKey]
   );
 
+  const daySleepMin = useMemo(
+    () =>
+      sleepLogs
+        .filter((l) => l.dateKey === snapshot.dateKey)
+        .reduce((sum, l) => sum + l.durationMinutes, 0),
+    [sleepLogs, snapshot.dateKey]
+  );
+
   const dayActiveBurn = snapshot.caloriesKcal + dayExtraWorkoutBurn;
   const waterGoalMl = settings.dailyWaterGoalMl || 2500;
 
@@ -392,6 +422,15 @@ export function HealthSensorsView({
         statText: `${(dayWaterMl / 1000).toFixed(2)} / ${(waterGoalMl / 1000).toFixed(2)} L`,
         artwork: 'hydration',
         tone: 'sky',
+      },
+      {
+        id: 'sleep',
+        title: 'Sleep',
+        description:
+          'Log overnight sleep or naps, review efficiency, and track bedtime consistency.',
+        statText: daySleepMin > 0 ? formatSleepMinutes(daySleepMin) : 'Log sleep',
+        artwork: 'sleep',
+        tone: 'indigo',
       },
       {
         id: 'sage',
@@ -432,6 +471,7 @@ export function HealthSensorsView({
       dayActiveBurn,
       dayWaterMl,
       waterGoalMl,
+      daySleepMin,
       advisorMessages.length,
       savedSageSessions.length,
       advisorTelemetry.bmi,
@@ -502,6 +542,20 @@ export function HealthSensorsView({
               onDeleteWaterLog={onDeleteWaterLog}
               onUpdateWaterGoal={onUpdateWaterGoal}
               onAskSage={() => openSpace('sage')}
+            />
+          )}
+
+          {activeToolItem.id === 'sleep' && (
+            <SleepTrackingCard
+              selectedDate={snapshot.dateKey}
+              sleepLogs={sleepLogs}
+              sleepSyncStates={sleepSyncStates}
+              isOnline={isOnline}
+              sageAuthState={sageAuthState}
+              onAddSleepLog={onAddSleepLog}
+              onUpdateSleepLog={onUpdateSleepLog}
+              onDeleteSleepLog={onDeleteSleepLog}
+              onRetrySleepLogSync={onRetrySleepLogSync}
             />
           )}
 
