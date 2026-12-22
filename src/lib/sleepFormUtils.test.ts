@@ -331,3 +331,31 @@ test('Phase 2 hardening regression checks: guest reload, pending init, manual sy
   assert.ok(cardSrc.includes('Up to 7 latest logged'));
 });
 
+test('All registered HealthToolSpace tools have direct entry points on the Health landing directory', () => {
+  const viewSrc = fs.readFileSync(
+    path.resolve('src/components/HealthSensorsView.tsx'),
+    'utf8'
+  );
+  const directoryStart = viewSrc.indexOf('aria-label="Health & Body spaces"');
+  assert.ok(directoryStart !== -1, 'Health landing directory section must exist');
+  const landingDirectory = viewSrc.slice(directoryStart);
+
+  for (const id of ['calories', 'hydration', 'sleep'] as const) {
+    assert.ok(
+      landingDirectory.includes(`openSpace('${id}')`),
+      `Health landing Daily Logging directory must include openSpace('${id}')`
+    );
+  }
+  for (const id of ['sage', 'body', 'sensors'] as const) {
+    assert.ok(
+      landingDirectory.includes(`id: '${id}' as HealthToolSpace`),
+      `Health landing More Health Tools directory must include '${id}'`
+    );
+  }
+  assert.ok(
+    landingDirectory.includes('Sleep'),
+    'Health landing directory must render a visible Sleep entry'
+  );
+});
+
+

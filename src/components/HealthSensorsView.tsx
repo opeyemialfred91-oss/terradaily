@@ -7,6 +7,7 @@ import {
   Footprints,
   Heart,
   MapPin,
+  Moon,
   Plus,
   RefreshCw,
   RotateCcw,
@@ -392,12 +393,19 @@ export function HealthSensorsView({
     [calorieLogs, snapshot.dateKey]
   );
 
-  const daySleepMin = useMemo(
-    () =>
-      sleepLogs
-        .filter((l) => l.dateKey === snapshot.dateKey)
-        .reduce((sum, l) => sum + l.durationMinutes, 0),
+  const daySleepLogs = useMemo(
+    () => sleepLogs.filter((l) => l.dateKey === snapshot.dateKey),
     [sleepLogs, snapshot.dateKey]
+  );
+
+  const daySleepMin = useMemo(
+    () => daySleepLogs.reduce((sum, l) => sum + l.durationMinutes, 0),
+    [daySleepLogs]
+  );
+
+  const daySleepBedMin = useMemo(
+    () => daySleepLogs.reduce((sum, l) => sum + l.timeInBedMinutes, 0),
+    [daySleepLogs]
   );
 
   const dayActiveBurn = snapshot.caloriesKcal + dayExtraWorkoutBurn;
@@ -1423,7 +1431,7 @@ export function HealthSensorsView({
               <h2 className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]">
                 Daily Logging
               </h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <button
                   type="button"
                   onClick={() => openSpace('calories')}
@@ -1484,6 +1492,39 @@ export function HealthSensorsView({
                         dayWaterMl / 1000
                       ).toFixed(2)}{' '}
                       L net
+                    </span>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => openSpace('sleep')}
+                  className="group min-h-[112px] rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] hover:border-[#78977B] dark:hover:border-[#78977B] p-5 text-left flex flex-col justify-between gap-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-10 h-10 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] flex items-center justify-center shrink-0">
+                        <Moon className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-[family-name:var(--font-botanical)] text-lg font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                          Sleep
+                        </div>
+                        <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                          Log overnight sleep or naps and review efficiency
+                        </p>
+                      </div>
+                    </div>
+                    <ArrowUpRight className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#F2F0E8] shrink-0 transition-colors" />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums text-[#284B38] dark:text-[#A8C2AA] border-t border-[#DEDCCF]/70 dark:border-[#24352B] pt-3">
+                    <span>
+                      {daySleepMin > 0 ? formatSleepMinutes(daySleepMin) : 'No sleep logged'}
+                    </span>
+                    <span className="text-[#525F54] dark:text-[#A9B7AA]">
+                      {daySleepBedMin > 0
+                        ? `${formatSleepMinutes(daySleepBedMin)} in bed`
+                        : `${sleepLogs.length} saved`}
                     </span>
                   </div>
                 </button>
