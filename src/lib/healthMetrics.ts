@@ -4,6 +4,7 @@ import {
   summarizeDailyHydrationHomeostasis,
 } from './fluidClassification';
 import { getSilentMealTimingNotes } from './silentMealTiming';
+import { buildLongitudinalLifestyleSummary } from './longitudinalProfile';
 import {
   AppDailyUsage,
   CalorieLog,
@@ -463,6 +464,14 @@ export function computeHealthAdvisorTelemetry(params: {
       hour12: true,
     }),
     silentMealTimingNotes: getSilentMealTimingNotes(snapshot.dateKey),
+    longitudinalSummary: buildLongitudinalLifestyleSummary({
+      referenceDateKey: snapshot.dateKey,
+      allSnapshots,
+      calorieLogs,
+      waterLogs,
+      measurementLogs,
+      settings,
+    }),
   };
 }
 

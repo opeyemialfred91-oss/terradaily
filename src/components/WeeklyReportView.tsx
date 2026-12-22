@@ -234,86 +234,88 @@ export function WeeklyReportView({
   ];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-slate-50 text-balance">
-            Weekly Usage & Fitness Summary
-          </h1>
-          <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
-            7-day behavioral patterns, cellular consumption trends, and step milestones for{' '}
-            {formatDateShort(dateKeys[0] ?? '')} –{' '}
-            {formatDateShort(dateKeys[dateKeys.length - 1] ?? '')}.
-          </p>
-        </div>
+    <div className="space-y-6 animate-terra-fade-in">
+      <section className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6">
+        <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="font-[family-name:var(--font-botanical)] text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8] text-balance">
+              Weekly Usage &amp; Fitness Summary
+            </h1>
+            <p className="mt-1.5 text-xs sm:text-sm text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
+              7-day behavioral patterns, cellular consumption trends, and step milestones for{' '}
+              {formatDateShort(dateKeys[0] ?? '')} –{' '}
+              {formatDateShort(dateKeys[dateKeys.length - 1] ?? '')}.
+            </p>
+          </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => handleExportReport('csv')}
-            className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md text-xs font-medium text-slate-900 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors flex items-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export CSV</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => handleExportReport('json')}
-            className="min-h-[40px] px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition-colors flex items-center gap-1.5"
-          >
-            <Download className="w-3.5 h-3.5" />
-            <span>Export JSON</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => handleExportReport('csv')}
+              className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Export CSV</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleExportReport('json')}
+              className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-xs font-semibold text-[#F6F5EF] dark:text-[#0D1611] transition-colors inline-flex items-center gap-1.5 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+            >
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Export JSON</span>
+            </button>
+          </div>
         </div>
-      </div>
+      </section>
 
       {/* Weekly Executive Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+        <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5">
+          <div className="text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA]">
             Total Weekly Steps
           </div>
-          <div className="mt-2 font-mono tabular-nums text-2xl font-bold text-emerald-600 dark:text-emerald-400">
+          <div className="mt-2 font-mono tabular-nums text-2xl font-medium tracking-[-0.02em] text-[#284B38] dark:text-[#A8C2AA]">
             {weeklyData.totalSteps.toLocaleString()}
           </div>
-          <div className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <div className="mt-2 text-xs text-[#525F54] dark:text-[#A9B7AA] tabular-nums">
             Avg {weeklyData.avgSteps.toLocaleString()} steps/day ·{' '}
             {weeklyData.totalDistanceKm} km
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+        <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5">
+          <div className="text-xs font-semibold text-[#525F54] dark:text-[#A9B7AA]">
             Weekly Screen Time
           </div>
-          <div className="mt-2 font-mono tabular-nums text-2xl font-bold text-slate-900 dark:text-slate-50">
+          <div className="mt-2 font-mono tabular-nums text-2xl font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]">
             {formatDuration(weeklyData.totalScreenMin)}
           </div>
-          <div className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <div className="mt-2 text-xs text-[#525F54] dark:text-[#A9B7AA] tabular-nums">
             Avg {formatDuration(weeklyData.avgScreenMin)} / day
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+        <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5">
+          <div className="text-xs font-semibold text-[#7E622B] dark:text-[#DBC189]">
             Weekly Mobile Data
           </div>
-          <div className="mt-2 font-mono tabular-nums text-2xl font-bold text-sky-600 dark:text-sky-400">
+          <div className="mt-2 font-mono tabular-nums text-2xl font-medium tracking-[-0.02em] text-[#7E622B] dark:text-[#DBC189]">
             {formatDataSize(weeklyData.totalMobileMb)}
           </div>
-          <div className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <div className="mt-2 text-xs text-[#525F54] dark:text-[#A9B7AA] tabular-nums">
             + {formatDataSize(weeklyData.totalWifiMb)} on Wi-Fi
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5">
-          <div className="text-xs font-medium text-slate-500 dark:text-slate-400">
+        <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5">
+          <div className="text-xs font-semibold text-[#525F54] dark:text-[#A9B7AA]">
             Weekly Active Burn
           </div>
-          <div className="mt-2 font-mono tabular-nums text-2xl font-bold text-slate-900 dark:text-slate-50">
+          <div className="mt-2 font-mono tabular-nums text-2xl font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]">
             {weeklyData.totalCalories.toLocaleString()} kcal
           </div>
-          <div className="mt-2 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+          <div className="mt-2 text-xs text-[#525F54] dark:text-[#A9B7AA] tabular-nums">
             {weeklyData.totalActiveMin} active minutes
           </div>
         </div>
@@ -321,29 +323,35 @@ export function WeeklyReportView({
 
       {/* 7-Day Comparative Chart: Screen Time vs Walking Steps */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <section className="lg:col-span-7 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6">
-          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-100 dark:border-slate-800">
+        <section className="lg:col-span-7 rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-[#DEDCCF] dark:border-[#24352B]">
             <div>
-              <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50">
+              <h2 className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8]">
                 7-Day Steps vs. Screen Time Balance
               </h2>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                Daily walking steps (emerald) paired with total phone screen hours (slate/blue).
+              <p className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                Daily walking steps paired with total phone screen hours.
               </p>
             </div>
-            <div className="flex items-center gap-4 text-xs text-slate-500 dark:text-slate-400">
+            <div className="flex flex-wrap items-center gap-4 text-xs text-[#525F54] dark:text-[#A9B7AA] shrink-0">
               <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" />
+                <span
+                  aria-hidden="true"
+                  className="w-2.5 h-2.5 rounded-xs bg-[#284B38] dark:bg-[#78977B] inline-block"
+                />
                 Steps
               </span>
               <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-xs bg-sky-500 inline-block" />
+                <span
+                  aria-hidden="true"
+                  className="w-2.5 h-2.5 rounded-xs bg-[#B99755] dark:bg-[#DBC189] inline-block"
+                />
                 Screen Time
               </span>
             </div>
           </div>
 
-          <div className="mt-5 grid grid-cols-7 gap-2 sm:gap-4 items-end h-52">
+          <div className="mt-5 grid grid-cols-7 gap-1.5 sm:gap-4 items-end h-52">
             {weeklyData.days.map((d) => {
               const { weekday, day } = formatDayPill(d.dateKey);
               const stepPct =
@@ -357,25 +365,25 @@ export function WeeklyReportView({
               return (
                 <div
                   key={d.dateKey}
-                  className="h-full flex flex-col justify-end items-center gap-2"
+                  className="h-full min-w-0 flex flex-col justify-end items-center gap-2"
                 >
                   <div className="w-full flex-1 flex items-end justify-center gap-1 sm:gap-1.5">
                     <div
                       title={`${d.dateKey}: ${d.totalSteps.toLocaleString()} steps`}
                       style={{ height: `${stepPct}%` }}
-                      className="w-3 sm:w-4 rounded-t-sm bg-emerald-500"
+                      className="w-2.5 sm:w-4 rounded-t-sm bg-[#284B38] dark:bg-[#78977B]"
                     />
                     <div
                       title={`${d.dateKey}: ${formatDuration(d.totalScreenMinutes)}`}
                       style={{ height: `${screenPct}%` }}
-                      className="w-3 sm:w-4 rounded-t-sm bg-sky-500/80"
+                      className="w-2.5 sm:w-4 rounded-t-sm bg-[#B99755] dark:bg-[#DBC189]"
                     />
                   </div>
                   <div className="text-center">
-                    <div className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
+                    <div className="text-[11px] font-medium text-[#343B35] dark:text-[#DDE3DC]">
                       {weekday}
                     </div>
-                    <div className="text-[10px] font-mono tabular-nums text-slate-500 dark:text-slate-400">
+                    <div className="text-[10px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
                       {day}
                     </div>
                   </div>
@@ -386,12 +394,12 @@ export function WeeklyReportView({
         </section>
 
         {/* Daily Cellular Data Trend */}
-        <section className="lg:col-span-5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6">
-          <div className="pb-4 border-b border-slate-100 dark:border-slate-800">
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50">
+        <section className="lg:col-span-5 rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6">
+          <div className="pb-4 border-b border-[#DEDCCF] dark:border-[#24352B]">
+            <h2 className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8]">
               Daily Cellular Data Consumption
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA]">
               Mobile radio traffic by day across the 7-day report window.
             </p>
           </div>
@@ -405,24 +413,26 @@ export function WeeklyReportView({
               const overCap = d.totalMobileDataMb > settings.dailyDataCapMb;
               return (
                 <div key={d.dateKey} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-700 dark:text-slate-300">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="text-[#525F54] dark:text-[#A9B7AA]">
                       {formatDateShort(d.dateKey)}
                     </span>
-                    <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100">
+                    <span className="font-mono tabular-nums font-medium text-[#343B35] dark:text-[#F2F0E8]">
                       {formatDataSize(d.totalMobileDataMb)}
                       {overCap && (
-                        <span className="ml-1.5 text-rose-600 dark:text-rose-400">
+                        <span className="ml-1.5 text-[#8F3F3F] dark:text-[#E2A9A9] font-semibold">
                           (Over cap)
                         </span>
                       )}
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div className="h-2 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] overflow-hidden">
                     <div
                       style={{ width: `${pct}%` }}
-                      className={`h-full rounded-full ${
-                        overCap ? 'bg-rose-500' : 'bg-sky-500'
+                      className={`h-full rounded-full transition-all duration-300 ${
+                        overCap
+                          ? 'bg-[#8F3F3F] dark:bg-[#C97B7B]'
+                          : 'bg-[#9A7B3B] dark:bg-[#DBC189]'
                       }`}
                     />
                   </div>
@@ -435,23 +445,28 @@ export function WeeklyReportView({
 
       {/* Usage Patterns & Fitness Milestones */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <section className="lg:col-span-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6 space-y-4">
-          <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <TrendingUp className="w-4 h-4 text-sky-500" />
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50">
+        <section className="lg:col-span-6 rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6 space-y-4">
+          <div className="flex items-center gap-2 pb-3 border-b border-[#DEDCCF] dark:border-[#24352B]">
+            <TrendingUp
+              className="w-4 h-4 text-[#7E622B] dark:text-[#DBC189] shrink-0"
+              aria-hidden="true"
+            />
+            <h2 className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8]">
               Detected Usage Patterns
             </h2>
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+          <div className="divide-y divide-[#DEDCCF]/80 dark:divide-[#24352B]">
             <div className="py-3 first:pt-0">
-              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <div className="text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8]">
                 Peak Phone Window:{' '}
-                {weeklyData.peakUsageHour >= 0
-                  ? formatHourLabel(weeklyData.peakUsageHour)
-                  : 'No activity yet'}
+                <span className="font-mono tabular-nums text-[#284B38] dark:text-[#A8C2AA]">
+                  {weeklyData.peakUsageHour >= 0
+                    ? formatHourLabel(weeklyData.peakUsageHour)
+                    : 'No activity yet'}
+                </span>
               </div>
-              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+              <p className="mt-1 text-xs text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
                 {weeklyData.peakUsageHour >= 0
                   ? `Across the last 7 days, your highest concentration of foreground screen sessions occurs around ${formatHourLabel(
                       weeklyData.peakUsageHour
@@ -461,7 +476,7 @@ export function WeeklyReportView({
             </div>
 
             <div className="py-3">
-              <div className="flex items-center gap-2 text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <div className="flex items-center gap-2 text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8] min-w-0">
                 {weeklyData.topAppByData && (
                   <AppLogo
                     appId={weeklyData.topAppByData.appId}
@@ -469,12 +484,12 @@ export function WeeklyReportView({
                     size="xs"
                   />
                 )}
-                <span>
+                <span className="truncate">
                   Highest Cellular Consumer:{' '}
                   {weeklyData.topAppByData?.name ?? 'None yet'}
                 </span>
               </div>
-              <p className="mt-1 text-xs text-slate-600 dark:text-slate-400 leading-relaxed tabular-nums">
+              <p className="mt-1 text-xs text-[#525F54] dark:text-[#A9B7AA] leading-relaxed tabular-nums">
                 {weeklyData.topAppByData
                   ? `${weeklyData.topAppByData.name} consumed ${formatDataSize(
                       weeklyData.topAppByData.mobileDataMb
@@ -488,33 +503,31 @@ export function WeeklyReportView({
             </div>
 
             <div className="py-3 last:pb-0">
-              <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+              <div className="text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8]">
                 Top 5 Time-Consuming Apps
               </div>
               <div className="mt-2.5 space-y-2.5">
                 {weeklyData.topAppsByTime.length === 0 ? (
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                  <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
                     No app sessions logged in the last 7 days yet.
                   </p>
                 ) : (
                   weeklyData.topAppsByTime.map((app) => (
                     <div
                       key={app.appId}
-                      className="flex items-center justify-between gap-2 text-xs"
+                      className="flex flex-wrap items-center justify-between gap-2 text-xs"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
                         <AppLogo appId={app.appId} name={app.name} size="sm" />
-                        <span className="text-slate-700 dark:text-slate-300 truncate">
-                          <span className="font-medium text-slate-900 dark:text-slate-100">
+                        <span className="text-[#525F54] dark:text-[#A9B7AA] truncate">
+                          <span className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">
                             {app.name}
                           </span>{' '}
                           ·{' '}
-                          <span className="text-slate-500 dark:text-slate-400">
-                            {app.category}
-                          </span>
+                          <span>{app.category}</span>
                         </span>
                       </div>
-                      <span className="font-mono tabular-nums font-medium text-slate-900 dark:text-slate-100 shrink-0">
+                      <span className="font-mono tabular-nums font-medium text-[#343B35] dark:text-[#F2F0E8] shrink-0">
                         {formatDuration(app.screenMinutes)} ·{' '}
                         {formatDataSize(app.mobileDataMb)}
                       </span>
@@ -526,39 +539,42 @@ export function WeeklyReportView({
           </div>
         </section>
 
-        <section className="lg:col-span-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6 space-y-4">
-          <div className="flex items-center gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
-            <Award className="w-4 h-4 text-emerald-500" />
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50">
-              Fitness & Digital Balance Milestones
+        <section className="lg:col-span-6 rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6 space-y-4">
+          <div className="flex items-center gap-2 pb-3 border-b border-[#DEDCCF] dark:border-[#24352B]">
+            <Award
+              className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA] shrink-0"
+              aria-hidden="true"
+            />
+            <h2 className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8]">
+              Fitness &amp; Digital Balance Milestones
             </h2>
           </div>
 
-          <div className="divide-y divide-slate-100 dark:divide-slate-800/80">
+          <div className="divide-y divide-[#DEDCCF]/80 dark:divide-[#24352B]">
             {milestones.map((m) => (
               <div
                 key={m.title}
                 className="py-3.5 first:pt-0 last:pb-0 flex items-center justify-between gap-4"
               >
                 <div className="min-w-0">
-                  <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                  <div className="text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8]">
                     {m.title}
                   </div>
-                  <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                  <div className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA] tabular-nums">
                     {m.detail}
                   </div>
                 </div>
                 <div className="text-right shrink-0">
-                  <div className="font-mono tabular-nums text-sm font-bold text-slate-900 dark:text-slate-50">
+                  <div className="font-mono tabular-nums text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8]">
                     {m.metric}
                   </div>
                   <div
-                    className={`mt-0.5 text-[11px] font-medium ${
+                    className={`mt-0.5 text-[11px] font-semibold ${
                       m.status === 'Achieved' || m.status === 'Within Cap'
-                        ? 'text-emerald-600 dark:text-emerald-400'
+                        ? 'text-[#284B38] dark:text-[#A8C2AA]'
                         : m.status === 'Over Cap'
-                        ? 'text-rose-600 dark:text-rose-400'
-                        : 'text-amber-600 dark:text-amber-400'
+                        ? 'text-[#8F3F3F] dark:text-[#E2A9A9]'
+                        : 'text-[#7E622B] dark:text-[#DBC189]'
                     }`}
                   >
                     {m.status}

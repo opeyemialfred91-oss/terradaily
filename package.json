@@ -34,6 +34,7 @@
     "lucide-react": "^0.546.0",
     "maplibre-gl": "^6.22.0",
     "motion": "^12.23.24",
+    "openai": "^7.80.0",
     "react": "^19.0.1",
     "react-dom": "^19.0.1"
   },

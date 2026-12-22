@@ -1,4 +1,5 @@
 import { FluidCategoryId } from '../lib/fluidClassification';
+import type { LongitudinalLifestyleSummary } from '../lib/longitudinalProfile';
 
 export type AppCategory =
   | 'Social'
@@ -395,6 +396,7 @@ export interface HealthAdvisorTelemetry {
   };
   clientLocalTime?: string;
   silentMealTimingNotes?: string[];
+  longitudinalSummary?: LongitudinalLifestyleSummary;
 }
 
 export interface HealthAdvisorFlag {

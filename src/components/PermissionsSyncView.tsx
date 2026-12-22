@@ -50,13 +50,13 @@ function formatStateLabel(state: PhonePermissionState): string {
 function stateBadgeStyle(state: PhonePermissionState): string {
   switch (state) {
     case 'granted':
-      return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
+      return 'border-[#78977B]/55 bg-[#E6EFE6] dark:bg-[#1E3125] text-[#284B38] dark:text-[#A8C2AA]';
     case 'denied':
-      return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300';
+      return 'border-[#B6985A]/55 bg-[#F9F6EE] dark:bg-[#231D12] text-[#7E622B] dark:text-[#DBC189]';
     case 'prompt':
-      return 'border-sky-500/30 bg-sky-500/10 text-sky-700 dark:text-sky-300';
+      return 'border-[#78977B]/40 bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#DDE3DC]';
     case 'unsupported':
-      return 'border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400';
+      return 'border-[#DEDCCF] dark:border-[#2A3F32] bg-[#ECEAE0] dark:bg-[#1E2C23] text-[#525F54] dark:text-[#A9B7AA]';
   }
 }
 
@@ -143,17 +143,20 @@ export function PermissionsSyncView({
     toolSpaces.find((space) => space.id === activeSpace) ?? null;
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
+    <div className="max-w-5xl mx-auto space-y-6 animate-terra-fade-in">
       {!activeSpaceMeta ? (
         <>
-          <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6 space-y-4">
+          <section className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6 space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div>
-                <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900 dark:text-slate-50 flex items-center gap-2.5">
-                  <ShieldCheck className="w-6 h-6 text-emerald-500 shrink-0" />
+              <div className="min-w-0">
+                <h1 className="font-[family-name:var(--font-botanical)] text-2xl sm:text-3xl font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8] flex items-center gap-2.5">
+                  <ShieldCheck
+                    className="w-6 h-6 text-[#284B38] dark:text-[#A8C2AA] shrink-0"
+                    aria-hidden="true"
+                  />
                   <span>Permissions &amp; Device Sync</span>
                 </h1>
-                <p className="mt-1 text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                <p className="mt-1 text-xs sm:text-sm text-[#525F54] dark:text-[#A9B7AA] tabular-nums">
                   {platformSummary} · {grantedCount} of 4 device permissions enabled
                 </p>
               </div>
@@ -163,10 +166,11 @@ export function PermissionsSyncView({
                   type="button"
                   disabled={syncBusy}
                   onClick={onSyncPhoneUsage}
-                  className="min-h-[42px] px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                  className="min-h-[44px] px-4 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] disabled:opacity-60 text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   <RefreshCw
                     className={`w-3.5 h-3.5 ${syncBusy ? 'animate-spin' : ''}`}
+                    aria-hidden="true"
                   />
                   <span>{syncBusy ? 'Syncing...' : 'Sync Device'}</span>
                 </button>
@@ -174,9 +178,9 @@ export function PermissionsSyncView({
                   <button
                     type="button"
                     onClick={onOpenSystemAppSettings}
-                    className="min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors"
+                    className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-[#343B35] dark:text-[#F2F0E8] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
-                    <Settings className="w-3.5 h-3.5" />
+                    <Settings className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>System Settings</span>
                   </button>
                 )}
@@ -184,7 +188,11 @@ export function PermissionsSyncView({
             </div>
 
             {statusMessage && (
-              <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-xs text-slate-800 dark:text-slate-200 leading-relaxed">
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-2xl border border-[#78977B]/55 bg-[#E6EFE6]/70 dark:bg-[#1E3125]/70 px-4 py-3 text-xs text-[#284B38] dark:text-[#A8C2AA] leading-relaxed"
+              >
                 {statusMessage}
               </div>
             )}
@@ -207,22 +215,29 @@ export function PermissionsSyncView({
           backLabel="Back to Permissions Summary"
         >
           {statusMessage && (
-            <div className="rounded-xl border border-sky-500/30 bg-sky-500/10 px-4 py-3 text-xs text-slate-800 dark:text-slate-200 leading-relaxed">
+            <div
+              role="status"
+              aria-live="polite"
+              className="rounded-2xl border border-[#78977B]/55 bg-[#E6EFE6]/70 dark:bg-[#1E3125]/70 px-4 py-3 text-xs text-[#284B38] dark:text-[#A8C2AA] leading-relaxed"
+            >
               {statusMessage}
             </div>
           )}
 
           {activeSpaceMeta.id === 'steps' && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-6 space-y-4">
+            <section className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <Footprints className="w-5 h-5 text-emerald-500" />
-                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-50">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Footprints
+                    className="w-5 h-5 text-[#284B38] dark:text-[#A8C2AA] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <h2 className="font-[family-name:var(--font-botanical)] text-lg sm:text-xl font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8]">
                     24/7 Step Counter ({platformSummary})
                   </h2>
                 </div>
                 <span
-                  className={`px-2.5 py-1 rounded-full border text-xs font-semibold ${stateBadgeStyle(
+                  className={`px-3 py-1 rounded-full border text-xs font-semibold shrink-0 ${stateBadgeStyle(
                     activityState
                   )}`}
                 >
@@ -230,7 +245,7 @@ export function PermissionsSyncView({
                 </span>
               </div>
 
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
                 {isNative
                   ? 'Reads your phone’s hardware step chip (CMPedometer / Step Counter + Health store) even while Terra Daily is closed.'
                   : 'In a browser tab, motion sensors pause when locked. Install the mobile app for 24/7 pocket step counting.'}
@@ -240,7 +255,7 @@ export function PermissionsSyncView({
                 <button
                   type="button"
                   onClick={onPermitBackgroundSteps}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold transition-colors"
+                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   {activityState === 'granted'
                     ? 'Steps Permitted · Sync Now'
@@ -250,9 +265,9 @@ export function PermissionsSyncView({
                   <button
                     type="button"
                     onClick={onOpenSystemAppSettings}
-                    className="min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 inline-flex items-center gap-1.5"
+                    className="min-h-[44px] px-4 py-2.5 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
-                    <Settings className="w-4 h-4" />
+                    <Settings className="w-4 h-4" aria-hidden="true" />
                     <span>Open System Settings</span>
                   </button>
                 )}
@@ -261,16 +276,19 @@ export function PermissionsSyncView({
           )}
 
           {activeSpaceMeta.id === 'usage' && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-6 space-y-4">
+            <section className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <Clock className="w-5 h-5 text-sky-500" />
-                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-50">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Clock
+                    className="w-5 h-5 text-[#284B38] dark:text-[#A8C2AA] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <h2 className="font-[family-name:var(--font-botanical)] text-lg sm:text-xl font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8]">
                     Screen Time &amp; Mobile Data Access
                   </h2>
                 </div>
                 <span
-                  className={`px-2.5 py-1 rounded-full border text-xs font-semibold ${stateBadgeStyle(
+                  className={`px-3 py-1 rounded-full border text-xs font-semibold shrink-0 ${stateBadgeStyle(
                     usageState
                   )}`}
                 >
@@ -278,7 +296,7 @@ export function PermissionsSyncView({
                 </span>
               </div>
 
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
                 {platform === 'android' && isNative
                   ? 'Android Usage Access lets Terra Daily read real screen time, opens, foreground/background cellular MB, and Wi-Fi for all apps 24/7.'
                   : platform === 'ios' && isNative
@@ -295,7 +313,7 @@ export function PermissionsSyncView({
                         ? onSyncPhoneUsage
                         : onPermitUsageAccess
                     }
-                    className="min-h-[44px] px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition-colors"
+                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
                     {usageState === 'granted'
                       ? 'Usage Access ON · Refresh'
@@ -305,16 +323,16 @@ export function PermissionsSyncView({
                   <button
                     type="button"
                     onClick={onOpenImportUsage}
-                    className="min-h-[44px] px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold inline-flex items-center gap-2 transition-colors"
+                    className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold inline-flex items-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
-                    <Smartphone className="w-4 h-4" />
+                    <Smartphone className="w-4 h-4" aria-hidden="true" />
                     <span>Log / Import Usage</span>
                   </button>
                 ) : (
                   <button
                     type="button"
                     onClick={onPermitUsageAccess}
-                    className="min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    className="min-h-[44px] px-5 py-2.5 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
                     Permit Usage Access
                   </button>
@@ -324,16 +342,19 @@ export function PermissionsSyncView({
           )}
 
           {activeSpaceMeta.id === 'location' && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-6 space-y-4">
+            <section className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <MapPin className="w-5 h-5 text-indigo-500" />
-                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-50">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <MapPin
+                    className="w-5 h-5 text-[#284B38] dark:text-[#A8C2AA] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <h2 className="font-[family-name:var(--font-botanical)] text-lg sm:text-xl font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8]">
                     GPS &amp; Local Weather
                   </h2>
                 </div>
                 <span
-                  className={`px-2.5 py-1 rounded-full border text-xs font-semibold ${stateBadgeStyle(
+                  className={`px-3 py-1 rounded-full border text-xs font-semibold shrink-0 ${stateBadgeStyle(
                     locState
                   )}`}
                 >
@@ -341,7 +362,7 @@ export function PermissionsSyncView({
                 </span>
               </div>
 
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
                 Measures outdoor walking distance, average speed (km/h), live map location, and local rain/UV forecasts.
               </p>
 
@@ -349,7 +370,7 @@ export function PermissionsSyncView({
                 <button
                   type="button"
                   onClick={onPermitLocation}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition-colors"
+                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   {locState === 'granted'
                     ? 'Location Permitted · Refresh'
@@ -360,16 +381,19 @@ export function PermissionsSyncView({
           )}
 
           {activeSpaceMeta.id === 'alerts' && (
-            <section className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-6 space-y-4">
+            <section className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6 space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2.5">
-                  <Bell className="w-5 h-5 text-amber-500" />
-                  <h2 className="font-display text-lg font-bold text-slate-900 dark:text-slate-50">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Bell
+                    className="w-5 h-5 text-[#7E622B] dark:text-[#DBC189] shrink-0"
+                    aria-hidden="true"
+                  />
+                  <h2 className="font-[family-name:var(--font-botanical)] text-lg sm:text-xl font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8]">
                     Alerts &amp; Alarms
                   </h2>
                 </div>
                 <span
-                  className={`px-2.5 py-1 rounded-full border text-xs font-semibold ${stateBadgeStyle(
+                  className={`px-3 py-1 rounded-full border text-xs font-semibold shrink-0 ${stateBadgeStyle(
                     notifState
                   )}`}
                 >
@@ -377,7 +401,7 @@ export function PermissionsSyncView({
                 </span>
               </div>
 
-              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
                 Sends 5-minute goal countdowns, Sage health warnings, weather advisories, and lock-screen affirmations when enabled.
               </p>
 
@@ -385,7 +409,7 @@ export function PermissionsSyncView({
                 <button
                   type="button"
                   onClick={onPermitNotifications}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs font-semibold transition-colors"
+                  className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   {notifState === 'granted'
                     ? 'Alerts Permitted ✓'
