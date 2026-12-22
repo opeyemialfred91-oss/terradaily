@@ -1,20 +1,89 @@
 import { getFluidClassification } from './fluidClassification';
 import {
+  aggregatePartialMacros,
+  isActualConsumptionTime,
+  isValidMealTimeHHMM,
+  MACRO_FIELD_KEYS,
+  validateCalorieLogNutrition,
+} from './foodNutritionUtils';
+import {
+  computeCircularBedtimeStats,
+  computeSleepEfficiencyPct,
+  computeSleepStageTotals,
+  parseHHMMToMinutes,
+  validateSleepLog,
+} from './sleepUtils';
+import {
   CalorieLog,
   DailySnapshot,
+  MacroFieldKey,
   MeasurementLog,
+  NutritionConfidence,
+  NutritionSource,
+  SleepDurationSource,
+  SleepLog,
+  SleepSource,
   UserSettings,
   WaterLog,
 } from '../types/telemetry';
 
 export type TrendConfidence = 'insufficient' | 'limited' | 'consistent';
 export type TrendDirection = 'higher' | 'lower' | 'steady' | 'insufficient_data';
+export type RecoveryStatus =
+  | 'insufficient_data'
+  | 'limited_observation'
+  | 'balanced_pattern'
+  | 'attention_pattern';
 
 export interface FrequentFoodItem {
   label: string;
   count: number;
   avgKcal: number;
   categories: string[];
+}
+
+export interface MacroWindowFieldSummary {
+  total: number | null;
+  averagePerReported: number | null;
+  reportedCount: number;
+  missingCount: number;
+  coveragePct: number;
+  sourceCounts: Partial<Record<NutritionSource, number>>;
+}
+
+export interface NutritionMacroWindowSummary {
+  intakeLogCount: number;
+  logsWithAnyMacro: number;
+  byField: Partial<Record<MacroFieldKey, MacroWindowFieldSummary>>;
+}
+
+export interface MealTimingSummary {
+  actualTimedMeals: number;
+  estimatedOrLoggedOnlyMeals: number;
+  untimedMeals: number;
+  avgFirstMealHHMM: string | null;
+  avgLastMealHHMM: string | null;
+  avgEatingSpanMin: number | null;
+  timedSpanDays: number;
+}
+
+export interface FoodGroupFrequencyItem {
+  tag: string;
+  count: number;
+  sharePct: number;
+}
+
+export interface IngredientFrequencyItem {
+  name: string;
+  count: number;
+}
+
+export interface NutritionProvenanceSummary {
+  sources: Partial<Record<NutritionSource, number>>;
+  confidence: Partial<Record<NutritionConfidence, number>>;
+  unspecifiedCount: number;
+  estimatedCount: number;
+  labelOrUserEnteredCount: number;
 }
 
 export interface NutritionWindowSummary {
@@ -34,6 +103,15 @@ export interface NutritionPatternSummary {
     d30: NutritionWindowSummary;
     d90: NutritionWindowSummary;
   };
+  macros?: {
+    d7: NutritionMacroWindowSummary;
+    d30: NutritionMacroWindowSummary;
+    d90: NutritionMacroWindowSummary;
+  };
+  timing?: MealTimingSummary;
+  foodGroups?: FoodGroupFrequencyItem[];
+  topIngredients?: IngredientFrequencyItem[];
+  provenance?: NutritionProvenanceSummary;
   frequentFoods: FrequentFoodItem[];
   recurringPatterns: string[];
   mealSlotsPct: {
@@ -48,6 +126,69 @@ export interface NutritionPatternSummary {
     kcalDelta7v90: number | null;
     direction: TrendDirection;
   };
+}
+
+export interface SleepStagesWindowSummary {
+  sessionCount: number;
+  avgDeepMin: number | null;
+  avgRemMin: number | null;
+  avgLightMin: number | null;
+  avgAwakeMin: number | null;
+}
+
+export interface SleepWindowSummary {
+  overnightDays: number;
+  overnightSessions: number;
+  avgDurationMin: number | null;
+  durationSdMin: number | null;
+  avgTimeInBedMin: number | null;
+  avgEfficiencyPct: number | null;
+  avgQuality: number | null;
+  qualityCount: number;
+  avgAwakenings: number | null;
+  awakeningsCount: number;
+  avgBedtimeHHMM: string | null;
+  bedtimeStdMin: number | null;
+  bedtimeResultantLength: number | null;
+  stages: SleepStagesWindowSummary | null;
+  napCount: number;
+  napDays: number;
+  totalNapMin: number;
+  avgNapMin: number | null;
+  durationSources: Partial<Record<SleepDurationSource, number>>;
+  confidence: TrendConfidence;
+}
+
+export interface SleepPatternSummary {
+  windows: {
+    d7: SleepWindowSummary;
+    d30: SleepWindowSummary;
+    d90: SleepWindowSummary;
+  };
+  sources: Partial<Record<SleepSource, number>>;
+  durationSourceTotals: Partial<Record<SleepDurationSource, number>>;
+  measuredSessions: number;
+  estimatedSessions: number;
+  userReportedSessions: number;
+  baseline: {
+    durationDelta7v30: number | null;
+    durationDelta7v90: number | null;
+    direction: TrendDirection;
+  };
+}
+
+export interface RecoverySynthesisSummary {
+  status: RecoveryStatus;
+  confidence: TrendConfidence;
+  inputsAvailable: {
+    sleep: boolean;
+    activity: boolean;
+    nutrition: boolean;
+    hydration: boolean;
+    rhr: boolean;
+  };
+  indicators: string[];
+  limitations: string[];
 }
 
 export interface FluidCategoryDistributionItem {
@@ -171,15 +312,20 @@ export interface DataQualitySummary {
     fluids: number;
     snapshots: number;
     measurements: number;
+    sleepOvernight?: number;
+    sleepNaps?: number;
   };
   incompleteRecords: {
     zeroKcalMeals: number;
     unclockedFluids: number;
     noHrSnapshots: number;
     noHourlyScreenSnapshots: number;
+    invalidSleepLogs?: number;
+    invalidNutritionLogs?: number;
+    estimatedSleepLogs?: number;
   };
   sourceLimitations: string[];
-  sleepDataAvailable: false;
+  sleepDataAvailable: boolean;
 }
 
 export interface LongitudinalLifestyleSummary {
@@ -190,6 +336,8 @@ export interface LongitudinalLifestyleSummary {
   hydration: HydrationPatternSummary;
   activity: ActivityPatternSummary;
   screenTime: ScreenTimePatternSummary;
+  sleep?: SleepPatternSummary;
+  recovery?: RecoverySynthesisSummary;
   dataQuality: DataQualitySummary;
 }
 
@@ -198,6 +346,7 @@ export interface BuildLongitudinalInput {
   allSnapshots: Record<string, DailySnapshot>;
   calorieLogs: CalorieLog[];
   waterLogs: WaterLog[];
+  sleepLogs?: SleepLog[];
   measurementLogs?: MeasurementLog[];
   settings: Pick<UserSettings, 'dailyStepGoal' | 'dailyWaterGoalMl' | 'dailyScreenLimitMin'>;
 }
@@ -245,6 +394,23 @@ function stdDev(values: number[]): number | null {
     sq += diff * diff;
   }
   return Math.sqrt(sq / values.length);
+}
+
+function formatClockHHMM(minutesOfDay: number): string {
+  const rounded = Math.round(minutesOfDay);
+  const wrapped = ((rounded % 1440) + 1440) % 1440;
+  const h = Math.floor(wrapped / 60);
+  const m = wrapped % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function formatMinutesCompact(min: number): string {
+  const rounded = Math.max(0, Math.round(min));
+  const hrs = Math.floor(rounded / 60);
+  const mins = rounded % 60;
+  if (hrs === 0) return `${mins}m`;
+  if (mins === 0) return `${hrs}h`;
+  return `${hrs}h ${mins}m`;
 }
 
 function classifyConfidence(loggedDays: number, windowDays: 7 | 30 | 90): TrendConfidence {
@@ -346,6 +512,29 @@ function ageBucketWeekIndex(dayMs: number, refMs: number): number {
   return Math.floor(ageDays / 7);
 }
 
+function toCompactMacroWindow(logs: CalorieLog[]): NutritionMacroWindowSummary {
+  const agg = aggregatePartialMacros(logs);
+  const byField: Partial<Record<MacroFieldKey, MacroWindowFieldSummary>> = {};
+  for (const key of MACRO_FIELD_KEYS) {
+    const entry = agg.byField[key];
+    if (entry.reportedCount > 0) {
+      byField[key] = {
+        total: entry.total,
+        averagePerReported: entry.averagePerReported,
+        reportedCount: entry.reportedCount,
+        missingCount: entry.missingCount,
+        coveragePct: entry.coveragePct,
+        sourceCounts: entry.sourceCounts,
+      };
+    }
+  }
+  return {
+    intakeLogCount: agg.intakeLogCount,
+    logsWithAnyMacro: agg.logsWithAnyMacro,
+    byField,
+  };
+}
+
 export function buildLongitudinalLifestyleSummary(
   input: BuildLongitudinalInput
 ): LongitudinalLifestyleSummary {
@@ -354,6 +543,7 @@ export function buildLongitudinalLifestyleSummary(
     allSnapshots,
     calorieLogs,
     waterLogs,
+    sleepLogs = [],
     measurementLogs = [],
     settings,
   } = input;
@@ -381,18 +571,39 @@ export function buildLongitudinalLifestyleSummary(
   const meals90: Array<{ log: CalorieLog; ms: number }> = [];
   const workouts90: Array<{ log: CalorieLog; ms: number }> = [];
   let zeroKcalMeals = 0;
+  let invalidNutritionLogs = 0;
 
   for (const log of calorieLogs || []) {
-    if (!log || typeof log.dateKey !== 'string') continue;
+    if (!log || typeof log !== 'object' || typeof log.dateKey !== 'string') {
+      invalidNutritionLogs += 1;
+      continue;
+    }
     const ms = parseDateKeyUtcMs(log.dateKey);
-    if (ms === null || !isInWindow(ms, refMs, 90)) continue;
+    if (ms === null) {
+      invalidNutritionLogs += 1;
+      continue;
+    }
+    if (!isInWindow(ms, refMs, 90)) continue;
+
+    if (!Number.isFinite(log.calories) || log.calories < 0) {
+      invalidNutritionLogs += 1;
+      continue;
+    }
+
     if (log.entryType === 'burn') {
       workouts90.push({ log, ms });
-    } else {
+    } else if (log.entryType === 'intake') {
+      const stage12Check = validateCalorieLogNutrition(log);
+      if (!stage12Check.valid) {
+        invalidNutritionLogs += 1;
+        continue;
+      }
       meals90.push({ log, ms });
-      if (!Number.isFinite(log.calories) || log.calories <= 0) {
+      if (log.calories <= 0) {
         zeroKcalMeals += 1;
       }
+    } else {
+      invalidNutritionLogs += 1;
     }
   }
 
@@ -407,6 +618,30 @@ export function buildLongitudinalLifestyleSummary(
     if (parseClockMinutesStrict(log.timeHHMM) === null) {
       unclockedFluids += 1;
     }
+  }
+
+  const sleep90: Array<{ log: SleepLog; ms: number }> = [];
+  const seenSleepIds = new Set<string>();
+  let invalidSleepLogs = 0;
+  for (const log of sleepLogs || []) {
+    if (!log || typeof log !== 'object') {
+      invalidSleepLogs += 1;
+      continue;
+    }
+    const check = validateSleepLog(log);
+    if (!check.valid) {
+      invalidSleepLogs += 1;
+      continue;
+    }
+    const ms = parseDateKeyUtcMs(log.dateKey);
+    if (ms === null) {
+      invalidSleepLogs += 1;
+      continue;
+    }
+    if (!isInWindow(ms, refMs, 90)) continue;
+    if (seenSleepIds.has(log.sleepId)) continue;
+    seenSleepIds.add(log.sleepId);
+    sleep90.push({ log, ms });
   }
 
   const measurements90Count = (measurementLogs || []).filter((m) => {
@@ -427,6 +662,7 @@ export function buildLongitudinalLifestyleSummary(
   for (const item of meals90) allGenuineDayMs.push(item.ms);
   for (const item of workouts90) allGenuineDayMs.push(item.ms);
   for (const item of fluids90) allGenuineDayMs.push(item.ms);
+  for (const item of sleep90) allGenuineDayMs.push(item.ms);
 
   const spanDays =
     allGenuineDayMs.length > 0
@@ -491,6 +727,9 @@ export function buildLongitudinalLifestyleSummary(
     };
   }
 
+  const mealsInWindow = (windowDays: 7 | 30 | 90): CalorieLog[] =>
+    meals90.filter((m) => isInWindow(m.ms, refMs, windowDays)).map((m) => m.log);
+
   const foodGroups = new Map<
     string,
     { display: string; count: number; totalKcal: number; categories: Set<string> }
@@ -501,6 +740,19 @@ export function buildLongitudinalLifestyleSummary(
     Dinner: 0,
     Snack: 0,
   };
+  const foodGroupTagCounts = new Map<string, number>();
+  const ingredientCounts = new Map<string, { display: string; count: number }>();
+  const actualMealMinsByDate = new Map<string, number[]>();
+  const nutritionSources: Partial<Record<NutritionSource, number>> = {};
+  const nutritionConfCounts: Partial<Record<NutritionConfidence, number>> = {};
+  let unspecifiedSourceCount = 0;
+  let estimatedCount = 0;
+  let labelOrUserEnteredCount = 0;
+  let actualTimedMeals = 0;
+  let estimatedOrLoggedOnlyMeals = 0;
+  let untimedMeals = 0;
+  let mealsWithFoodGroups = 0;
+  let mealsWithIngredients = 0;
 
   for (const { log } of meals90) {
     const { key, display } = normalizeLabel(log.label);
@@ -524,7 +776,110 @@ export function buildLongitudinalLifestyleSummary(
     ) {
       slotCounts[log.category] += 1;
     }
+
+    if (Array.isArray(log.foodGroupTags) && log.foodGroupTags.length > 0) {
+      mealsWithFoodGroups += 1;
+      for (const rawTag of log.foodGroupTags) {
+        const tag = rawTag.trim().toLowerCase();
+        if (!tag) continue;
+        foodGroupTagCounts.set(tag, (foodGroupTagCounts.get(tag) ?? 0) + 1);
+      }
+    }
+
+    if (Array.isArray(log.ingredients) && log.ingredients.length > 0) {
+      mealsWithIngredients += 1;
+      for (const rawIng of log.ingredients) {
+        const { key: ingKey, display: ingDisplay } = normalizeLabel(rawIng);
+        if (!ingKey) continue;
+        const cur = ingredientCounts.get(ingKey) ?? { display: ingDisplay, count: 0 };
+        cur.count += 1;
+        ingredientCounts.set(ingKey, cur);
+      }
+    }
+
+    if (isActualConsumptionTime(log)) {
+      actualTimedMeals += 1;
+      const mins = log.timeHHMM ? parseHHMMToMinutes(log.timeHHMM) : null;
+      if (mins !== null) {
+        const list = actualMealMinsByDate.get(log.dateKey) ?? [];
+        list.push(mins);
+        actualMealMinsByDate.set(log.dateKey, list);
+      }
+    } else if (isValidMealTimeHHMM(log.timeHHMM)) {
+      estimatedOrLoggedOnlyMeals += 1;
+    } else {
+      untimedMeals += 1;
+    }
+
+    if (log.nutritionSource) {
+      nutritionSources[log.nutritionSource] =
+        (nutritionSources[log.nutritionSource] ?? 0) + 1;
+      if (
+        log.nutritionSource === 'ai_estimated' ||
+        log.nutritionSource === 'quick_preset'
+      ) {
+        estimatedCount += 1;
+      } else {
+        labelOrUserEnteredCount += 1;
+      }
+    } else {
+      unspecifiedSourceCount += 1;
+    }
+
+    if (log.nutritionConfidence) {
+      nutritionConfCounts[log.nutritionConfidence] =
+        (nutritionConfCounts[log.nutritionConfidence] ?? 0) + 1;
+    }
   }
+
+  const firstMealMinsList: number[] = [];
+  const lastMealMinsList: number[] = [];
+  const eatingSpanMinsList: number[] = [];
+  for (const minsList of actualMealMinsByDate.values()) {
+    if (minsList.length === 0) continue;
+    const minM = Math.min(...minsList);
+    const maxM = Math.max(...minsList);
+    firstMealMinsList.push(minM);
+    lastMealMinsList.push(maxM);
+    if (minsList.length >= 2) {
+      eatingSpanMinsList.push(maxM - minM);
+    }
+  }
+  const avgFirstMin = mean(firstMealMinsList);
+  const avgLastMin = mean(lastMealMinsList);
+  const avgSpanMin = mean(eatingSpanMinsList);
+
+  const timing: MealTimingSummary = {
+    actualTimedMeals,
+    estimatedOrLoggedOnlyMeals,
+    untimedMeals,
+    avgFirstMealHHMM: avgFirstMin !== null ? formatClockHHMM(avgFirstMin) : null,
+    avgLastMealHHMM: avgLastMin !== null ? formatClockHHMM(avgLastMin) : null,
+    avgEatingSpanMin: avgSpanMin !== null ? Math.round(avgSpanMin) : null,
+    timedSpanDays: eatingSpanMinsList.length,
+  };
+
+  const foodGroupEntries = Array.from(foodGroupTagCounts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 6)
+    .map(([tag, count]) => ({
+      tag,
+      count,
+      sharePct:
+        mealsWithFoodGroups > 0
+          ? Math.round((count / mealsWithFoodGroups) * 100)
+          : 0,
+    }));
+
+  const topIngredients: IngredientFrequencyItem[] = Array.from(
+    ingredientCounts.values()
+  )
+    .sort((a, b) => b.count - a.count || a.display.localeCompare(b.display))
+    .slice(0, 6)
+    .map((entry) => ({
+      name: entry.display,
+      count: entry.count,
+    }));
 
   const frequentFoods: FrequentFoodItem[] = Array.from(foodGroups.values())
     .sort((a, b) => b.count - a.count || b.totalKcal - a.totalKcal)
@@ -558,9 +913,27 @@ export function buildLongitudinalLifestyleSummary(
     recurringPatterns.push(`Snack share: ${mealSlotsPct.Snack}%`);
   }
 
+  const timingNote =
+    actualTimedMeals === 0
+      ? estimatedOrLoggedOnlyMeals > 0
+        ? `Meal slots only; ${estimatedOrLoggedOnlyMeals} logged/estimated time${
+            estimatedOrLoggedOnlyMeals === 1 ? '' : 's'
+          } excluded from eating-window stats (actual timestamps unavailable).`
+        : 'Meal slots only; timestamps unavailable.'
+      : estimatedOrLoggedOnlyMeals > 0
+      ? `${actualTimedMeals} user-reported meal time${
+          actualTimedMeals === 1 ? '' : 's'
+        }; ${estimatedOrLoggedOnlyMeals} logged/estimated excluded.`
+      : `${actualTimedMeals} user-reported meal time${
+          actualTimedMeals === 1 ? '' : 's'
+        }.`;
+
   const nutr7 = computeNutritionWindow(7);
   const nutr30 = computeNutritionWindow(30);
   const nutr90 = computeNutritionWindow(90);
+  const macro7 = toCompactMacroWindow(mealsInWindow(7));
+  const macro30 = toCompactMacroWindow(mealsInWindow(30));
+  const macro90 = toCompactMacroWindow(mealsInWindow(90));
   const nutr7v30 = classifyDirection(
     nutr7.avgDailyKcal,
     nutr30.avgDailyKcal,
@@ -1045,7 +1418,289 @@ export function buildLongitudinalLifestyleSummary(
   }
 
   // ---------------------------------------------------------------------------
-  // 5. DATA QUALITY & CONFIDENCE SUMMARY
+  // 5. SLEEP ANALYTICS (OVERNIGHT EXCLUDES NAPS; NAPS REPORTED SEPARATELY)
+  // ---------------------------------------------------------------------------
+  const sleepSources90: Partial<Record<SleepSource, number>> = {};
+  const durationSourceTotals90: Partial<Record<SleepDurationSource, number>> = {};
+  let sleepOvernight90Count = 0;
+  let sleepNap90Count = 0;
+  let measuredSleepSessions = 0;
+  let estimatedSleepSessions = 0;
+  let userReportedSleepSessions = 0;
+
+  for (const { log } of sleep90) {
+    sleepSources90[log.source] = (sleepSources90[log.source] ?? 0) + 1;
+    durationSourceTotals90[log.durationSource] =
+      (durationSourceTotals90[log.durationSource] ?? 0) + 1;
+    if (
+      log.durationSource === 'wearable_measured' ||
+      log.durationSource === 'imported_measured'
+    ) {
+      measuredSleepSessions += 1;
+    } else if (log.durationSource === 'estimated_from_bed_wake') {
+      estimatedSleepSessions += 1;
+    } else if (log.durationSource === 'user_reported') {
+      userReportedSleepSessions += 1;
+    }
+
+    if (log.isNap) {
+      sleepNap90Count += 1;
+    } else {
+      sleepOvernight90Count += 1;
+    }
+  }
+
+  function computeSleepWindow(windowDays: 7 | 30 | 90): SleepWindowSummary {
+    const overnightDurations: number[] = [];
+    const overnightBedMins: number[] = [];
+    const overnightEffs: number[] = [];
+    const overnightQualities: number[] = [];
+    const overnightAwakenings: number[] = [];
+    const overnightBedtimes: string[] = [];
+    const overnightDateSet = new Set<string>();
+    const deepVals: number[] = [];
+    const remVals: number[] = [];
+    const lightVals: number[] = [];
+    const awakeVals: number[] = [];
+    let stageSessionCount = 0;
+
+    const napDateSet = new Set<string>();
+    let napCount = 0;
+    let totalNapMin = 0;
+    const durationSources: Partial<Record<SleepDurationSource, number>> = {};
+
+    for (const { log, ms } of sleep90) {
+      if (!isInWindow(ms, refMs, windowDays)) continue;
+
+      durationSources[log.durationSource] =
+        (durationSources[log.durationSource] ?? 0) + 1;
+
+      if (log.isNap) {
+        napCount += 1;
+        napDateSet.add(log.dateKey);
+        totalNapMin += log.durationMinutes;
+        continue;
+      }
+
+      overnightDateSet.add(log.dateKey);
+      overnightDurations.push(log.durationMinutes);
+      overnightBedMins.push(log.timeInBedMinutes);
+      overnightBedtimes.push(log.bedtimeHHMM);
+
+      const eff = computeSleepEfficiencyPct(log.durationMinutes, log.timeInBedMinutes);
+      if (eff !== null) {
+        overnightEffs.push(eff);
+      }
+      if (typeof log.qualityRating === 'number' && Number.isFinite(log.qualityRating)) {
+        overnightQualities.push(log.qualityRating);
+      }
+      if (typeof log.awakeningsCount === 'number' && Number.isFinite(log.awakeningsCount)) {
+        overnightAwakenings.push(log.awakeningsCount);
+      }
+
+      const stageTotals = computeSleepStageTotals(log.stages);
+      if (stageTotals.hasStages && log.stages) {
+        stageSessionCount += 1;
+        if (typeof log.stages.deepMin === 'number' && Number.isFinite(log.stages.deepMin)) {
+          deepVals.push(log.stages.deepMin);
+        }
+        if (typeof log.stages.remMin === 'number' && Number.isFinite(log.stages.remMin)) {
+          remVals.push(log.stages.remMin);
+        }
+        if (typeof log.stages.lightMin === 'number' && Number.isFinite(log.stages.lightMin)) {
+          lightVals.push(log.stages.lightMin);
+        }
+        if (typeof log.stages.awakeMin === 'number' && Number.isFinite(log.stages.awakeMin)) {
+          awakeVals.push(log.stages.awakeMin);
+        }
+      }
+    }
+
+    const avgDur = mean(overnightDurations);
+    const durSd = stdDev(overnightDurations);
+    const avgBed = mean(overnightBedMins);
+    const avgEff = mean(overnightEffs);
+    const avgQual = mean(overnightQualities);
+    const avgAwake = mean(overnightAwakenings);
+    const bedtimeStats = computeCircularBedtimeStats(overnightBedtimes);
+    const avgDeep = mean(deepVals);
+    const avgRem = mean(remVals);
+    const avgLight = mean(lightVals);
+    const avgAwakeStage = mean(awakeVals);
+
+    const overnightDays = overnightDateSet.size;
+    return {
+      overnightDays,
+      overnightSessions: overnightDurations.length,
+      avgDurationMin: avgDur !== null ? Math.round(avgDur) : null,
+      durationSdMin: durSd !== null ? Math.round(durSd) : null,
+      avgTimeInBedMin: avgBed !== null ? Math.round(avgBed) : null,
+      avgEfficiencyPct: avgEff !== null ? round1(avgEff) : null,
+      avgQuality: avgQual !== null ? round1(avgQual) : null,
+      qualityCount: overnightQualities.length,
+      avgAwakenings: avgAwake !== null ? round1(avgAwake) : null,
+      awakeningsCount: overnightAwakenings.length,
+      avgBedtimeHHMM: bedtimeStats?.meanHHMM ?? null,
+      bedtimeStdMin: bedtimeStats?.circularStdMin ?? null,
+      bedtimeResultantLength: bedtimeStats?.resultantLength ?? null,
+      stages:
+        stageSessionCount > 0
+          ? {
+              sessionCount: stageSessionCount,
+              avgDeepMin: avgDeep !== null ? Math.round(avgDeep) : null,
+              avgRemMin: avgRem !== null ? Math.round(avgRem) : null,
+              avgLightMin: avgLight !== null ? Math.round(avgLight) : null,
+              avgAwakeMin: avgAwakeStage !== null ? Math.round(avgAwakeStage) : null,
+            }
+          : null,
+      napCount,
+      napDays: napDateSet.size,
+      totalNapMin: Math.round(totalNapMin),
+      avgNapMin: napCount > 0 ? Math.round(totalNapMin / napCount) : null,
+      durationSources,
+      confidence: classifyConfidence(overnightDays, windowDays),
+    };
+  }
+
+  const slp7 = computeSleepWindow(7);
+  const slp30 = computeSleepWindow(30);
+  const slp90 = computeSleepWindow(90);
+  const slp7v30 = classifyDirection(
+    slp7.avgDurationMin,
+    slp30.avgDurationMin,
+    slp7.confidence,
+    slp30.confidence,
+    0.08,
+    20
+  );
+  const slp7v90 = classifyDirection(
+    slp7.avgDurationMin,
+    slp90.avgDurationMin,
+    slp7.confidence,
+    slp90.confidence,
+    0.08,
+    20
+  );
+
+  // ---------------------------------------------------------------------------
+  // 6. DESCRIPTIVE RECOVERY SYNTHESIS (NO DIAGNOSES OR CAUSAL CLAIMS)
+  // ---------------------------------------------------------------------------
+  const sleepDataAvailable = sleep90.length > 0;
+  const recoveryInputs = {
+    sleep: slp7.confidence !== 'insufficient',
+    activity: act7.confidence !== 'insufficient',
+    nutrition: nutr7.confidence !== 'insufficient',
+    hydration: hyd7.confidence !== 'insufficient',
+    rhr: rhr7Conf !== 'insufficient',
+  };
+  const recoveryIndicators: string[] = [];
+  const recoveryLimitations: string[] = [];
+  let attentionSignals = 0;
+
+  if (slp7.confidence !== 'insufficient' && slp7.avgDurationMin !== null) {
+    if (slp7.avgDurationMin < 360) {
+      attentionSignals += 1;
+      recoveryIndicators.push(
+        `Short 7d overnight average: ${formatMinutesCompact(slp7.avgDurationMin)} across ${slp7.overnightSessions} session${slp7.overnightSessions === 1 ? '' : 's'}.`
+      );
+    } else if (slp7.avgDurationMin >= 420 && slp7.avgDurationMin <= 540) {
+      recoveryIndicators.push(
+        `Steady 7d overnight average: ${formatMinutesCompact(slp7.avgDurationMin)} across ${slp7.overnightSessions} session${slp7.overnightSessions === 1 ? '' : 's'}.`
+      );
+    } else {
+      recoveryIndicators.push(
+        `7d overnight average: ${formatMinutesCompact(slp7.avgDurationMin)} across ${slp7.overnightSessions} session${slp7.overnightSessions === 1 ? '' : 's'}.`
+      );
+    }
+
+    if (slp7.bedtimeStdMin !== null && slp7.overnightSessions >= 3) {
+      if (slp7.bedtimeStdMin >= 60) {
+        attentionSignals += 1;
+      }
+      recoveryIndicators.push(
+        `Bedtime spread (7d): ±${Math.round(slp7.bedtimeStdMin)} min around ${slp7.avgBedtimeHHMM ?? '—'}.`
+      );
+    }
+
+    if (slp7.napCount > 0) {
+      recoveryIndicators.push(
+        `Naps (7d): ${slp7.napCount} logged (${formatMinutesCompact(slp7.totalNapMin)} total), separate from overnight averages.`
+      );
+    }
+  } else {
+    recoveryLimitations.push('Insufficient 7d overnight sleep logs for recovery synthesis.');
+  }
+
+  if (rhr7v30.direction === 'higher' && rhr7v30.delta !== null) {
+    attentionSignals += 1;
+    recoveryIndicators.push(
+      `7d resting HR averages ${rhr7v30.delta >= 0 ? '+' : ''}${rhr7v30.delta} bpm vs 30d baseline.`
+    );
+  } else if (rhr7v30.direction === 'lower' && rhr7v30.delta !== null) {
+    recoveryIndicators.push(
+      `7d resting HR averages ${rhr7v30.delta} bpm vs 30d baseline.`
+    );
+  } else if (rhr7Conf === 'insufficient') {
+    recoveryLimitations.push('Insufficient 7d resting HR readings.');
+  }
+
+  if (recoveryInputs.activity && recoveryInputs.nutrition && act7.avgSteps !== null && nutr7.avgDailyKcal !== null) {
+    recoveryIndicators.push(
+      `7d logged overlap: ${act7.avgSteps.toLocaleString()} steps/day alongside ${nutr7.avgDailyKcal.toLocaleString()} kcal/day logged.`
+    );
+  } else if (!recoveryInputs.nutrition) {
+    recoveryLimitations.push('Insufficient 7d nutrition logs for energy context.');
+  }
+
+  if (
+    recoveryInputs.sleep &&
+    scr7.hourlyDays >= 3 &&
+    scr7.lateUsageDays !== null &&
+    scr7.lateUsageDays >= 2
+  ) {
+    recoveryIndicators.push(
+      `Late-night screen activity (21:00–04:59) observed on ${scr7.lateUsageDays}/${scr7.hourlyDays} hourly-tracked days alongside 7d sleep logs.`
+    );
+  }
+
+  if (macro7.intakeLogCount > 0 && macro7.logsWithAnyMacro < macro7.intakeLogCount) {
+    recoveryLimitations.push(
+      `Partial 7d macros: ${macro7.logsWithAnyMacro}/${macro7.intakeLogCount} meals include nutrient values.`
+    );
+  }
+
+  const recoveryInputCount = Object.values(recoveryInputs).filter(Boolean).length;
+  let recoveryConfidence: TrendConfidence = 'insufficient';
+  if (
+    slp7.confidence === 'consistent' &&
+    (act7.confidence === 'consistent' || rhr7Conf === 'consistent' || nutr7.confidence === 'consistent')
+  ) {
+    recoveryConfidence = 'consistent';
+  } else if (recoveryInputCount >= 2 || slp7.confidence !== 'insufficient') {
+    recoveryConfidence = 'limited';
+  }
+
+  let recoveryStatus: RecoveryStatus = 'insufficient_data';
+  if (recoveryConfidence !== 'insufficient') {
+    if (attentionSignals > 0) {
+      recoveryStatus = 'attention_pattern';
+    } else if (recoveryConfidence === 'consistent') {
+      recoveryStatus = 'balanced_pattern';
+    } else {
+      recoveryStatus = 'limited_observation';
+    }
+  }
+
+  const recovery: RecoverySynthesisSummary = {
+    status: recoveryStatus,
+    confidence: recoveryConfidence,
+    inputsAvailable: recoveryInputs,
+    indicators: recoveryIndicators.slice(0, 5),
+    limitations: recoveryLimitations.slice(0, 4),
+  };
+
+  // ---------------------------------------------------------------------------
+  // 7. DATA QUALITY & CONFIDENCE SUMMARY
   // ---------------------------------------------------------------------------
   const coveredDateKeysForWindow = (windowDays: 7 | 30 | 90): number => {
     const keys = new Set<string>();
@@ -1068,6 +1723,9 @@ export function buildLongitudinalLifestyleSummary(
     for (const { log, ms } of fluids90) {
       if (isInWindow(ms, refMs, windowDays)) keys.add(log.dateKey);
     }
+    for (const { log, ms } of sleep90) {
+      if (isInWindow(ms, refMs, windowDays)) keys.add(log.dateKey);
+    }
     return keys.size;
   };
 
@@ -1080,6 +1738,7 @@ export function buildLongitudinalLifestyleSummary(
     hyd7.confidence,
     act7.confidence,
     scr7.confidence,
+    slp7.confidence,
   ];
   const consistentCount = windowConfidences.filter((c) => c === 'consistent').length;
   const limitedOrBetterCount = windowConfidences.filter((c) => c !== 'insufficient').length;
@@ -1090,11 +1749,41 @@ export function buildLongitudinalLifestyleSummary(
     overallConfidence = 'limited';
   }
 
-  const sourceLimitations: string[] = [
-    'Meals lack ingredients, macros, timestamps.',
-    'Workouts lack duration/intensity.',
-    'Sleep not tracked.',
-  ];
+  const sourceLimitations: string[] = [];
+  if (
+    meals90.length === 0 ||
+    (macro90.logsWithAnyMacro === 0 &&
+      mealsWithIngredients === 0 &&
+      actualTimedMeals === 0)
+  ) {
+    sourceLimitations.push('Meals lack ingredients, macros, timestamps.');
+  } else {
+    if (macro90.logsWithAnyMacro < meals90.length) {
+      sourceLimitations.push(
+        `Partial macros (${macro90.logsWithAnyMacro}/${meals90.length} meals).`
+      );
+    }
+    if (actualTimedMeals < meals90.length) {
+      sourceLimitations.push(
+        `Partial user-reported meal times (${actualTimedMeals}/${meals90.length} meals).`
+      );
+    }
+  }
+  sourceLimitations.push('Workouts lack duration/intensity.');
+
+  if (!sleepDataAvailable) {
+    sourceLimitations.push('Sleep not tracked.');
+  } else if (estimatedSleepSessions > 0) {
+    sourceLimitations.push(
+      `${estimatedSleepSessions}/${sleep90.length} sleep logs estimated from bed/wake times.`
+    );
+  }
+  if (invalidSleepLogs > 0) {
+    sourceLimitations.push(`${invalidSleepLogs} invalid sleep log(s) excluded.`);
+  }
+  if (invalidNutritionLogs > 0) {
+    sourceLimitations.push(`${invalidNutritionLogs} invalid nutrition log(s) excluded.`);
+  }
   if (noHourlyScreenSnapshots > 0) {
     sourceLimitations.push('Some days lack hourly screen data.');
   }
@@ -1111,10 +1800,21 @@ export function buildLongitudinalLifestyleSummary(
     spanDays,
     nutrition: {
       windows: { d7: nutr7, d30: nutr30, d90: nutr90 },
+      macros: { d7: macro7, d30: macro30, d90: macro90 },
+      timing,
+      foodGroups: foodGroupEntries,
+      topIngredients,
+      provenance: {
+        sources: nutritionSources,
+        confidence: nutritionConfCounts,
+        unspecifiedCount: unspecifiedSourceCount,
+        estimatedCount,
+        labelOrUserEnteredCount,
+      },
       frequentFoods,
       recurringPatterns,
       mealSlotsPct,
-      timingNote: 'Meal slots only; timestamps unavailable.',
+      timingNote,
       baseline: {
         kcalDelta7v30: nutr7v30.delta !== null ? Math.round(nutr7v30.delta) : null,
         kcalDelta7v90: nutr7v90.delta !== null ? Math.round(nutr7v90.delta) : null,
@@ -1166,6 +1866,25 @@ export function buildLongitudinalLifestyleSummary(
             : scr7v90.direction,
       },
     },
+    sleep: {
+      windows: { d7: slp7, d30: slp30, d90: slp90 },
+      sources: sleepSources90,
+      durationSourceTotals: durationSourceTotals90,
+      measuredSessions: measuredSleepSessions,
+      estimatedSessions: estimatedSleepSessions,
+      userReportedSessions: userReportedSleepSessions,
+      baseline: {
+        durationDelta7v30:
+          slp7v30.delta !== null ? Math.round(slp7v30.delta) : null,
+        durationDelta7v90:
+          slp7v90.delta !== null ? Math.round(slp7v90.delta) : null,
+        direction:
+          slp7v30.direction !== 'insufficient_data'
+            ? slp7v30.direction
+            : slp7v90.direction,
+      },
+    },
+    recovery,
     dataQuality: {
       referenceDateKey,
       overallConfidence,
@@ -1181,15 +1900,20 @@ export function buildLongitudinalLifestyleSummary(
         fluids: fluids90.length,
         snapshots: genuineSnapshotCount,
         measurements: measurements90Count,
+        sleepOvernight: sleepOvernight90Count,
+        sleepNaps: sleepNap90Count,
       },
       incompleteRecords: {
         zeroKcalMeals,
         unclockedFluids,
         noHrSnapshots,
         noHourlyScreenSnapshots,
+        invalidSleepLogs,
+        invalidNutritionLogs,
+        estimatedSleepLogs: estimatedSleepSessions,
       },
       sourceLimitations,
-      sleepDataAvailable: false,
+      sleepDataAvailable,
     },
   };
 }

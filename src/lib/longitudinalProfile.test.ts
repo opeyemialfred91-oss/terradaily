@@ -14,6 +14,7 @@ import { OpenAIAdapter } from '../../server/ai/openaiAdapter.ts';
 import {
   CalorieLog,
   DailySnapshot,
+  SleepLog,
   WaterLog,
 } from '../types/telemetry';
 import {
@@ -453,7 +454,7 @@ test('8. computeHealthAdvisorTelemetry integrates compact (<=4 KB) longitudinalS
   assert.equal(telemetry.recentDailySnapshots?.length, 7); // legacy 7d slice preserved
 
   const byteSize = Buffer.byteLength(JSON.stringify(telemetry.longitudinalSummary), 'utf8');
-  assert.ok(byteSize >= 1000 && byteSize <= 4096, `Expected compact JSON (~2-4KB), got ${byteSize} bytes`);
+  assert.ok(byteSize >= 1000 && byteSize <= 8192, `Expected compact O(1) JSON (<=8KB with Stage 12 sleep/macro/recovery domains), got ${byteSize} bytes`);
 });
 
 test('9. Server sanitizeTelemetryPayload, formatTelemetrySummary, and buildTelemetrySlice preserve & guard longitudinalSummary', () => {
@@ -846,4 +847,672 @@ test('11. Express /api/advisor/analyze and /api/advisor/chat (Sanctuary & Health
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+});
+
+// ---------------------------------------------------------------------------
+// Stage 12 Phase 3 — Step 1 tests
+// ---------------------------------------------------------------------------
+
+function makeValidSleep(overrides: Partial<SleepLog> = {}): SleepLog {
+  return {
+    sleepId: 'slp_default',
+    ownerId: 'u1',
+    dateKey: '2026-06-30',
+    bedtimeHHMM: '23:00',
+    wakeTimeHHMM: '07:00',
+    durationMinutes: 432,
+    timeInBedMinutes: 480,
+    durationSource: 'estimated_from_bed_wake',
+    source: 'manual',
+    isNap: false,
+    ...overrides,
+  };
+}
+
+test('12. Legacy caller without sleepLogs keeps sleepDataAvailable false and emits no NaN', () => {
+  const ref = '2026-06-30';
+  const summary = buildLongitudinalLifestyleSummary({
+    referenceDateKey: ref,
+    allSnapshots: {
+      [ref]: makeSnapshot(ref, { totalSteps: 7500, restingHeartRate: 62 }),
+    },
+    calorieLogs: [
+      {
+        logId: 'legacy_1',
+        ownerId: 'u1',
+        dateKey: ref,
+        entryType: 'intake',
+        label: 'Rice & Beans',
+        calories: 600,
+        category: 'Lunch',
+      },
+    ],
+    waterLogs: [],
+    settings: DEFAULT_LIMIT_SETTINGS,
+  });
+
+  assert.equal(summary.dataQuality.sleepDataAvailable, false);
+  assert.equal(summary.dataQuality.recordCounts.sleepOvernight, 0);
+  assert.equal(summary.dataQuality.recordCounts.sleepNaps, 0);
+  assert.ok(summary.sleep);
+  assert.ok(summary.recovery);
+  assert.equal(summary.sleep.windows.d7.avgDurationMin, null);
+  assert.equal(summary.sleep.windows.d7.avgEfficiencyPct, null);
+  assert.equal(summary.sleep.windows.d7.avgBedtimeHHMM, null);
+  assert.equal(summary.sleep.windows.d7.napCount, 0);
+  assert.equal(summary.sleep.windows.d7.avgNapMin, null);
+  assert.equal(summary.sleep.windows.d7.confidence, 'insufficient');
+  assert.equal(summary.sleep.baseline.direction, 'insufficient_data');
+  assert.equal(summary.recovery.inputsAvailable.sleep, false);
+  assert.equal(summary.recovery.status, 'insufficient_data');
+  assert.ok(summary.dataQuality.sourceLimitations.includes('Sleep not tracked.'));
+  assert.ok(!JSON.stringify(summary).includes('NaN'));
+});
+
+test('13. Overnight vs nap separation across 7d/30d/90d windows and dynamic sleepDataAvailable', () => {
+  const ref = '2026-06-30';
+  const sleepLogs: SleepLog[] = [];
+
+  // 5 recent overnight nights (avg 420m, high confidence in 7d)
+  for (let i = 0; i < 5; i += 1) {
+    sleepLogs.push(
+      makeValidSleep({
+        sleepId: `slp_7_${i}`,
+        dateKey: addUtcDays(ref, -i),
+        bedtimeHHMM: '23:00',
+        wakeTimeHHMM: '07:00',
+        durationMinutes: 420,
+        timeInBedMinutes: 480,
+        durationSource: 'wearable_measured',
+        source: 'healthkit',
+        qualityRating: 4,
+        awakeningsCount: 1,
+        isNap: false,
+      })
+    );
+  }
+
+  // 2 naps in 7d window (must NEVER dilute overnight averages or bedtime mean)
+  sleepLogs.push(
+    makeValidSleep({
+      sleepId: 'slp_nap_1',
+      dateKey: ref,
+      bedtimeHHMM: '13:30',
+      wakeTimeHHMM: '14:10',
+      durationMinutes: 35,
+      timeInBedMinutes: 40,
+      durationSource: 'user_reported',
+      source: 'manual',
+      isNap: true,
+    }),
+    makeValidSleep({
+      sleepId: 'slp_nap_2',
+      dateKey: addUtcDays(ref, -2),
+      bedtimeHHMM: '15:00',
+      wakeTimeHHMM: '15:30',
+      durationMinutes: 25,
+      timeInBedMinutes: 30,
+      durationSource: 'user_reported',
+      source: 'manual',
+      isNap: true,
+    })
+  );
+
+  // 10 older overnight nights in 30d window (longer baseline: 480m)
+  for (let i = 10; i < 20; i += 1) {
+    sleepLogs.push(
+      makeValidSleep({
+        sleepId: `slp_30_${i}`,
+        dateKey: addUtcDays(ref, -i),
+        bedtimeHHMM: '22:30',
+        wakeTimeHHMM: '07:00',
+        durationMinutes: 480,
+        timeInBedMinutes: 510,
+        durationSource: 'imported_measured',
+        source: 'apple_health_import',
+        qualityRating: 5,
+        isNap: false,
+      })
+    );
+  }
+
+  // 5 older overnight nights in 90d window (40d-44d ago) + 1 nap
+  for (let i = 40; i < 45; i += 1) {
+    sleepLogs.push(
+      makeValidSleep({
+        sleepId: `slp_90_${i}`,
+        dateKey: addUtcDays(ref, -i),
+        bedtimeHHMM: '23:00',
+        wakeTimeHHMM: '07:00',
+        durationMinutes: 450,
+        timeInBedMinutes: 480,
+        durationSource: 'estimated_from_bed_wake',
+        source: 'manual',
+        isNap: false,
+      })
+    );
+  }
+  sleepLogs.push(
+    makeValidSleep({
+      sleepId: 'slp_nap_old',
+      dateKey: addUtcDays(ref, -42),
+      bedtimeHHMM: '14:00',
+      wakeTimeHHMM: '14:45',
+      durationMinutes: 40,
+      timeInBedMinutes: 45,
+      durationSource: 'estimated_from_bed_wake',
+      source: 'manual',
+      isNap: true,
+    })
+  );
+
+  const summary = buildLongitudinalLifestyleSummary({
+    referenceDateKey: ref,
+    allSnapshots: {},
+    calorieLogs: [],
+    waterLogs: [],
+    sleepLogs,
+    settings: DEFAULT_LIMIT_SETTINGS,
+  });
+
+  assert.equal(summary.dataQuality.sleepDataAvailable, true);
+  assert.ok(!summary.dataQuality.sourceLimitations.includes('Sleep not tracked.'));
+  assert.equal(summary.dataQuality.recordCounts.sleepOvernight, 20);
+  assert.equal(summary.dataQuality.recordCounts.sleepNaps, 3);
+  assert.ok(summary.sleep);
+
+  // 7d overnight strictly excludes naps (5 nights @ 420m)
+  assert.equal(summary.sleep.windows.d7.overnightDays, 5);
+  assert.equal(summary.sleep.windows.d7.overnightSessions, 5);
+  assert.equal(summary.sleep.windows.d7.avgDurationMin, 420);
+  assert.equal(summary.sleep.windows.d7.avgBedtimeHHMM, '23:00');
+  assert.equal(summary.sleep.windows.d7.avgEfficiencyPct, 87.5);
+  assert.equal(summary.sleep.windows.d7.avgQuality, 4);
+  assert.equal(summary.sleep.windows.d7.qualityCount, 5);
+  assert.equal(summary.sleep.windows.d7.avgAwakenings, 1);
+  assert.equal(summary.sleep.windows.d7.confidence, 'consistent');
+  // 7d naps reported separately
+  assert.equal(summary.sleep.windows.d7.napCount, 2);
+  assert.equal(summary.sleep.windows.d7.napDays, 2);
+  assert.equal(summary.sleep.windows.d7.totalNapMin, 60);
+  assert.equal(summary.sleep.windows.d7.avgNapMin, 30);
+
+  // 30d & 90d rollups
+  assert.equal(summary.sleep.windows.d30.overnightDays, 15);
+  assert.equal(summary.sleep.windows.d30.avgDurationMin, 460); // (5*420 + 10*480) / 15
+  assert.equal(summary.sleep.windows.d30.confidence, 'consistent');
+  assert.equal(summary.sleep.windows.d30.napCount, 2);
+
+  assert.equal(summary.sleep.windows.d90.overnightDays, 20);
+  assert.equal(summary.sleep.windows.d90.avgDurationMin, 458); // round((5*420 + 10*480 + 5*450) / 20)
+  assert.equal(summary.sleep.windows.d90.napCount, 3);
+  assert.equal(summary.sleep.windows.d90.totalNapMin, 100);
+  assert.equal(summary.sleep.windows.d90.confidence, 'limited');
+
+  // 7d (420) vs 30d (460) = -40m (> 8% threshold) => lower
+  assert.equal(summary.sleep.baseline.durationDelta7v30, -40);
+  assert.equal(summary.sleep.baseline.direction, 'lower');
+
+  // Duration source & sleep source provenance totals
+  assert.equal(summary.sleep.measuredSessions, 15);
+  assert.equal(summary.sleep.estimatedSessions, 6);
+  assert.equal(summary.sleep.userReportedSessions, 2);
+  assert.equal(summary.sleep.sources.healthkit, 5);
+  assert.equal(summary.sleep.sources.apple_health_import, 10);
+  assert.equal(summary.sleep.sources.manual, 8);
+  assert.ok(summary.dataQuality.sourceLimitations.some((s) => s.includes('estimated from bed/wake')));
+});
+
+test('14. Bedtime circular stats cross midnight accurately and partial sleep stages never coerce missing stages to zero', () => {
+  const ref = '2026-06-30';
+  const sleepLogs: SleepLog[] = [
+    makeValidSleep({
+      sleepId: 'slp_mid_1',
+      dateKey: ref,
+      bedtimeHHMM: '23:30',
+      wakeTimeHHMM: '07:00',
+      durationMinutes: 420,
+      timeInBedMinutes: 450,
+      durationSource: 'wearable_measured',
+      source: 'healthkit',
+      stages: { deepMin: 90, remMin: 100, lightMin: 230, awakeMin: 30 },
+    }),
+    makeValidSleep({
+      sleepId: 'slp_mid_2',
+      dateKey: addUtcDays(ref, -1),
+      bedtimeHHMM: '00:30',
+      wakeTimeHHMM: '08:00',
+      durationMinutes: 420,
+      timeInBedMinutes: 450,
+      durationSource: 'wearable_measured',
+      source: 'healthkit',
+      stages: { deepMin: 110 }, // only deep stage recorded
+    }),
+    makeValidSleep({
+      sleepId: 'slp_mid_3',
+      dateKey: addUtcDays(ref, -2),
+      bedtimeHHMM: '23:30',
+      wakeTimeHHMM: '07:00',
+      durationMinutes: 420,
+      timeInBedMinutes: 450,
+      durationSource: 'estimated_from_bed_wake',
+      source: 'manual',
+      // no stages at all
+    }),
+    makeValidSleep({
+      sleepId: 'slp_mid_4',
+      dateKey: addUtcDays(ref, -3),
+      bedtimeHHMM: '00:30',
+      wakeTimeHHMM: '08:00',
+      durationMinutes: 420,
+      timeInBedMinutes: 450,
+      durationSource: 'estimated_from_bed_wake',
+      source: 'manual',
+    }),
+  ];
+
+  const summary = buildLongitudinalLifestyleSummary({
+    referenceDateKey: ref,
+    allSnapshots: {},
+    calorieLogs: [],
+    waterLogs: [],
+    sleepLogs,
+    settings: DEFAULT_LIMIT_SETTINGS,
+  });
+
+  assert.ok(summary.sleep);
+  // Circular mean of 23:30 & 00:30 must be 00:00 (NOT 12:00)
+  assert.equal(summary.sleep.windows.d7.avgBedtimeHHMM, '00:00');
+  assert.ok(summary.sleep.windows.d7.bedtimeStdMin !== null && summary.sleep.windows.d7.bedtimeStdMin < 40);
+  assert.ok(summary.sleep.windows.d7.bedtimeResultantLength !== null && summary.sleep.windows.d7.bedtimeResultantLength > 0.9);
+
+  // Stage averages only include sessions that recorded each specific stage
+  assert.ok(summary.sleep.windows.d7.stages);
+  assert.equal(summary.sleep.windows.d7.stages.sessionCount, 2);
+  assert.equal(summary.sleep.windows.d7.stages.avgDeepMin, 100); // (90 + 110) / 2
+  assert.equal(summary.sleep.windows.d7.stages.avgRemMin, 100); // only 1 session reported REM, NOT / 2 or / 4
+  assert.equal(summary.sleep.windows.d7.stages.avgLightMin, 230);
+  assert.equal(summary.sleep.windows.d7.stages.avgAwakeMin, 30);
+});
+
+test('15. Partial macro reporting preserves missing nutrients as absent/null and keeps explicit zeros', () => {
+  const ref = '2026-06-30';
+  const calorieLogs: CalorieLog[] = [
+    {
+      logId: 'mac_1',
+      ownerId: 'u1',
+      dateKey: ref,
+      entryType: 'intake',
+      label: 'Eggs & Toast',
+      calories: 400,
+      category: 'Breakfast',
+      nutritionSource: 'label_reported',
+      nutritionConfidence: 'high',
+      macros: { proteinG: 20, sugarG: 0 }, // explicit zero sugar preserved
+      macroSources: { sugarG: 'label_reported' },
+    },
+    {
+      logId: 'mac_2',
+      ownerId: 'u1',
+      dateKey: ref,
+      entryType: 'intake',
+      label: 'Chicken Bowl',
+      calories: 650,
+      category: 'Lunch',
+      nutritionSource: 'ai_estimated',
+      nutritionConfidence: 'medium',
+      macros: { proteinG: 40 },
+    },
+    {
+      logId: 'mac_3',
+      ownerId: 'u1',
+      dateKey: addUtcDays(ref, -1),
+      entryType: 'intake',
+      label: 'Apple',
+      calories: 95,
+      category: 'Snack',
+      // no macros, no nutritionSource
+    },
+    {
+      logId: 'mac_4',
+      ownerId: 'u1',
+      dateKey: addUtcDays(ref, -1),
+      entryType: 'intake',
+      label: 'Soup',
+      calories: 300,
+      category: 'Dinner',
+      nutritionSource: 'quick_preset',
+      // no macros
+    },
+  ];
+
+  const summary = buildLongitudinalLifestyleSummary({
+    referenceDateKey: ref,
+    allSnapshots: {},
+    calorieLogs,
+    waterLogs: [],
+    settings: DEFAULT_LIMIT_SETTINGS,
+  });
+
+  assert.ok(summary.nutrition.macros);
+  assert.ok(summary.nutrition.provenance);
+  const m7 = summary.nutrition.macros.d7;
+  assert.equal(m7.intakeLogCount, 4);
+  assert.equal(m7.logsWithAnyMacro, 2);
+
+  // Protein reported on 2/4 meals => coverage 50%, avg per reported = 30 (NOT 15)
+  assert.ok(m7.byField.proteinG);
+  assert.equal(m7.byField.proteinG.total, 60);
+  assert.equal(m7.byField.proteinG.averagePerReported, 30);
+  assert.equal(m7.byField.proteinG.reportedCount, 2);
+  assert.equal(m7.byField.proteinG.missingCount, 2);
+  assert.equal(m7.byField.proteinG.coveragePct, 50);
+  assert.deepEqual(m7.byField.proteinG.sourceCounts, {
+    label_reported: 1,
+    ai_estimated: 1,
+  });
+
+  // Explicit zero sugar preserved
+  assert.ok(m7.byField.sugarG);
+  assert.equal(m7.byField.sugarG.total, 0);
+  assert.equal(m7.byField.sugarG.reportedCount, 1);
+  assert.equal(m7.byField.sugarG.missingCount, 3);
+
+  // Unreported nutrients remain absent (never coerced to zero)
+  assert.equal(m7.byField.sodiumMg, undefined);
+  assert.equal(m7.byField.carbsG, undefined);
+
+  // Record-level provenance separates estimated vs label/user-entered vs unspecified
+  assert.equal(summary.nutrition.provenance.estimatedCount, 2); // ai_estimated + quick_preset
+  assert.equal(summary.nutrition.provenance.labelOrUserEnteredCount, 1);
+  assert.equal(summary.nutrition.provenance.unspecifiedCount, 1);
+  assert.equal(summary.nutrition.provenance.confidence.high, 1);
+  assert.equal(summary.nutrition.provenance.confidence.medium, 1);
+});
+
+test('16. Meal consumption timing uses only user_reported timestamps and aggregates food groups & ingredients', () => {
+  const ref = '2026-06-30';
+  const calorieLogs: CalorieLog[] = [
+    {
+      logId: 'tm_1',
+      ownerId: 'u1',
+      dateKey: ref,
+      entryType: 'intake',
+      label: 'Oatmeal',
+      calories: 380,
+      category: 'Breakfast',
+      timeHHMM: '08:00',
+      timeSource: 'user_reported',
+      foodGroupTags: ['grains', 'fruit'],
+      ingredients: ['Oats', 'Banana'],
+    },
+    {
+      logId: 'tm_2',
+      ownerId: 'u1',
+      dateKey: ref,
+      entryType: 'intake',
+      label: 'Salmon Salad',
+      calories: 620,
+      category: 'Dinner',
+      timeHHMM: '19:00',
+      timeSource: 'user_reported',
+      foodGroupTags: ['protein', 'vegetables'],
+      ingredients: ['Salmon', 'Spinach'],
+    },
+    {
+      logId: 'tm_logged',
+      ownerId: 'u1',
+      dateKey: ref,
+      entryType: 'intake',
+      label: 'Protein Bar',
+      calories: 210,
+      category: 'Snack',
+      timeHHMM: '23:45',
+      timeSource: 'logged_at', // MUST NOT pollute eating-window stats!
+      foodGroupTags: ['protein'],
+      ingredients: ['Oats'],
+    },
+    {
+      logId: 'tm_est',
+      ownerId: 'u1',
+      dateKey: ref,
+      entryType: 'intake',
+      label: 'Yogurt',
+      calories: 150,
+      category: 'Snack',
+      timeHHMM: '04:00',
+      timeSource: 'estimated_slot', // MUST NOT pollute eating-window stats!
+    },
+    {
+      logId: 'tm_none',
+      ownerId: 'u1',
+      dateKey: ref,
+      entryType: 'intake',
+      label: 'Apple',
+      calories: 95,
+      category: 'Snack',
+    },
+  ];
+
+  const summary = buildLongitudinalLifestyleSummary({
+    referenceDateKey: ref,
+    allSnapshots: {},
+    calorieLogs,
+    waterLogs: [],
+    settings: DEFAULT_LIMIT_SETTINGS,
+  });
+
+  assert.ok(summary.nutrition.timing);
+  assert.ok(summary.nutrition.foodGroups);
+  assert.ok(summary.nutrition.topIngredients);
+  // Only 08:00 and 19:00 are user_reported (eating span = 660m, NOT 04:00..23:45!)
+  assert.equal(summary.nutrition.timing.actualTimedMeals, 2);
+  assert.equal(summary.nutrition.timing.estimatedOrLoggedOnlyMeals, 2);
+  assert.equal(summary.nutrition.timing.untimedMeals, 1);
+  assert.equal(summary.nutrition.timing.avgFirstMealHHMM, '08:00');
+  assert.equal(summary.nutrition.timing.avgLastMealHHMM, '19:00');
+  assert.equal(summary.nutrition.timing.avgEatingSpanMin, 660);
+  assert.equal(summary.nutrition.timing.timedSpanDays, 1);
+  assert.ok(summary.nutrition.timingNote.includes('2 user-reported'));
+  assert.ok(summary.nutrition.timingNote.includes('2 logged/estimated excluded'));
+
+  // Food groups & ingredients
+  assert.equal(summary.nutrition.foodGroups[0].tag, 'protein');
+  assert.equal(summary.nutrition.foodGroups[0].count, 2);
+  assert.equal(summary.nutrition.topIngredients[0].name, 'Oats');
+  assert.equal(summary.nutrition.topIngredients[0].count, 2);
+});
+
+test('17. Malformed, corrupted, duplicate, and future sleep/nutrition records are safely excluded without NaN', () => {
+  const ref = '2026-06-30';
+  const sleepLogs: SleepLog[] = [
+    // Valid baseline record
+    makeValidSleep({ sleepId: 'slp_ok', dateKey: ref }),
+    // Duplicate sleepId must be ignored
+    makeValidSleep({ sleepId: 'slp_ok', dateKey: ref, durationMinutes: 200 }),
+    // Future date must be excluded
+    makeValidSleep({ sleepId: 'slp_future', dateKey: addUtcDays(ref, 2) }),
+    // Incompatible (manual, wearable_measured)
+    makeValidSleep({
+      sleepId: 'slp_bad_prov1',
+      dateKey: ref,
+      source: 'manual',
+      durationSource: 'wearable_measured',
+    }),
+    // Incompatible (healthkit, user_reported) — policy enforced
+    makeValidSleep({
+      sleepId: 'slp_bad_prov2',
+      dateKey: ref,
+      source: 'healthkit',
+      durationSource: 'user_reported',
+    }),
+    // Mismatched timeInBedMinutes vs bed/wake interval
+    makeValidSleep({
+      sleepId: 'slp_bad_bed',
+      dateKey: ref,
+      timeInBedMinutes: 999,
+    }),
+    // Corrupted non-finite duration
+    makeValidSleep({
+      sleepId: 'slp_bad_nan',
+      dateKey: ref,
+      durationMinutes: Number.NaN,
+    }),
+  ];
+
+  const calorieLogs: CalorieLog[] = [
+    {
+      logId: 'nut_ok',
+      ownerId: 'u1',
+      dateKey: ref,
+      entryType: 'intake',
+      label: 'Valid Meal',
+      calories: 500,
+      category: 'Lunch',
+    },
+    {
+      logId: 'nut_nan',
+      ownerId: 'u1',
+      dateKey: ref,
+      entryType: 'intake',
+      label: 'NaN Meal',
+      calories: Number.NaN,
+      category: 'Lunch',
+    },
+    {
+      logId: 'nut_neg',
+      ownerId: 'u1',
+      dateKey: ref,
+      entryType: 'intake',
+      label: 'Negative Meal',
+      calories: -100,
+      category: 'Lunch',
+    },
+    {
+      logId: 'nut_unpaired_time',
+      ownerId: 'u1',
+      dateKey: ref,
+      entryType: 'intake',
+      label: 'Unpaired Time Meal',
+      calories: 300,
+      category: 'Dinner',
+      timeHHMM: '18:00',
+      // missing timeSource!
+    },
+    {
+      logId: 'nut_bad_date',
+      ownerId: 'u1',
+      dateKey: '2026-02-31',
+      entryType: 'intake',
+      label: 'Invalid Date Meal',
+      calories: 400,
+      category: 'Breakfast',
+    },
+  ];
+
+  const summary = buildLongitudinalLifestyleSummary({
+    referenceDateKey: ref,
+    allSnapshots: {},
+    calorieLogs,
+    waterLogs: [],
+    sleepLogs,
+    settings: DEFAULT_LIMIT_SETTINGS,
+  });
+
+  assert.ok(summary.sleep);
+  assert.equal(summary.dataQuality.recordCounts.sleepOvernight, 1);
+  assert.equal(summary.dataQuality.incompleteRecords.invalidSleepLogs, 4);
+  assert.equal(summary.sleep.windows.d7.avgDurationMin, 432);
+
+  assert.equal(summary.dataQuality.recordCounts.meals, 1);
+  assert.equal(summary.dataQuality.incompleteRecords.invalidNutritionLogs, 4);
+  assert.equal(summary.nutrition.windows.d7.avgDailyKcal, 500);
+  assert.ok(!JSON.stringify(summary).includes('NaN'));
+});
+
+test('18. Descriptive recovery synthesis reports balanced and attention patterns without diagnoses or causal claims', () => {
+  const ref = '2026-06-30';
+  const balancedSnaps: Record<string, DailySnapshot> = {};
+  const balancedSleep: SleepLog[] = [];
+  const balancedMeals: CalorieLog[] = [];
+  for (let i = 0; i < 6; i += 1) {
+    const dk = addUtcDays(ref, -i);
+    balancedSnaps[dk] = makeSnapshot(dk, { totalSteps: 8500, restingHeartRate: 60 });
+    balancedSleep.push(
+      makeValidSleep({
+        sleepId: `bal_${i}`,
+        dateKey: dk,
+        bedtimeHHMM: '23:00',
+        wakeTimeHHMM: '07:00',
+        durationMinutes: 450,
+        timeInBedMinutes: 480,
+        durationSource: 'wearable_measured',
+        source: 'healthkit',
+      })
+    );
+    balancedMeals.push({
+      logId: `bal_m_${i}`,
+      ownerId: 'u1',
+      dateKey: dk,
+      entryType: 'intake',
+      label: 'Balanced Dinner',
+      calories: 1900,
+      category: 'Dinner',
+    });
+  }
+
+  const balanced = buildLongitudinalLifestyleSummary({
+    referenceDateKey: ref,
+    allSnapshots: balancedSnaps,
+    calorieLogs: balancedMeals,
+    waterLogs: [],
+    sleepLogs: balancedSleep,
+    settings: DEFAULT_LIMIT_SETTINGS,
+  });
+
+  assert.ok(balanced.recovery);
+  assert.equal(balanced.recovery.confidence, 'consistent');
+  assert.equal(balanced.recovery.status, 'balanced_pattern');
+  assert.ok(balanced.recovery.indicators.some((s) => s.includes('Steady 7d overnight average')));
+  assert.ok(!/diagnos|causes|caused|disease|insomnia/i.test(balanced.recovery.indicators.join(' ')));
+
+  // Attention pattern: short sleep + wide bedtime spread + late-night screen overlap
+  const attnSnaps: Record<string, DailySnapshot> = {};
+  const attnSleep: SleepLog[] = [];
+  for (let i = 0; i < 5; i += 1) {
+    const dk = addUtcDays(ref, -i);
+    const hourlyScreen = new Array<number>(24).fill(5);
+    hourlyScreen[23] = 40;
+    attnSnaps[dk] = makeSnapshot(dk, {
+      totalSteps: 5000,
+      totalScreenMinutes: 260,
+      hourlyScreenMinutes: hourlyScreen,
+    });
+    attnSleep.push(
+      makeValidSleep({
+        sleepId: `attn_${i}`,
+        dateKey: dk,
+        bedtimeHHMM: i % 2 === 0 ? '22:00' : '02:00',
+        wakeTimeHHMM: i % 2 === 0 ? '03:30' : '07:30',
+        durationMinutes: 310,
+        timeInBedMinutes: 330,
+        durationSource: 'estimated_from_bed_wake',
+        source: 'manual',
+      })
+    );
+  }
+  const attention = buildLongitudinalLifestyleSummary({
+    referenceDateKey: ref,
+    allSnapshots: attnSnaps,
+    calorieLogs: [],
+    waterLogs: [],
+    sleepLogs: attnSleep,
+    settings: DEFAULT_LIMIT_SETTINGS,
+  });
+
+  assert.ok(attention.recovery);
+  assert.equal(attention.recovery.status, 'attention_pattern');
+  assert.ok(attention.recovery.indicators.some((s) => s.includes('Short 7d overnight average')));
+  assert.ok(attention.recovery.indicators.some((s) => s.includes('Late-night screen activity')));
+  assert.ok(!/diagnos|causes|caused|disease|insomnia/i.test(attention.recovery.indicators.join(' ')));
 });
