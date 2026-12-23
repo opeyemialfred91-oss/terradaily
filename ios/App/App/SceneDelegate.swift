@@ -77,15 +77,22 @@ public class DeviceTelemetryPlugin: CAPPlugin, CAPBridgedPlugin {
         let now = Date()
         let startOfDay = Calendar.current.startOfDay(for: now)
         pedometer.queryPedometerData(from: startOfDay, to: now) { data, error in
-            if let _ = error {
-                let denied = CMMotionActivityManager.authorizationStatus() == .denied
+            if let error = error {
+                let authStatus = CMMotionActivityManager.authorizationStatus()
+                let isDenied = authStatus == .denied || authStatus == .restricted
                 call.resolve([
-                    "granted": !denied,
-                    "status": denied ? "denied" : "prompt"
+                    "granted": false,
+                    "status": isDenied ? "denied" : "prompt",
+                    "error": error.localizedDescription
                 ])
                 return
             }
-            let steps = data?.numberOfSteps.intValue ?? 0
+            let authStatus = CMMotionActivityManager.authorizationStatus()
+            if authStatus == .denied || authStatus == .restricted {
+                call.resolve(["granted": false, "status": "denied"])
+                return
+            }
+            let steps = max(0, data?.numberOfSteps.intValue ?? 0)
             call.resolve([
                 "granted": true,
                 "status": "granted",
@@ -96,21 +103,35 @@ public class DeviceTelemetryPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func getDailyStepCounter(_ call: CAPPluginCall) {
         guard CMPedometer.isStepCountingAvailable() else {
-            call.resolve(["supported": false, "permissionGranted": false, "steps": 0])
+            call.resolve(["supported": false, "permissionGranted": false, "status": "unsupported", "steps": 0])
+            return
+        }
+        let authStatus = CMMotionActivityManager.authorizationStatus()
+        if authStatus == .denied || authStatus == .restricted {
+            call.resolve(["supported": true, "permissionGranted": false, "status": "denied", "steps": 0])
             return
         }
         let now = Date()
         let startOfDay = Calendar.current.startOfDay(for: now)
         pedometer.queryPedometerData(from: startOfDay, to: now) { data, error in
-            if let _ = error {
-                call.resolve(["supported": true, "permissionGranted": false, "steps": 0])
+            if let error = error {
+                let currentStatus = CMMotionActivityManager.authorizationStatus()
+                let isDenied = currentStatus == .denied || currentStatus == .restricted
+                call.resolve([
+                    "supported": true,
+                    "permissionGranted": false,
+                    "status": isDenied ? "denied" : "prompt",
+                    "steps": 0,
+                    "error": error.localizedDescription
+                ])
                 return
             }
-            let steps = data?.numberOfSteps.intValue ?? 0
-            let distMeters = data?.distance?.doubleValue ?? 0.0
+            let steps = max(0, data?.numberOfSteps.intValue ?? 0)
+            let distMeters = max(0.0, data?.distance?.doubleValue ?? 0.0)
             call.resolve([
                 "supported": true,
                 "permissionGranted": true,
+                "status": "granted",
                 "steps": steps,
                 "distanceKm": round((distMeters / 1000.0) * 100.0) / 100.0,
                 "source": "ios_coremotion_cmpedometer"

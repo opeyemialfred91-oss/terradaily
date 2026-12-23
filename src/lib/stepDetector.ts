@@ -6,6 +6,7 @@ export interface MotionSampleInput {
 }
 
 export type StepLockState = 'idle' | 'confirming' | 'walking' | 'flip_rejected';
+export type StepGuardMode = 'gyro_verified' | 'strict_no_gyro' | 'insufficient_sensors';
 
 export interface StepDetectorResult {
   stepsAdded: number;
@@ -13,17 +14,38 @@ export interface StepDetectorResult {
   cadenceSpm: number;
   lockState: StepLockState;
   pendingBeats: number;
+  gyroAvailable: boolean;
+  guardMode: StepGuardMode;
 }
 
-const MIN_STEP_INTERVAL_MS = 260;
-const MAX_CANDIDATE_GAP_MS = 1250;
-const WALK_TIMEOUT_MS = 2200;
-const REQUIRED_CONFIRM_BEATS = 3;
+const MIN_STEP_INTERVAL_MS = 300;
+const MAX_CANDIDATE_GAP_MS = 1050;
+const WALK_TIMEOUT_MS = 1900;
+
+// Standard thresholds when live gyroscope data is present
+const REQUIRED_CONFIRM_BEATS_GYRO = 3;
+const MIN_WINDOW_SPAN_GYRO = 1.15;
+const POS_PEAK_MIN_GYRO = 0.55;
+const NEG_VALLEY_MAX_GYRO = -0.35;
+const MAX_CADENCE_RATIO_GYRO = 2.05;
+const ORIENT_CONSISTENCY_GYRO = 0.42;
+
+// Stricter fallback guards engaged automatically whenever gyroscope data is missing
+// (never silently disable movement validation when rotationRate is unavailable)
+const REQUIRED_CONFIRM_BEATS_NO_GYRO = 4;
+const MIN_WINDOW_SPAN_NO_GYRO = 1.6;
+const POS_PEAK_MIN_NO_GYRO = 0.72;
+const NEG_VALLEY_MAX_NO_GYRO = -0.45;
+const MAX_CADENCE_RATIO_NO_GYRO = 1.75;
+const ORIENT_CONSISTENCY_NO_GYRO = 0.55;
+const MAX_LINEAR_SHOCK_NO_GYRO = 18;
+
 const SLIDING_WINDOW_MS = 1800;
-const MIN_WINDOW_SPAN = 0.56;
-const FLIP_GYRO_THRESHOLD_DPS = 310;
-const HARD_SHAKE_GYRO_THRESHOLD_DPS = 400;
-const ORIENTATION_FLIP_DOT_MIN = 0.35; // ~70 deg orientation shift within ~750ms
+const FLIP_GYRO_THRESHOLD_DPS = 260;
+const HARD_SHAKE_GYRO_THRESHOLD_DPS = 340;
+const ORIENTATION_FLIP_DOT_MIN = 0.42; // ~65 deg orientation shift within ~780ms
+const MAX_LINEAR_SHOCK_GYRO = 26;
+const MIN_DYNAMIC_ENERGY_RMS = 0.28;
 
 interface TimedScalar {
   t: number;
@@ -55,6 +77,17 @@ function isFiniteVec3(
   );
 }
 
+function isFiniteRot3(
+  r: { alpha: number; beta: number; gamma: number } | null | undefined
+): r is { alpha: number; beta: number; gamma: number } {
+  return Boolean(
+    r &&
+      Number.isFinite(r.alpha) &&
+      Number.isFinite(r.beta) &&
+      Number.isFinite(r.gamma)
+  );
+}
+
 export class GaitStepDetector {
   private gravityInitialized = false;
   private gx = 0;
@@ -78,6 +111,7 @@ export class GaitStepDetector {
   private lastCommittedStepMs = 0;
   private flipBlockUntilMs = 0;
   private lastSampleMs = 0;
+  private lastGyroSampleMs = 0;
 
   public reset(): void {
     this.gravityInitialized = false;
@@ -99,6 +133,7 @@ export class GaitStepDetector {
     this.lastCommittedStepMs = 0;
     this.flipBlockUntilMs = 0;
     this.lastSampleMs = 0;
+    this.lastGyroSampleMs = 0;
   }
 
   public process(input: MotionSampleInput): StepDetectorResult {
@@ -120,6 +155,14 @@ export class GaitStepDetector {
 
     const wg = isFiniteVec3(input.withGravity) ? input.withGravity : null;
     const lin = isFiniteVec3(input.linear) ? input.linear : null;
+    const rot = isFiniteRot3(input.rotationRate) ? input.rotationRate : null;
+
+    if (rot) {
+      this.lastGyroSampleMs = now;
+    }
+    const gyroAvailable =
+      Boolean(rot) ||
+      (this.lastGyroSampleMs > 0 && now - this.lastGyroSampleMs <= 500);
 
     let instUx = this.ox;
     let instUy = this.oy;
@@ -169,6 +212,13 @@ export class GaitStepDetector {
         }
       }
     }
+
+    const hasOrientationRef = this.gravityInitialized && this.orientInitialized;
+    const guardMode: StepGuardMode = gyroAvailable
+      ? 'gyro_verified'
+      : hasOrientationRef
+      ? 'strict_no_gyro'
+      : 'insufficient_sensors';
 
     const hasUsableLinear =
       Boolean(lin) &&
@@ -222,15 +272,18 @@ export class GaitStepDetector {
 
     let winMin = wave;
     let winMax = wave;
+    let sumSq = 0;
     for (let i = 0; i < this.windowSamples.length; i++) {
       const val = this.windowSamples[i].v;
       if (val < winMin) winMin = val;
       if (val > winMax) winMax = val;
+      sumSq += val * val;
     }
     const winSpan = winMax - winMin;
     const winMid = (winMin + winMax) / 2;
+    const windowRms = Math.sqrt(sumSq / Math.max(1, this.windowSamples.length));
 
-    // Flip/shake guard: detect >70 deg reorientations OR extreme rotational whips
+    // Flip/shake guard: detect >65 deg reorientations OR extreme rotational whips
     let flipDetected = false;
     if (this.orientHistory.length >= 2) {
       for (let i = 0; i < this.orientHistory.length; i++) {
@@ -240,43 +293,49 @@ export class GaitStepDetector {
         const instDot = hasInstOrient
           ? ref.x * instUx + ref.y * instUy + ref.z * instUz
           : smoothDot;
-        if (smoothDot < ORIENTATION_FLIP_DOT_MIN || instDot < ORIENTATION_FLIP_DOT_MIN) {
+        if (
+          smoothDot < ORIENTATION_FLIP_DOT_MIN ||
+          instDot < ORIENTATION_FLIP_DOT_MIN
+        ) {
           flipDetected = true;
           break;
         }
       }
     }
 
-    const rot = input.rotationRate;
-    const rotDegPerSec =
-      rot &&
-      Number.isFinite(rot.alpha) &&
-      Number.isFinite(rot.beta) &&
-      Number.isFinite(rot.gamma)
-        ? Math.hypot(rot.alpha, rot.beta, rot.gamma)
-        : 0;
+    const rotDegPerSec = rot
+      ? Math.hypot(rot.alpha, rot.beta, rot.gamma)
+      : null;
 
-    if (flipDetected || rotDegPerSec > FLIP_GYRO_THRESHOLD_DPS) {
+    if (
+      flipDetected ||
+      (rotDegPerSec !== null && rotDegPerSec > FLIP_GYRO_THRESHOLD_DPS)
+    ) {
       this.flipBlockUntilMs = Math.max(
         this.flipBlockUntilMs,
-        now + (flipDetected ? 680 : 500)
+        now + (flipDetected ? 720 : 560)
       );
       if (!this.walkingConfirmed) {
         this.candidates = [];
       } else if (
-        (flipDetected || rotDegPerSec > HARD_SHAKE_GYRO_THRESHOLD_DPS) &&
-        now - this.lastCommittedStepMs > 650
+        (flipDetected ||
+          (rotDegPerSec !== null && rotDegPerSec > HARD_SHAKE_GYRO_THRESHOLD_DPS)) &&
+        now - this.lastCommittedStepMs > 550
       ) {
         this.walkingConfirmed = false;
         this.candidates = [];
       }
     }
 
-    // Reject sudden phone drops or hard desk slams
-    if (dynMag > 28) {
-      this.flipBlockUntilMs = Math.max(this.flipBlockUntilMs, now + 450);
-      if (!this.walkingConfirmed) {
-        this.candidates = [];
+    // Reject sudden phone drops, desk slams, or high-energy shakes (tighter without gyro)
+    const maxLinearShock = gyroAvailable
+      ? MAX_LINEAR_SHOCK_GYRO
+      : MAX_LINEAR_SHOCK_NO_GYRO;
+    if (dynMag > maxLinearShock) {
+      this.flipBlockUntilMs = Math.max(this.flipBlockUntilMs, now + 520);
+      this.candidates = [];
+      if (!gyroAvailable) {
+        this.walkingConfirmed = false;
       }
     }
 
@@ -297,8 +356,23 @@ export class GaitStepDetector {
       this.candidates = [];
     }
 
-    const posThreshold = Math.max(0.3, winMid + winSpan * 0.22);
-    const negThreshold = Math.min(-0.14, winMid - winSpan * 0.16);
+    const requiredConfirmBeats = gyroAvailable
+      ? REQUIRED_CONFIRM_BEATS_GYRO
+      : REQUIRED_CONFIRM_BEATS_NO_GYRO;
+    const minWindowSpan = gyroAvailable
+      ? MIN_WINDOW_SPAN_GYRO
+      : MIN_WINDOW_SPAN_NO_GYRO;
+    const posPeakMin = gyroAvailable ? POS_PEAK_MIN_GYRO : POS_PEAK_MIN_NO_GYRO;
+    const negValleyMax = gyroAvailable ? NEG_VALLEY_MAX_GYRO : NEG_VALLEY_MAX_NO_GYRO;
+    const maxCadenceRatio = gyroAvailable
+      ? MAX_CADENCE_RATIO_GYRO
+      : MAX_CADENCE_RATIO_NO_GYRO;
+    const orientConsistencyMin = gyroAvailable
+      ? ORIENT_CONSISTENCY_GYRO
+      : ORIENT_CONSISTENCY_NO_GYRO;
+
+    const posThreshold = Math.max(posPeakMin, winMid + winSpan * 0.24);
+    const negThreshold = Math.min(negValleyMax, winMid - winSpan * 0.2);
 
     if (this.awaitingValley && wave <= negThreshold) {
       this.awaitingValley = false;
@@ -306,9 +380,14 @@ export class GaitStepDetector {
 
     let stepsAdded = 0;
 
+    // Never allow unguarded linear-only shakes to commit steps when BOTH gyroscope and gravity orientation are missing
+    const movementValidationAvailable = guardMode !== 'insufficient_sensors';
+
     if (
+      movementValidationAvailable &&
       !this.awaitingValley &&
-      winSpan >= MIN_WINDOW_SPAN &&
+      winSpan >= minWindowSpan &&
+      windowRms >= MIN_DYNAMIC_ENERGY_RMS &&
       wave >= posThreshold &&
       now >= this.flipBlockUntilMs
     ) {
@@ -334,33 +413,43 @@ export class GaitStepDetector {
             this.candidates.push(beat);
           }
 
-          if (this.candidates.length >= REQUIRED_CONFIRM_BEATS) {
-            const c0 = this.candidates[0];
-            const c1 = this.candidates[1];
-            const c2 = this.candidates[2];
-            const d1 = c1.t - c0.t;
-            const d2 = c2.t - c1.t;
-            const minD = Math.min(d1, d2);
-            const maxD = Math.max(d1, d2);
-            const dot01 = c0.ox * c1.ox + c0.oy * c1.oy + c0.oz * c1.oz;
-            const dot12 = c1.ox * c2.ox + c1.oy * c2.oy + c1.oz * c2.oz;
-            const dot02 = c0.ox * c2.ox + c0.oy * c2.oy + c0.oz * c2.oz;
-            const orientConsistent =
-              Math.min(dot01, dot12, dot02) >= ORIENTATION_FLIP_DOT_MIN;
+          if (this.candidates.length >= requiredConfirmBeats) {
+            const recent = this.candidates.slice(0, requiredConfirmBeats);
+            const intervals: number[] = [];
+            let orientConsistent = true;
+
+            for (let i = 1; i < recent.length; i++) {
+              intervals.push(recent[i].t - recent[i - 1].t);
+            }
+            for (let i = 0; i < recent.length; i++) {
+              for (let j = i + 1; j < recent.length; j++) {
+                const dot =
+                  recent[i].ox * recent[j].ox +
+                  recent[i].oy * recent[j].oy +
+                  recent[i].oz * recent[j].oz;
+                if (dot < orientConsistencyMin) {
+                  orientConsistent = false;
+                  break;
+                }
+              }
+              if (!orientConsistent) break;
+            }
+
+            const minD = Math.min(...intervals);
+            const maxD = Math.max(...intervals);
 
             if (
               minD >= MIN_STEP_INTERVAL_MS &&
-              maxD / minD <= 2.35 &&
+              maxD <= MAX_CANDIDATE_GAP_MS &&
+              maxD / minD <= maxCadenceRatio &&
               orientConsistent
             ) {
               this.walkingConfirmed = true;
-              stepsAdded = REQUIRED_CONFIRM_BEATS;
+              stepsAdded = requiredConfirmBeats;
               this.lastCommittedStepMs = now;
               this.committedStepTimes = [
                 ...this.committedStepTimes.filter((t) => now - t < 10000),
-                c0.t,
-                c1.t,
-                c2.t,
+                ...recent.map((c) => c.t),
               ];
               this.candidates = [];
             } else {
@@ -413,6 +502,8 @@ export class GaitStepDetector {
       cadenceSpm,
       lockState,
       pendingBeats: this.candidates.length,
+      gyroAvailable,
+      guardMode,
     };
   }
 }

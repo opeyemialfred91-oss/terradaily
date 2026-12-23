@@ -8,6 +8,7 @@ import {
   limit,
   query,
   QueryDocumentSnapshot,
+  runTransaction,
   serverTimestamp,
   setDoc,
   startAfter,
@@ -22,6 +23,17 @@ import {
 } from '../lib/firebase';
 import { inferFluidCategory } from '../lib/fluidClassification';
 import { DEFAULT_USER_SETTINGS, formatDateKey } from '../lib/seedData';
+import {
+  buildPriorityDateKeys,
+  DAILY_SNAPSHOT_MAX_PAGES,
+  DAILY_SNAPSHOT_PAGE_SIZE,
+  fetchSnapshotsWithPriority,
+  isSnapshotEffectivelyZero,
+  normalizeSnapshotRecord,
+  reconcileSnapshotWithCloud,
+  type SnapshotMetaEntry,
+  type SnapshotWriteResult,
+} from './stage13SnapshotSyncCore';
 import {
   buildNextSyncMetaAfterMerge,
   buildSanitizedCalorieLogData,
@@ -858,7 +870,10 @@ export async function fetchSleepLogsFromCloud(
   }
 }
 
-export async function fetchUserCloudBundle(uid: string): Promise<{
+export async function fetchUserCloudBundle(
+  uid: string,
+  options?: { priorityDateKeys?: string[]; todayKey?: string }
+): Promise<{
   settings: UserSettings | null;
   trackedApps: TrackedAppConfig[];
   snapshots: Record<string, DailySnapshot>;
@@ -874,9 +889,11 @@ export async function fetchUserCloudBundle(uid: string): Promise<{
   sageReports: SavedSageReport[];
   calorieLogUpdatedAtMs: Record<string, number>;
   sleepLogUpdatedAtMs: Record<string, number>;
+  snapshotUpdatedAtMs: Record<string, number>;
   syncPagination: {
     calorieLogsTruncated: boolean;
     sleepLogsTruncated: boolean;
+    snapshotsTruncated: boolean;
   };
 }> {
   await ensureFreshVerifiedToken().catch(() => false);
@@ -973,38 +990,72 @@ export async function fetchUserCloudBundle(uid: string): Promise<{
     handleFirestoreError(error, OperationType.LIST, appsPath);
   }
 
-  const snapshots: Record<string, DailySnapshot> = {};
+  let snapshots: Record<string, DailySnapshot> = {};
+  let snapshotUpdatedAtMs: Record<string, number> = {};
+  let snapshotsTruncated = false;
   const appUsagesByDate: Record<string, AppDailyUsage[]> = {};
   const snapsPath = `users/${uid}/dailySnapshots`;
+  const priorityDateKeys = buildPriorityDateKeys({
+    todayKey: options?.todayKey ?? formatDateKey(new Date()),
+    extraKeys: options?.priorityDateKeys,
+  });
 
   try {
-    const snapsQ = query(
-      collection(db, snapsPath),
-      where('ownerId', '==', uid),
-      limit(60)
-    );
-    const snapsRes = await getDocs(snapsQ);
-    for (const docSnap of snapsRes.docs) {
-      const d = docSnap.data();
-      const snap: DailySnapshot = {
-        dateKey: d.dateKey,
-        ownerId: d.ownerId,
-        totalSteps: d.totalSteps,
-        distanceKm: d.distanceKm,
-        activeMinutes: d.activeMinutes,
-        caloriesKcal: d.caloriesKcal,
-        avgHeartRate: d.avgHeartRate,
-        restingHeartRate: d.restingHeartRate,
-        totalScreenMinutes: d.totalScreenMinutes,
-        totalMobileDataMb: d.totalMobileDataMb,
-        totalWifiDataMb: d.totalWifiDataMb,
-        hourlySteps: d.hourlySteps,
-        hourlyScreenMinutes: d.hourlyScreenMinutes,
-        hourlyMobileDataMb: d.hourlyMobileDataMb,
-      };
-      snapshots[d.dateKey] = snap;
+    const fetched = await fetchSnapshotsWithPriority<QueryDocumentSnapshot<DocumentData>>({
+      pageSize: DAILY_SNAPSHOT_PAGE_SIZE,
+      maxPages: DAILY_SNAPSHOT_MAX_PAGES,
+      priorityDateKeys,
+      fetchPage: async (cursor, pageSize) => {
+        const q = cursor
+          ? query(
+              collection(db, snapsPath),
+              where('ownerId', '==', uid),
+              startAfter(cursor),
+              limit(pageSize)
+            )
+          : query(
+              collection(db, snapsPath),
+              where('ownerId', '==', uid),
+              limit(pageSize)
+            );
+        const snapsRes = await getDocs(q);
+        const items: Array<{ snapshot: DailySnapshot; updatedAtMs: number }> = [];
+        for (const docSnap of snapsRes.docs) {
+          const d = docSnap.data();
+          const parsed = normalizeSnapshotRecord(
+            { ...d, dateKey: d.dateKey ?? docSnap.id, ownerId: d.ownerId ?? uid },
+            uid
+          );
+          if (!parsed || parsed.ownerId !== uid) continue;
+          const ms = extractFirestoreTimestampMs(d.updatedAt) ?? 0;
+          items.push({ snapshot: parsed, updatedAtMs: ms });
+        }
+        const lastCursor =
+          snapsRes.docs.length > 0 ? snapsRes.docs[snapsRes.docs.length - 1] : null;
+        return { items, rawCount: snapsRes.docs.length, lastCursor };
+      },
+      fetchByDateKey: async (dateKey) => {
+        const directSnap = await getDoc(doc(db, 'users', uid, 'dailySnapshots', dateKey));
+        if (!directSnap.exists()) return null;
+        const d = directSnap.data();
+        const parsed = normalizeSnapshotRecord(
+          { ...d, dateKey: d.dateKey ?? dateKey, ownerId: d.ownerId ?? uid },
+          uid
+        );
+        if (!parsed || parsed.ownerId !== uid) return null;
+        return {
+          snapshot: parsed,
+          updatedAtMs: extractFirestoreTimestampMs(d.updatedAt) ?? 0,
+        };
+      },
+    });
 
-      const usagesPath = `users/${uid}/dailySnapshots/${d.dateKey}/appUsages`;
+    snapshots = fetched.snapshots;
+    snapshotUpdatedAtMs = fetched.updatedAtMs;
+    snapshotsTruncated = fetched.truncated;
+
+    for (const dateKey of Object.keys(snapshots)) {
+      const usagesPath = `users/${uid}/dailySnapshots/${dateKey}/appUsages`;
       try {
         const usagesQ = query(
           collection(db, usagesPath),
@@ -1012,7 +1063,7 @@ export async function fetchUserCloudBundle(uid: string): Promise<{
           limit(100)
         );
         const usagesRes = await getDocs(usagesQ);
-        appUsagesByDate[d.dateKey] = usagesRes.docs.map((uDoc) => {
+        appUsagesByDate[dateKey] = usagesRes.docs.map((uDoc) => {
           const u = uDoc.data();
           return {
             appId: u.appId,
@@ -1305,9 +1356,11 @@ export async function fetchUserCloudBundle(uid: string): Promise<{
     sageReports,
     calorieLogUpdatedAtMs,
     sleepLogUpdatedAtMs,
+    snapshotUpdatedAtMs,
     syncPagination: {
       calorieLogsTruncated,
       sleepLogsTruncated,
+      snapshotsTruncated,
     },
   };
 }
@@ -1327,7 +1380,8 @@ export async function syncAllToCloud(
   longTermGoals?: LongTermGoal[],
   waterLogs?: WaterLog[],
   measurementLogs?: MeasurementLog[],
-  sleepLogs?: SleepLog[]
+  sleepLogs?: SleepLog[],
+  options?: { skipSnapshotOverwrite?: boolean }
 ): Promise<void> {
   // 1. Always write the root user settings document first cleanly (no merge) so
   // legacy fields are stripped and exists(/users/{uid}) is guaranteed for all subcollections.
@@ -1382,7 +1436,9 @@ export async function syncAllToCloud(
     if (!snap) continue;
     const cleanSnap = sanitizeDailySnapshot(snap, uid);
     const snapPath = `users/${uid}/dailySnapshots/${cleanSnap.dateKey}`;
-    queueSet(snapPath, doc(db, snapPath), cleanSnap);
+    if (!options?.skipSnapshotOverwrite) {
+      queueSet(snapPath, doc(db, snapPath), cleanSnap);
+    }
     const usages = appUsagesByDate[dateKey] ?? [];
     for (const usage of usages) {
       const cleanUsage = sanitizeAppDailyUsage(
@@ -1776,24 +1832,161 @@ export async function syncSageReportToCloud(
   }
 }
 
+export async function syncDailySnapshotSafely(
+  uid: string,
+  snapshot: DailySnapshot,
+  options?: {
+    localMeta?: SnapshotMetaEntry;
+    fallbackSettings?: UserSettings;
+    allowZeroOverwrite?: boolean;
+  }
+): Promise<SnapshotWriteResult> {
+  await ensureUserRootExists(uid, options?.fallbackSettings);
+  const cleanSnap = sanitizeDailySnapshot(snapshot, uid);
+  const snapRef = doc(db, 'users', uid, 'dailySnapshots', cleanSnap.dateKey);
+  const snapPath = `users/${uid}/dailySnapshots/${cleanSnap.dateKey}`;
+
+  let txResult: {
+    status: SnapshotWriteResult['status'];
+    resolvedSnap: DailySnapshot;
+    wrote: boolean;
+    cloudUpdatedAtMs: number | null;
+  };
+
+  try {
+    txResult = await runTransaction(db, async (tx) => {
+      const existingDoc = await tx.get(snapRef);
+      if (!existingDoc.exists()) {
+        const localIsZeroScaffold =
+          options?.localMeta?.changeKind === 'initial_zero' ||
+          (!options?.allowZeroOverwrite &&
+            isSnapshotEffectivelyZero(cleanSnap) &&
+            !options?.localMeta?.pending);
+        if (localIsZeroScaffold) {
+          return {
+            status: 'skipped_zero' as const,
+            resolvedSnap: { ...cleanSnap } as DailySnapshot,
+            wrote: false,
+            cloudUpdatedAtMs: null,
+          };
+        }
+        tx.set(snapRef, cleanSnap);
+        return {
+          status: 'written' as const,
+          resolvedSnap: normalizeSnapshotRecord(cleanSnap, uid) ?? ({ ...cleanSnap } as DailySnapshot),
+          wrote: true,
+          cloudUpdatedAtMs: null,
+        };
+      }
+
+      const existingData = existingDoc.data();
+      const cloudSnap = normalizeSnapshotRecord(
+        { ...existingData, dateKey: cleanSnap.dateKey, ownerId: uid },
+        uid
+      );
+      const cloudMs = extractFirestoreTimestampMs(existingData.updatedAt) ?? 0;
+
+      // Guard against accidental destructive zero overwrites unless explicitly authoritative
+      if (
+        cloudSnap &&
+        !isSnapshotEffectivelyZero(cloudSnap) &&
+        isSnapshotEffectivelyZero(cleanSnap) &&
+        !options?.allowZeroOverwrite &&
+        options?.localMeta?.changeKind !== 'authoritative'
+      ) {
+        return {
+          status: 'conflict_cloud_kept' as const,
+          resolvedSnap: cloudSnap,
+          wrote: false,
+          cloudUpdatedAtMs: cloudMs,
+        };
+      }
+
+      const effectiveMeta: SnapshotMetaEntry | undefined = options?.localMeta;
+      if (cloudSnap && effectiveMeta) {
+        const reconciled = reconcileSnapshotWithCloud({
+          dateKey: cleanSnap.dateKey,
+          localSnap: normalizeSnapshotRecord(cleanSnap, uid),
+          cloudSnap,
+          localMeta: effectiveMeta,
+          cloudUpdatedAtMs: cloudMs,
+          ownerId: uid,
+        });
+        if (!reconciled.needsUpload || reconciled.winner === 'cloud') {
+          return {
+            status: 'conflict_cloud_kept' as const,
+            resolvedSnap: reconciled.resolvedSnap ?? cloudSnap,
+            wrote: false,
+            cloudUpdatedAtMs: cloudMs,
+          };
+        }
+        const toWrite = sanitizeDailySnapshot(reconciled.resolvedSnap ?? cleanSnap, uid);
+        tx.set(snapRef, toWrite);
+        return {
+          status:
+            reconciled.winner === 'rebased' || reconciled.winner === 'merged'
+              ? ('rebased_written' as const)
+              : ('written' as const),
+          resolvedSnap: normalizeSnapshotRecord(toWrite, uid) ?? cloudSnap,
+          wrote: true,
+          cloudUpdatedAtMs: cloudMs,
+        };
+      }
+
+      tx.set(snapRef, cleanSnap);
+      return {
+        status: 'written' as const,
+        resolvedSnap: normalizeSnapshotRecord(cleanSnap, uid) ?? ({ ...cleanSnap } as DailySnapshot),
+        wrote: true,
+        cloudUpdatedAtMs: cloudMs,
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, snapPath);
+    throw error;
+  }
+
+  let confirmedUpdatedAtMs = txResult.cloudUpdatedAtMs;
+  if (txResult.wrote) {
+    try {
+      const readBack = await getDoc(snapRef);
+      if (readBack.exists()) {
+        const ms = extractFirestoreTimestampMs(readBack.data().updatedAt);
+        if (ms !== null) {
+          confirmedUpdatedAtMs = ms;
+        }
+      }
+    } catch {
+      // Non-fatal: caller retains local updatedAtMs fallback
+    }
+  }
+
+  return {
+    dateKey: cleanSnap.dateKey,
+    status: txResult.status,
+    resolvedSnap: txResult.resolvedSnap,
+    cloudUpdatedAtMs: confirmedUpdatedAtMs,
+  };
+}
+
 export async function syncDailyUpdateToCloud(
   uid: string,
   snapshot: DailySnapshot,
   appUsages?: AppDailyUsage[],
   updatedAppConfig?: TrackedAppConfig,
-  fallbackSettings?: UserSettings
-): Promise<void> {
-  await ensureUserRootExists(uid, fallbackSettings);
-  const cleanSnap = sanitizeDailySnapshot(snapshot, uid);
-  const snapPath = `users/${uid}/dailySnapshots/${cleanSnap.dateKey}`;
-
-  const writes: { path: string; ref: ReturnType<typeof doc>; data: Record<string, unknown> }[] = [
-    {
-      path: snapPath,
-      ref: doc(db, 'users', uid, 'dailySnapshots', cleanSnap.dateKey),
-      data: cleanSnap,
-    },
-  ];
+  fallbackSettings?: UserSettings,
+  options?: {
+    localMeta?: SnapshotMetaEntry;
+    allowZeroOverwrite?: boolean;
+  }
+): Promise<SnapshotWriteResult> {
+  const result = await syncDailySnapshotSafely(uid, snapshot, {
+    localMeta: options?.localMeta,
+    fallbackSettings,
+    allowZeroOverwrite: options?.allowZeroOverwrite,
+  });
+  const snapPath = `users/${uid}/dailySnapshots/${result.dateKey}`;
+  const writes: { path: string; ref: ReturnType<typeof doc>; data: Record<string, unknown> }[] = [];
 
   if (updatedAppConfig) {
     const cleanApp = sanitizeTrackedApp(updatedAppConfig, uid);
@@ -1804,10 +1997,10 @@ export async function syncDailyUpdateToCloud(
     });
   }
 
-  if (appUsages) {
+  if (appUsages && result.status !== 'skipped_zero') {
     for (const usage of appUsages) {
       const cleanUsage = sanitizeAppDailyUsage(
-        { ...usage, dateKey: cleanSnap.dateKey },
+        { ...usage, dateKey: result.dateKey },
         uid
       );
       writes.push({
@@ -1817,7 +2010,7 @@ export async function syncDailyUpdateToCloud(
           'users',
           uid,
           'dailySnapshots',
-          cleanSnap.dateKey,
+          result.dateKey,
           'appUsages',
           cleanUsage.appId
         ),
@@ -1845,6 +2038,7 @@ export async function syncDailyUpdateToCloud(
       }
     }
   }
+  return result;
 }
 
 export async function deleteUserAccountDataFromCloud(

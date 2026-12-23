@@ -12,14 +12,33 @@ import {
   syncNativeHealthData,
   triggerNativeHaptic,
 } from '../lib/nativeBridge';
+import { formatDateKey } from '../lib/seedData';
 import { GaitStepDetector } from '../lib/stepDetector';
+import {
+  formatStepSourceLabel,
+  isNativeStepSource,
+  type StepSourceKind,
+  validateGpsStepDisplacement,
+} from '../lib/stepFusion';
 import { SensorLiveMetrics } from '../types/telemetry';
 
+export interface StepEventMeta {
+  source?: StepSourceKind;
+  sourceLabel?: string;
+  authoritative?: boolean;
+  dateKey?: string;
+}
+
 interface UseHealthSensorsOptions {
-  onStepsRecorded: (stepsDelta: number, liveHeartRate?: number | null) => void;
+  onStepsRecorded: (
+    stepsDelta: number,
+    liveHeartRate?: number | null,
+    meta?: StepEventMeta
+  ) => void;
   onNativeDailyStepsSynced?: (
     nativeDailySteps: number,
-    liveHeartRate?: number | null
+    liveHeartRate?: number | null,
+    meta?: StepEventMeta
   ) => void;
   autoStartMotion?: boolean;
   stepsPermittedInOnboarding?: boolean;
@@ -66,25 +85,6 @@ interface BluetoothDeviceLike {
   };
 }
 
-function haversineKm(
-  lat1: number,
-  lon1: number,
-  lat2: number,
-  lon2: number
-): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const R = 6371;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos(toRad(lat1)) *
-      Math.cos(toRad(lat2)) *
-      Math.sin(dLon / 2) *
-      Math.sin(dLon / 2);
-  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
 export function useHealthSensors({
   onStepsRecorded,
   onNativeDailyStepsSynced,
@@ -110,8 +110,8 @@ export function useHealthSensors({
       motionSignalLive: false,
       wakeLockActive: false,
       stepSourceLabel: isNativeMobile()
-        ? 'Hardware + Adaptive Gait'
-        : 'Adaptive 3-Step Gait + Flip Guard',
+        ? formatStepSourceLabel('none', { isNative: true })
+        : formatStepSourceLabel('adaptive_gait', { isNative: false }),
       gpsActive: false,
       gpsAcquiring: false,
       gpsSupported: Boolean(nav && 'geolocation' in nav),
@@ -147,7 +147,15 @@ export function useHealthSensors({
   const nativeGpsStopRef = useRef<(() => void) | null>(null);
   const nativeAccelStopRef = useRef<(() => void) | null>(null);
   const wakeLockRef = useRef<WakeLockSentinelLike | null>(null);
-  const lastCoordRef = useRef<{ lat: number; lon: number; timestampMs: number } | null>(null);
+  const lastCoordRef = useRef<{
+    lat: number;
+    lon: number;
+    timestampMs: number;
+    accuracyM: number | null;
+  } | null>(null);
+  const gpsConsecutiveValidRef = useRef<number>(0);
+  const nativeAuthDateKeyRef = useRef<string>('');
+  const nativeAuthSourceRef = useRef<StepSourceKind>('none');
   const lastMovementMsRef = useRef<number>(0);
   const walkStartMsRef = useRef<number | null>(null);
   const walkStartStepsRef = useRef<number>(0);
@@ -387,11 +395,29 @@ export function useHealthSensors({
       timestampMs: perfNow,
     });
 
+    const todayKey = formatDateKey(new Date());
+    const nativeAuthoritativeToday =
+      nativeAuthDateKeyRef.current === todayKey &&
+      isNativeStepSource(nativeAuthSourceRef.current);
+
+    let acceptedGaitSteps = 0;
     if (result.stepsAdded > 0) {
-      lastStepWallTimeRef.current = Date.now();
       lastMovementMsRef.current = Date.now();
       walkSummaryFinalizedForMoveRef.current = false;
-      onStepsRef.current(result.stepsAdded, metricsRef.current.liveHeartRate);
+      // Suppress Adaptive Gait step increments whenever an authoritative native
+      // pedometer/HealthKit count governs today so walking is never double-counted.
+      if (!nativeAuthoritativeToday) {
+        acceptedGaitSteps = result.stepsAdded;
+        lastStepWallTimeRef.current = Date.now();
+        onStepsRef.current(result.stepsAdded, metricsRef.current.liveHeartRate, {
+          source: 'adaptive_gait',
+          sourceLabel: formatStepSourceLabel('adaptive_gait', {
+            isNative: isNativeMobile(),
+          }),
+          authoritative: false,
+          dateKey: todayKey,
+        });
+      }
     }
 
     const lockChanged = result.lockState !== lastReportedLockStateRef.current;
@@ -400,6 +426,7 @@ export function useHealthSensors({
 
     if (
       isFirstValidSample ||
+      acceptedGaitSteps > 0 ||
       result.stepsAdded > 0 ||
       lockChanged ||
       pendingChanged ||
@@ -412,7 +439,7 @@ export function useHealthSensors({
         ...prev,
         motionSignalLive: true,
         accelMagnitude: result.accelMagnitude,
-        sessionSteps: prev.sessionSteps + result.stepsAdded,
+        sessionSteps: prev.sessionSteps + acceptedGaitSteps,
         cadenceSpm: result.cadenceSpm,
         stepLockState: result.lockState,
         pendingCadenceBeats: result.pendingBeats,
@@ -522,23 +549,56 @@ export function useHealthSensors({
 
   const effectiveAutoStart = autoStartMotion || stepsPermittedInOnboarding;
 
-  // Auto-sync 24/7 background steps (HealthKit / Health Connect + Hardware Step Counter / CMPedometer) on startup, native app resume & active polling
+  // Auto-sync 24/7 background steps (HealthKit / Health Connect or CoreMotion CMPedometer / Hardware Step Counter)
+  // on startup, native app resume & active polling. Never blends blindly with Adaptive Gait.
   useEffect(() => {
     if (!effectiveAutoStart || !isNativeMobile()) return;
+    let lastCheckedDay = formatDateKey(new Date());
+
     const pullNativeDailyTotal = async () => {
+      const todayKey = formatDateKey(new Date());
+      if (todayKey !== lastCheckedDay) {
+        lastCheckedDay = todayKey;
+        nativeAuthDateKeyRef.current = '';
+        nativeAuthSourceRef.current = 'none';
+      }
       const res = await fetchNativeBackgroundSteps();
-      if (res.supported) {
-        if (typeof res.steps === 'number' && res.steps > 0 && onNativeSyncRef.current) {
+      if (
+        res.supported &&
+        res.authoritative &&
+        typeof res.steps === 'number' &&
+        Number.isFinite(res.steps) &&
+        res.steps >= 0
+      ) {
+        const src: StepSourceKind = res.source ?? 'cmpedometer';
+        nativeAuthDateKeyRef.current = todayKey;
+        nativeAuthSourceRef.current = src;
+        if (onNativeSyncRef.current) {
           onNativeSyncRef.current(
             res.steps,
-            res.heartRate ?? metricsRef.current.liveHeartRate
+            res.heartRate ?? metricsRef.current.liveHeartRate,
+            {
+              source: src,
+              sourceLabel: res.sourceLabel ?? formatStepSourceLabel(src, { isNative: true }),
+              authoritative: true,
+              dateKey: todayKey,
+            }
           );
         }
         setMetrics((prev) => ({
           ...prev,
-          stepSourceLabel: res.sourceLabel
-            ? `${res.sourceLabel} + Adaptive Gait`
-            : prev.stepSourceLabel,
+          stepSourceLabel:
+            res.sourceLabel ?? formatStepSourceLabel(src, { isNative: true }),
+          liveHeartRate: res.heartRate ?? prev.liveHeartRate,
+        }));
+      } else {
+        if (nativeAuthDateKeyRef.current === todayKey) {
+          nativeAuthDateKeyRef.current = '';
+          nativeAuthSourceRef.current = 'none';
+        }
+        setMetrics((prev) => ({
+          ...prev,
+          stepSourceLabel: formatStepSourceLabel('adaptive_gait', { isNative: true }),
           liveHeartRate: res.heartRate ?? prev.liveHeartRate,
         }));
       }
@@ -732,6 +792,7 @@ export function useHealthSensors({
     }
     gpsFallbackUsedRef.current = false;
     lastCoordRef.current = null;
+    gpsConsecutiveValidRef.current = 0;
   }, []);
 
   const startGps = useCallback(() => {
@@ -748,39 +809,63 @@ export function useHealthSensors({
       accuracy: number | null = null
     ) => {
       const nowMs = Date.now();
-      let addedKm = 0;
-      let derivedSpeedKmh: number | null =
-        typeof speed === 'number' && speed >= 0
-          ? Math.round(speed * 3.6 * 10) / 10
-          : null;
+      const todayKey = formatDateKey(new Date(nowMs));
+      const nativeAuthoritativeToday =
+        nativeAuthDateKeyRef.current === todayKey &&
+        isNativeStepSource(nativeAuthSourceRef.current);
 
-      let gpsStepDelta = 0;
-      if (lastCoordRef.current) {
-        const dist = haversineKm(
-          lastCoordRef.current.lat,
-          lastCoordRef.current.lon,
-          latitude,
-          longitude
-        );
-        const dtHours = Math.max(0.0003, (nowMs - lastCoordRef.current.timestampMs) / 3600000);
-        // Require at least ~6 meters displacement and realistic walking/jogging speed (< 20 km/h) so GPS jitter when standing still never adds fake steps
-        const estSpeedKmh = dist / dtHours;
-        if (dist > 0.006 && dist < 0.35 && estSpeedKmh >= 1.2 && estSpeedKmh <= 20) {
-          addedKm = dist;
-          lastMovementMsRef.current = nowMs;
-          walkSummaryFinalizedForMoveRef.current = false;
-          if (derivedSpeedKmh === null) {
-            derivedSpeedKmh = Math.round(estSpeedKmh * 10) / 10;
-          }
-          // Only convert verified GPS stride distance if gait sensor hasn't already counted steps recently
-          if (nowMs - lastStepWallTimeRef.current > 4500) {
-            gpsStepDelta = Math.min(800, Math.max(1, Math.round(dist / 0.00076)));
-            lastStepWallTimeRef.current = nowMs;
-            onStepsRef.current(gpsStepDelta, metricsRef.current.liveHeartRate);
-          }
-        }
+      const validation = validateGpsStepDisplacement({
+        prev: lastCoordRef.current,
+        next: {
+          lat: latitude,
+          lon: longitude,
+          timestampMs: nowMs,
+          accuracyM:
+            typeof accuracy === 'number' && Number.isFinite(accuracy)
+              ? accuracy
+              : null,
+          speedMps:
+            typeof speed === 'number' && Number.isFinite(speed) ? speed : null,
+        },
+        nativeAuthoritative: nativeAuthoritativeToday,
+        lastGaitStepMs: lastStepWallTimeRef.current,
+        consecutiveValidFixes: gpsConsecutiveValidRef.current,
+      });
+
+      gpsConsecutiveValidRef.current = validation.nextConsecutiveValidFixes;
+      const addedKm = validation.acceptDistanceKm;
+      const gpsStepDelta = validation.acceptSteps;
+
+      if (validation.validMovement) {
+        lastMovementMsRef.current = nowMs;
+        walkSummaryFinalizedForMoveRef.current = false;
       }
-      lastCoordRef.current = { lat: latitude, lon: longitude, timestampMs: nowMs };
+
+      if (gpsStepDelta > 0) {
+        lastStepWallTimeRef.current = nowMs;
+        onStepsRef.current(gpsStepDelta, metricsRef.current.liveHeartRate, {
+          source: 'gps_fallback',
+          sourceLabel: formatStepSourceLabel('gps_fallback'),
+          authoritative: false,
+          dateKey: todayKey,
+        });
+      }
+
+      // Only advance anchor coordinate when accuracy is acceptable so noisy indoor fixes don't drift anchor
+      const usableAccuracy =
+        typeof accuracy === 'number' && Number.isFinite(accuracy) && accuracy > 0 && accuracy <= 25;
+      if (usableAccuracy || !lastCoordRef.current) {
+        lastCoordRef.current = {
+          lat: latitude,
+          lon: longitude,
+          timestampMs: nowMs,
+          accuracyM:
+            typeof accuracy === 'number' && Number.isFinite(accuracy) && accuracy > 0
+              ? accuracy
+              : null,
+        };
+      }
+
       setSensorNotice(null);
       setSensorErrorSource(null);
       setMetrics((prev) => ({
@@ -803,7 +888,9 @@ export function useHealthSensors({
           gpsStepDelta > 0 && prev.cadenceSpm === 0 ? 104 : prev.cadenceSpm,
         gpsDistanceKm: Math.round((prev.gpsDistanceKm + addedKm) * 100) / 100,
         gpsSpeedKmh:
-          derivedSpeedKmh !== null ? derivedSpeedKmh : prev.gpsSpeedKmh,
+          validation.derivedSpeedKmh !== null
+            ? validation.derivedSpeedKmh
+            : prev.gpsSpeedKmh,
       }));
     };
 
@@ -974,44 +1061,68 @@ export function useHealthSensors({
   const recordManualSteps = useCallback((steps: number) => {
     setMetrics((prev) => ({
       ...prev,
-      sessionSteps: prev.sessionSteps + steps,
-      cadenceSpm: Math.min(185, Math.max(95, Math.round(steps * 1.1))),
+      sessionSteps: Math.max(0, prev.sessionSteps + steps),
+      cadenceSpm:
+        steps > 0 ? Math.min(185, Math.max(95, Math.round(steps * 1.1))) : prev.cadenceSpm,
     }));
-    onStepsRef.current(steps, metricsRef.current.liveHeartRate);
+    onStepsRef.current(steps, metricsRef.current.liveHeartRate, {
+      source: 'manual',
+      sourceLabel: formatStepSourceLabel('manual'),
+      authoritative: false,
+      dateKey: formatDateKey(new Date()),
+    });
   }, []);
 
   const syncHealthStore = useCallback(async () => {
     setSensorNotice(null);
     setSensorErrorSource(null);
-    const res = await syncNativeHealthData(true);
+    const todayKey = formatDateKey(new Date());
+    const promptedRes = await syncNativeHealthData(true);
     const bgRes = await fetchNativeBackgroundSteps();
-    const effective =
-      bgRes.supported && (bgRes.steps ?? 0) > (res.steps ?? 0) ? bgRes : res;
+    // Deterministic authoritative selection: prefer whichever source is actually authoritative
+    // (fetchNativeBackgroundSteps already prioritizes authorized HealthKit/Health Connect over CMPedometer).
+    const effective = bgRes.authoritative ? bgRes : promptedRes;
 
     setSensorNotice(effective.message);
-    if (!effective.supported) {
+    if (!effective.supported || effective.permissionState === 'denied') {
       setSensorErrorSource('healthkit');
     }
-    if (effective.supported && (typeof effective.steps === 'number' || effective.heartRate)) {
+    if (
+      effective.supported &&
+      effective.authoritative &&
+      typeof effective.steps === 'number' &&
+      Number.isFinite(effective.steps) &&
+      effective.steps >= 0
+    ) {
+      const src: StepSourceKind = effective.source ?? 'healthkit';
+      nativeAuthDateKeyRef.current = todayKey;
+      nativeAuthSourceRef.current = src;
       void triggerNativeHaptic('success');
-      if (typeof effective.steps === 'number' && effective.steps > 0) {
-        if (onNativeSyncRef.current) {
-          onNativeSyncRef.current(
-            effective.steps,
-            effective.heartRate ?? metricsRef.current.liveHeartRate
-          );
-        } else {
-          onStepsRef.current(
-            effective.steps,
-            effective.heartRate ?? metricsRef.current.liveHeartRate
-          );
-        }
+      if (onNativeSyncRef.current) {
+        onNativeSyncRef.current(
+          effective.steps,
+          effective.heartRate ?? metricsRef.current.liveHeartRate,
+          {
+            source: src,
+            sourceLabel:
+              effective.sourceLabel ?? formatStepSourceLabel(src, { isNative: true }),
+            authoritative: true,
+            dateKey: todayKey,
+          }
+        );
       }
       setMetrics((prev) => ({
         ...prev,
-        stepSourceLabel: effective.sourceLabel
-          ? `${effective.sourceLabel} + Adaptive Gait`
-          : prev.stepSourceLabel,
+        stepSourceLabel:
+          effective.sourceLabel ?? formatStepSourceLabel(src, { isNative: true }),
+        liveHeartRate: effective.heartRate ?? prev.liveHeartRate,
+      }));
+    } else if (isNativeMobile()) {
+      nativeAuthDateKeyRef.current = '';
+      nativeAuthSourceRef.current = 'none';
+      setMetrics((prev) => ({
+        ...prev,
+        stepSourceLabel: formatStepSourceLabel('adaptive_gait', { isNative: true }),
         liveHeartRate: effective.heartRate ?? prev.liveHeartRate,
       }));
     }
@@ -1047,6 +1158,9 @@ export function useHealthSensors({
     walkStartStepsRef.current = 0;
     walkStartDistKmRef.current = 0;
     lastStepWallTimeRef.current = 0;
+    gpsConsecutiveValidRef.current = 0;
+    nativeAuthDateKeyRef.current = '';
+    nativeAuthSourceRef.current = 'none';
     setMetrics((prev) => ({
       ...prev,
       sessionSteps: 0,

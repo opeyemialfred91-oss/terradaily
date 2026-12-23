@@ -6,6 +6,13 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { Motion } from '@capacitor/motion';
 import { Health } from '@capgo/capacitor-health';
 import { AppCategory } from '../types/telemetry';
+import {
+  formatStepSourceLabel,
+  type NativeCandidateReading,
+  selectAuthoritativeNativeReading,
+  type StepPermissionStatus,
+  type StepSourceKind,
+} from './stepFusion';
 
 const MOTION_PERMISSION_STORAGE_KEY = 'terra_daily_motion_permitted_v1';
 let browserMotionGrantedInSession = false;
@@ -189,6 +196,9 @@ export interface NativePlatformSummary {
 
 export interface NativeHealthSyncResult {
   supported: boolean;
+  authoritative?: boolean;
+  permissionState?: StepPermissionStatus;
+  source?: StepSourceKind;
   steps?: number;
   distanceKm?: number;
   caloriesKcal?: number;
@@ -278,7 +288,7 @@ export async function getPhonePermissionStatus(): Promise<PhonePermissionsReport
         usageAccessSupported: platform === 'android',
         notifications: 'prompt',
         location: 'prompt',
-        hardwareStepSensorAvailable: true,
+        hardwareStepSensorAvailable: false,
       };
     }
   }
@@ -425,7 +435,8 @@ export async function requestPhoneMotionPermission(): Promise<{
   return {
     granted: true,
     status: 'granted',
-    message: 'Browser motion sensor is permanently active while Terra Daily is open.',
+    message:
+      'Browser motion sensor active while Terra Daily is open in the foreground. Web/PWA mode cannot count steps in the background.',
   };
 }
 
@@ -619,61 +630,96 @@ export async function fetchNativeBackgroundSteps(): Promise<NativeHealthSyncResu
   if (!Capacitor.isNativePlatform()) {
     return {
       supported: false,
-      message: 'Web browser mode — hardware background pedometer requires the installed mobile app.',
+      authoritative: false,
+      permissionState: 'unsupported',
+      source: 'none',
+      sourceLabel: formatStepSourceLabel('adaptive_gait', { isNative: false }),
+      message:
+        'Web/PWA mode — native background pedometer counting requires the installed iOS or Android app.',
     };
   }
 
-  let hwSteps = 0;
-  let hwDistKm = 0;
-  let hwSource = '';
+  const platform = Capacitor.getPlatform() === 'ios' ? 'ios' : 'android';
+  let pedometerCandidate: NativeCandidateReading | null = null;
 
   try {
     const pedo = await DeviceTelemetry.getDailyStepCounter();
-    if (pedo.supported && pedo.permissionGranted && pedo.steps > 0) {
-      hwSteps = Math.round(pedo.steps);
-      hwDistKm = pedo.distanceKm ?? Math.round(hwSteps * 0.00076 * 100) / 100;
-      hwSource =
-        Capacitor.getPlatform() === 'ios'
-          ? 'CoreMotion CMPedometer'
-          : 'Hardware Step Counter';
+    const validCount =
+      typeof pedo.steps === 'number' && Number.isFinite(pedo.steps) && pedo.steps >= 0;
+    const pedoSource: StepSourceKind =
+      platform === 'ios' ? 'cmpedometer' : 'hardware_pedometer';
+    if (!pedo.supported) {
+      pedometerCandidate = {
+        supported: false,
+        permissionState: 'unsupported',
+        authoritative: false,
+        source: pedoSource,
+        message: 'Hardware pedometer is unavailable on this device.',
+      };
+    } else if (!pedo.permissionGranted) {
+      pedometerCandidate = {
+        supported: true,
+        permissionState: 'denied',
+        authoritative: false,
+        source: pedoSource,
+        message:
+          'Motion & Fitness permission is not granted. Enable it in Settings for authoritative background steps.',
+      };
+    } else if (validCount) {
+      const steps = Math.round(pedo.steps);
+      pedometerCandidate = {
+        supported: true,
+        permissionState: 'granted',
+        authoritative: true,
+        steps,
+        distanceKm:
+          typeof pedo.distanceKm === 'number' && Number.isFinite(pedo.distanceKm)
+            ? pedo.distanceKm
+            : Math.round(steps * 0.00076 * 100) / 100,
+        source: pedoSource,
+        sourceLabel: formatStepSourceLabel(pedoSource, { isNative: true }),
+      };
     }
   } catch {
-    // Fallback to HealthKit / Health Connect below
-  }
-
-  const healthRes = await syncNativeHealthData(false);
-  const storeSteps = healthRes.supported ? (healthRes.steps ?? 0) : 0;
-  const bestSteps = Math.max(hwSteps, storeSteps);
-  const bestDist = Math.max(hwDistKm, healthRes.distanceKm ?? 0);
-  const sourceLabel =
-    storeSteps >= hwSteps && storeSteps > 0
-      ? healthRes.sourceLabel ??
-        (Capacitor.getPlatform() === 'ios' ? 'Apple HealthKit' : 'Health Connect')
-      : hwSource ||
-        (Capacitor.getPlatform() === 'ios' ? 'CoreMotion CMPedometer' : 'Hardware Step Counter');
-
-  if (bestSteps > 0 || healthRes.heartRate) {
-    return {
-      supported: true,
-      steps: bestSteps,
-      distanceKm: bestDist > 0 ? bestDist : Math.round(bestSteps * 0.00076 * 100) / 100,
-      caloriesKcal:
-        healthRes.caloriesKcal && healthRes.caloriesKcal > 0
-          ? healthRes.caloriesKcal
-          : Math.round(bestSteps * 0.042),
-      heartRate: healthRes.heartRate ?? null,
-      sourceLabel,
-      message: `Synced ${bestSteps.toLocaleString()} background steps via ${sourceLabel}.`,
+    pedometerCandidate = {
+      supported: false,
+      permissionState: 'unsupported',
+      authoritative: false,
+      message: 'Unable to query hardware pedometer.',
     };
   }
 
+  const healthRes = await syncNativeHealthData(false);
+  const healthCandidate: NativeCandidateReading = {
+    supported: healthRes.supported,
+    permissionState: healthRes.permissionState ?? (healthRes.supported ? 'prompt' : 'unsupported'),
+    authoritative: Boolean(healthRes.authoritative),
+    steps: healthRes.steps,
+    distanceKm: healthRes.distanceKm,
+    caloriesKcal: healthRes.caloriesKcal,
+    heartRate: healthRes.heartRate ?? null,
+    source: healthRes.source ?? (platform === 'ios' ? 'healthkit' : 'health_connect'),
+    sourceLabel: healthRes.sourceLabel,
+    message: healthRes.message,
+  };
+
+  const selected = selectAuthoritativeNativeReading({
+    platform,
+    pedometer: pedometerCandidate,
+    healthStore: healthCandidate,
+  });
+
   return {
-    supported: true,
-    steps: 0,
-    sourceLabel,
-    message:
-      healthRes.message ||
-      'Background step sensor is ready. Grant Physical Activity / Health access to pull 24/7 steps.',
+    supported: selected.supported,
+    authoritative: selected.authoritative,
+    permissionState: selected.permissionState,
+    source: selected.source,
+    steps: selected.steps,
+    distanceKm: selected.distanceKm,
+    caloriesKcal: selected.caloriesKcal,
+    heartRate: selected.heartRate ?? null,
+    sourceLabel: selected.sourceLabel,
+    message: selected.message,
   };
 }
 
@@ -683,43 +729,76 @@ export async function syncNativeHealthData(
   if (!Capacitor.isNativePlatform()) {
     return {
       supported: false,
+      authoritative: false,
+      permissionState: 'unsupported',
+      source: 'none',
+      sourceLabel: formatStepSourceLabel('adaptive_gait', { isNative: false }),
       message:
-        'Running in web mode. Inside the Capacitor iOS (Xcode) or Android build, this syncs 24/7 background steps, distance, calories, and heart rate directly from Apple HealthKit, CoreMotion CMPedometer, Android Health Connect, or Hardware Step Counter.',
+        'Running in web/PWA mode. Native background steps from Apple HealthKit, CoreMotion CMPedometer, or Android Health Connect require the installed mobile app.',
     };
   }
+
+  const platform = Capacitor.getPlatform() === 'ios' ? 'ios' : 'android';
+  const storeSource: StepSourceKind = platform === 'ios' ? 'healthkit' : 'health_connect';
+  const pedoSource: StepSourceKind = platform === 'ios' ? 'cmpedometer' : 'hardware_pedometer';
+  const label = formatStepSourceLabel(storeSource, { isNative: true });
 
   try {
     const avail = await Health.isAvailable();
     if (!avail.available) {
-      // Fallback to direct hardware pedometer if Health Connect isn't installed on Android
+      // Fallback to direct hardware pedometer if Health Connect / HealthKit is unavailable
       const pedo = await DeviceTelemetry.getDailyStepCounter().catch(() => null);
-      if (pedo?.supported && pedo.permissionGranted) {
+      if (
+        pedo?.supported &&
+        pedo.permissionGranted &&
+        typeof pedo.steps === 'number' &&
+        Number.isFinite(pedo.steps) &&
+        pedo.steps >= 0
+      ) {
+        const steps = Math.round(pedo.steps);
         return {
           supported: true,
-          steps: Math.round(pedo.steps),
+          authoritative: true,
+          permissionState: 'granted',
+          source: pedoSource,
+          steps,
           distanceKm:
-            pedo.distanceKm ?? Math.round(pedo.steps * 0.00076 * 100) / 100,
-          caloriesKcal: Math.round(pedo.steps * 0.042),
-          sourceLabel:
-            Capacitor.getPlatform() === 'ios'
-              ? 'CoreMotion CMPedometer'
-              : 'Hardware Step Counter',
-          message: `Synced ${Math.round(
-            pedo.steps
-          ).toLocaleString()} steps from device hardware pedometer.`,
+            typeof pedo.distanceKm === 'number' && Number.isFinite(pedo.distanceKm)
+              ? pedo.distanceKm
+              : Math.round(steps * 0.00076 * 100) / 100,
+          caloriesKcal: Math.round(steps * 0.042),
+          sourceLabel: formatStepSourceLabel(pedoSource, { isNative: true }),
+          message: `Synced ${steps.toLocaleString()} authoritative steps from ${formatStepSourceLabel(pedoSource, { isNative: true })}.`,
         };
       }
       return {
         supported: false,
+        authoritative: false,
+        permissionState: pedo?.supported && !pedo.permissionGranted ? 'denied' : 'unsupported',
+        source: 'none',
         message: avail.reason || 'Native health store is unavailable on this device.',
       };
     }
 
-    if (promptAuthorization) {
-      await Health.requestAuthorization({
-        read: ['steps', 'distance', 'calories', 'heartRate'],
-        write: [],
-      });
+    const authStatus = promptAuthorization
+      ? await Health.requestAuthorization({
+          read: ['steps', 'distance', 'calories', 'heartRate'],
+          write: [],
+        }).catch(() => null)
+      : await Health.checkAuthorization({
+          read: ['steps', 'distance', 'calories', 'heartRate'],
+          write: [],
+        }).catch(() => null);
+
+    if (authStatus?.readDenied?.includes('steps')) {
+      return {
+        supported: true,
+        authoritative: false,
+        permissionState: 'denied',
+        source: storeSource,
+        sourceLabel: label,
+        message: `${platform === 'ios' ? 'Apple HealthKit' : 'Health Connect'} steps read permission is denied. Enable it in Settings to sync authoritative steps.`,
+      };
     }
 
     const startOfDay = new Date();
@@ -758,7 +837,18 @@ export async function syncNativeHealthData(
       }).catch(() => ({ samples: [] })),
     ]);
 
-    const steps = Math.round(stepsAgg.samples[0]?.value ?? 0);
+    const hasStepSamples = stepsAgg.samples.length > 0;
+    const stepsReadAuthorized = Boolean(authStatus?.readAuthorized?.includes('steps'));
+    const stepsVerified = stepsReadAuthorized || hasStepSamples;
+
+    const rawSteps = stepsAgg.samples[0]?.value;
+    const steps =
+      hasStepSamples && typeof rawSteps === 'number' && Number.isFinite(rawSteps) && rawSteps >= 0
+        ? Math.round(rawSteps)
+        : stepsReadAuthorized
+        ? 0
+        : undefined;
+
     const distanceMeters = distAgg.samples[0]?.value ?? 0;
     const distanceKm = Math.round((distanceMeters / 1000) * 100) / 100;
     const caloriesKcal = Math.round(calAgg.samples[0]?.value ?? 0);
@@ -766,11 +856,25 @@ export async function syncNativeHealthData(
       ? Math.round(hrSamples.samples[0].value)
       : null;
 
-    const label =
-      Capacitor.getPlatform() === 'ios' ? 'Apple HealthKit' : 'Health Connect';
+    if (!stepsVerified || typeof steps !== 'number') {
+      return {
+        supported: true,
+        authoritative: false,
+        permissionState: authStatus ? 'prompt' : 'prompt',
+        source: storeSource,
+        distanceKm,
+        caloriesKcal,
+        heartRate,
+        sourceLabel: label,
+        message: `Waiting for ${platform === 'ios' ? 'Apple HealthKit' : 'Health Connect'} step read authorization or step data.`,
+      };
+    }
 
     return {
       supported: true,
+      authoritative: true,
+      permissionState: 'granted',
+      source: storeSource,
       steps,
       distanceKm,
       caloriesKcal,
@@ -781,6 +885,10 @@ export async function syncNativeHealthData(
   } catch (err) {
     return {
       supported: true,
+      authoritative: false,
+      permissionState: 'prompt',
+      source: storeSource,
+      sourceLabel: label,
       message:
         err instanceof Error
           ? err.message
@@ -831,7 +939,13 @@ export async function startNativeAccelWatcher(
 }
 
 export async function startNativeGpsWatcher(
-  onPosition: (lat: number, lon: number, speedMps: number | null) => void,
+  onPosition: (
+    lat: number,
+    lon: number,
+    speedMps: number | null,
+    heading?: number | null,
+    accuracy?: number | null
+  ) => void,
   onError: (msg: string) => void
 ): Promise<(() => void) | null> {
   if (!Capacitor.isNativePlatform()) return null;
@@ -848,7 +962,9 @@ export async function startNativeGpsWatcher(
           onPosition(
             pos.coords.latitude,
             pos.coords.longitude,
-            pos.coords.speed
+            pos.coords.speed,
+            pos.coords.heading ?? null,
+            pos.coords.accuracy ?? null
           );
         }
       }

@@ -52,7 +52,12 @@ const WorldMapsView = lazy(() =>
     default: mod.WorldMapsView,
   }))
 );
-import { useHealthSensors } from './hooks/useHealthSensors';
+import { StepEventMeta, useHealthSensors } from './hooks/useHealthSensors';
+import {
+  createInitialStepFusionState,
+  reconcileDailySteps,
+  type StepFusionState,
+} from './lib/stepFusion';
 import { getWeekSundayDateKey } from './lib/dateCalendar';
 import {
   getBrowserNotificationPermission,
@@ -165,6 +170,7 @@ import {
   SleepLogSyncStatus,
   syncAllToCloud,
   syncCalorieLogToCloud,
+  syncDailySnapshotSafely,
   syncDailyUpdateToCloud,
   syncLongTermGoalToCloud,
   syncMeasurementLogToCloud,
@@ -176,6 +182,19 @@ import {
   syncWaterLogToCloud,
   syncWellnessProfileToCloud,
 } from './services/cloudSync';
+import {
+  buildPriorityDateKeys,
+  getPendingSnapshotDateKeys,
+  loadLocalSnapshotSyncMeta,
+  markSnapshotSynced,
+  mergeLocalSnapshotsAcrossTabs,
+  normalizeSnapshotSyncMeta,
+  reconcileAllSnapshotsWithCloud,
+  recordLocalSnapshotMutation,
+  saveLocalSnapshotSyncMeta,
+  shouldAutoWriteSnapshotOnRollover,
+  type SnapshotSyncMetaMap,
+} from './services/stage13SnapshotSyncCore';
 import {
   ensureMyFriendRegistration,
   syncMySharedMetrics,
@@ -352,6 +371,7 @@ interface PersistedLocalState {
   waterLogs?: WaterLog[];
   sleepLogs?: SleepLog[];
   stage12SyncMeta?: LocalSyncMetadata;
+  snapshotSyncMeta?: SnapshotSyncMetaMap;
   measurementLogs?: MeasurementLog[];
   advisorMessages?: AdvisorChatMessage[];
   sageReports?: SavedSageReport[];
@@ -490,6 +510,7 @@ function loadInitialState(): PersistedLocalState {
             : createInitialWaterLogs(latestKey),
           sleepLogs: loadedStage12.sleepLogs,
           stage12SyncMeta: loadedStage12.syncMeta,
+          snapshotSyncMeta: loadLocalSnapshotSyncMeta(localStorage),
           measurementLogs: Array.isArray(parsed.measurementLogs)
             ? parsed.measurementLogs
             : [],
@@ -522,6 +543,7 @@ function loadInitialState(): PersistedLocalState {
     waterLogs: createInitialWaterLogs(latestKey),
     sleepLogs: [],
     stage12SyncMeta: normalizeLocalSyncMetadata(null),
+    snapshotSyncMeta: {},
     measurementLogs: [],
     advisorMessages: [],
     sageReports: [],
@@ -563,6 +585,9 @@ function DashboardShell() {
   );
   const [stage12SyncMeta, setStage12SyncMeta] = useState<LocalSyncMetadata>(() =>
     normalizeLocalSyncMetadata(initial.stage12SyncMeta)
+  );
+  const [snapshotSyncMeta, setSnapshotSyncMeta] = useState<SnapshotSyncMetaMap>(() =>
+    normalizeSnapshotSyncMeta(initial.snapshotSyncMeta)
   );
   const [measurementLogs, setMeasurementLogs] = useState<MeasurementLog[]>(
     () => initial.measurementLogs ?? []
@@ -815,9 +840,11 @@ function DashboardShell() {
   const calorieEditSeqRef = useRef<Map<string, number>>(new Map());
   const sleepEditSeqRef = useRef<Map<string, number>>(new Map());
   const stage12ReplayInFlightRef = useRef(false);
+  const snapshotReplayInFlightRef = useRef(false);
   const manualSyncInFlightRef = useRef(false);
   const lastAuthUidRef = useRef<string | null>(null);
   const syncMetaRef = useRef<LocalSyncMetadata>(stage12SyncMeta);
+  const snapshotMetaRef = useRef<SnapshotSyncMetaMap>(snapshotSyncMeta);
   const [calorieSyncStates, setCalorieSyncStates] = useState<
     Record<string, CalorieLogSyncStatus>
   >({});
@@ -862,6 +889,23 @@ function DashboardShell() {
     []
   );
 
+  const applySnapshotSyncMeta = useCallback(
+    (
+      updater:
+        | SnapshotSyncMetaMap
+        | ((prev: SnapshotSyncMetaMap) => SnapshotSyncMetaMap)
+    ): SnapshotSyncMetaMap => {
+      const next =
+        typeof updater === 'function' ? updater(snapshotMetaRef.current) : updater;
+      const normalized = normalizeSnapshotSyncMeta(next);
+      snapshotMetaRef.current = normalized;
+      setSnapshotSyncMeta(normalized);
+      saveLocalSnapshotSyncMeta(normalized);
+      return normalized;
+    },
+    []
+  );
+
   const latestStateRef = useRef({
     settings,
     trackedApps,
@@ -875,6 +919,7 @@ function DashboardShell() {
     waterLogs,
     sleepLogs,
     stage12SyncMeta,
+    snapshotSyncMeta,
     measurementLogs,
     advisorMessages,
     sageReports,
@@ -882,6 +927,7 @@ function DashboardShell() {
 
   useEffect(() => {
     syncMetaRef.current = stage12SyncMeta;
+    snapshotMetaRef.current = snapshotSyncMeta;
     latestStateRef.current = {
       settings,
       trackedApps,
@@ -895,6 +941,7 @@ function DashboardShell() {
       waterLogs,
       sleepLogs,
       stage12SyncMeta,
+      snapshotSyncMeta,
       measurementLogs,
       advisorMessages,
       sageReports,
@@ -912,6 +959,7 @@ function DashboardShell() {
     waterLogs,
     sleepLogs,
     stage12SyncMeta,
+    snapshotSyncMeta,
     measurementLogs,
     advisorMessages,
     sageReports,
@@ -1005,6 +1053,42 @@ function DashboardShell() {
       syncMeta: stage12SyncMeta,
     });
   }, [calorieLogs, sleepLogs, stage12SyncMeta]);
+
+  // Persist Stage 13.1 daily snapshot sync metadata inside terra_daily_state_v3 (no new localStorage key)
+  useEffect(() => {
+    saveLocalSnapshotSyncMeta(snapshotSyncMeta);
+  }, [snapshotSyncMeta]);
+
+  // Reconcile daily snapshots across open browser tabs via storage events
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleStorageSync = (event: StorageEvent) => {
+      if (event.key !== LOCAL_STORAGE_KEY || !event.newValue) return;
+      try {
+        const parsed = JSON.parse(event.newValue) as Partial<PersistedLocalState>;
+        if (!parsed || typeof parsed !== 'object' || !parsed.snapshots) return;
+        const incomingMeta = normalizeSnapshotSyncMeta(parsed.snapshotSyncMeta);
+        const cur = latestStateRef.current;
+        const ownerId = cur.settings.uid || 'local-device';
+        const merged = mergeLocalSnapshotsAcrossTabs({
+          currentSnapshots: cur.snapshots,
+          currentMeta: snapshotMetaRef.current,
+          incomingSnapshots: parsed.snapshots,
+          incomingMeta,
+          ownerId,
+        });
+        if (merged.changed) {
+          snapshotMetaRef.current = merged.mergedMeta;
+          setSnapshotSyncMeta(merged.mergedMeta);
+          setSnapshots(merged.mergedSnapshots);
+        }
+      } catch {
+        // Ignore malformed cross-tab payloads
+      }
+    };
+    window.addEventListener('storage', handleStorageSync);
+    return () => window.removeEventListener('storage', handleStorageSync);
+  }, []);
 
   const todayKey = useMemo(() => formatDateKey(clockTick), [clockTick]);
 
@@ -1209,13 +1293,116 @@ function DashboardShell() {
     [applyStage12SyncMeta]
   );
 
-  // Replay pending offline Stage 12 mutations when connectivity returns
+  const flushSnapshotToCloud = useCallback(
+    async (
+      uid: string,
+      dateKey: string,
+      snapOverride?: DailySnapshot
+    ): Promise<boolean> => {
+      const targetSnap = snapOverride ?? latestStateRef.current.snapshots[dateKey];
+      if (!targetSnap) return true;
+      const metaEntry = snapshotMetaRef.current[dateKey];
+      const preWriteLocalMs = metaEntry?.updatedAtMs ?? 0;
+
+      try {
+        const result = await syncDailySnapshotSafely(uid, targetSnap, {
+          localMeta: metaEntry,
+          fallbackSettings: latestStateRef.current.settings,
+          allowZeroOverwrite:
+            metaEntry?.changeKind === 'authoritative' && targetSnap.totalSteps === 0,
+        });
+
+        if (result.status === 'conflict_cloud_kept') {
+          // Only apply cloud winner if no even-newer local edit arrived while in flight
+          if ((snapshotMetaRef.current[dateKey]?.updatedAtMs ?? 0) <= preWriteLocalMs) {
+            setSnapshots((prev) => ({ ...prev, [dateKey]: result.resolvedSnap }));
+            applySnapshotSyncMeta((prev) =>
+              markSnapshotSynced({
+                prevMeta: prev,
+                dateKey,
+                syncedSnap: result.resolvedSnap,
+                syncedLocalUpdatedAtMs: preWriteLocalMs,
+                cloudUpdatedAtMs: result.cloudUpdatedAtMs,
+              })
+            );
+          }
+          return true;
+        }
+
+        if (result.status === 'skipped_zero') {
+          return true;
+        }
+
+        if (result.status === 'rebased_written') {
+          if ((snapshotMetaRef.current[dateKey]?.updatedAtMs ?? 0) <= preWriteLocalMs) {
+            setSnapshots((prev) => ({ ...prev, [dateKey]: result.resolvedSnap }));
+          }
+        }
+
+        applySnapshotSyncMeta((prev) =>
+          markSnapshotSynced({
+            prevMeta: prev,
+            dateKey,
+            syncedSnap: result.resolvedSnap,
+            syncedLocalUpdatedAtMs: preWriteLocalMs,
+            cloudUpdatedAtMs: result.cloudUpdatedAtMs,
+          })
+        );
+        return true;
+      } catch (err) {
+        setSyncStatus((s) => ({
+          ...s,
+          error: formatFriendlySyncError(
+            err,
+            'Daily steps saved on this device and will sync when connected.'
+          ),
+        }));
+        return false;
+      }
+    },
+    [applySnapshotSyncMeta]
+  );
+
+  const runSnapshotReplay = useCallback(
+    async (uid: string, forceOnline = false): Promise<string[]> => {
+      if (snapshotReplayInFlightRef.current) return [];
+      if (!forceOnline && typeof navigator !== 'undefined' && !navigator.onLine) {
+        return getPendingSnapshotDateKeys(snapshotMetaRef.current);
+      }
+      const pendingKeys = getPendingSnapshotDateKeys(snapshotMetaRef.current);
+      if (pendingKeys.length === 0) return [];
+
+      snapshotReplayInFlightRef.current = true;
+      const failedKeys: string[] = [];
+      try {
+        for (const dk of pendingKeys) {
+          const ok = await flushSnapshotToCloud(uid, dk);
+          if (!ok) {
+            failedKeys.push(dk);
+          }
+        }
+        if (failedKeys.length === 0) {
+          setSyncStatus((s) => ({
+            ...s,
+            lastSyncedAt: stampSyncTime(),
+          }));
+        }
+        return failedKeys;
+      } finally {
+        snapshotReplayInFlightRef.current = false;
+      }
+    },
+    [flushSnapshotToCloud]
+  );
+
+  // Replay pending offline Stage 12 mutations & Stage 13.1 daily snapshots when connectivity returns
   useEffect(() => {
     if (!isOnline || !user || !user.emailVerified || cloudHydratedUid !== user.uid) {
       return;
     }
     void runStage12Replay(user.uid, true);
-  }, [isOnline, user, cloudHydratedUid, runStage12Replay]);
+    void runSnapshotReplay(user.uid, true);
+  }, [isOnline, user, cloudHydratedUid, runStage12Replay, runSnapshotReplay]);
 
   // Firebase Auth & initial Cloud Sync (with one-time fresh-start reset epoch)
   useEffect(() => {
@@ -1300,6 +1487,8 @@ function DashboardShell() {
             const clearedMeta = normalizeLocalSyncMetadata(null);
             syncMetaRef.current = clearedMeta;
             setStage12SyncMeta(clearedMeta);
+            snapshotMetaRef.current = {};
+            setSnapshotSyncMeta({});
             setAdvisorMessages([]);
             setSageReports([]);
             setAdvisorAnalysis(null);
@@ -1370,11 +1559,14 @@ function DashboardShell() {
             const clearedMeta = normalizeLocalSyncMetadata(null);
             syncMetaRef.current = clearedMeta;
             setStage12SyncMeta(clearedMeta);
+            snapshotMetaRef.current = {};
+            setSnapshotSyncMeta({});
             saveLocalStage12Telemetry({
               calorieLogs: [],
               sleepLogs: [],
               syncMeta: clearedMeta,
             });
+            saveLocalSnapshotSyncMeta({});
             setSelectedDate(freshLatest);
           } else if (cur.settings.uid === 'local-device') {
             setSettings((prev) => ({ ...prev, uid: nextUser.uid }));
@@ -1394,7 +1586,20 @@ function DashboardShell() {
         // Force fresh Firebase Auth ID token so email_verified claim is active in Firestore Rules
         await nextUser.getIdToken(true).catch(() => {});
 
-        const cloud = await fetchUserCloudBundle(nextUser.uid);
+        const actualTodayKey = formatDateKey(new Date());
+        const localSnapMeta = loadLocalSnapshotSyncMeta();
+        const curBeforeCloud = latestStateRef.current;
+        const canReconcileLocalSnaps =
+          !curBeforeCloud.settings.uid ||
+          curBeforeCloud.settings.uid === 'local-device' ||
+          curBeforeCloud.settings.uid === nextUser.uid;
+        const cloud = await fetchUserCloudBundle(nextUser.uid, {
+          todayKey: actualTodayKey,
+          priorityDateKeys: buildPriorityDateKeys({
+            todayKey: actualTodayKey,
+            meta: canReconcileLocalSnaps ? localSnapMeta : undefined,
+          }),
+        });
         if (cloud.settings) {
           setSettings(cloud.settings);
           const fresh =
@@ -1406,29 +1611,45 @@ function DashboardShell() {
               ? cloud.trackedApps
               : (fresh?.trackedApps ?? [])
           );
-          if (Object.keys(cloud.snapshots).length > 0) {
-            const actualTodayKey = formatDateKey(new Date());
-            const mergedCloudSnapshots = { ...cloud.snapshots };
+          if (Object.keys(cloud.snapshots).length > 0 || (canReconcileLocalSnaps && Object.keys(curBeforeCloud.snapshots).length > 0)) {
+            const reconciledSnaps = reconcileAllSnapshotsWithCloud({
+              localSnapshots: canReconcileLocalSnaps ? curBeforeCloud.snapshots : {},
+              cloudSnapshots: cloud.snapshots,
+              localMeta: canReconcileLocalSnaps ? localSnapMeta : {},
+              cloudUpdatedAtMs: cloud.snapshotUpdatedAtMs,
+              ownerId: nextUser.uid,
+            });
+            const mergedCloudSnapshots = { ...reconciledSnaps.mergedSnapshots };
             const mergedCloudUsages = { ...cloud.appUsagesByDate };
+            let nextSnapMeta = reconciledSnaps.nextMeta;
             if (!mergedCloudSnapshots[actualTodayKey]) {
-              const freshToday = createEmptyDailySnapshot(
+              // Keep an empty local scaffold for today without writing 0 over cloud
+              mergedCloudSnapshots[actualTodayKey] = createEmptyDailySnapshot(
                 actualTodayKey,
                 nextUser.uid
               );
-              mergedCloudSnapshots[actualTodayKey] = freshToday;
               mergedCloudUsages[actualTodayKey] =
                 mergedCloudUsages[actualTodayKey] ?? [];
-              void syncDailyUpdateToCloud(
-                nextUser.uid,
-                freshToday,
-                undefined,
-                undefined,
-                cloud.settings
-              ).catch(() => {});
+              nextSnapMeta = recordLocalSnapshotMutation({
+                prevMeta: nextSnapMeta,
+                dateKey: actualTodayKey,
+                prevSnap: null,
+                nextSnap: mergedCloudSnapshots[actualTodayKey],
+                changeKind: 'initial_zero',
+              });
             }
+            snapshotMetaRef.current = nextSnapMeta;
+            setSnapshotSyncMeta(nextSnapMeta);
+            saveLocalSnapshotSyncMeta(nextSnapMeta);
             setSnapshots(mergedCloudSnapshots);
             setAppUsagesByDate(mergedCloudUsages);
             setSelectedDate(actualTodayKey);
+            if (
+              reconciledSnaps.pendingUploadDateKeys.length > 0 &&
+              (typeof navigator === 'undefined' || navigator.onLine)
+            ) {
+              void runSnapshotReplay(nextUser.uid);
+            }
           } else if (fresh) {
             setSnapshots(fresh.snapshots);
             setAppUsagesByDate(fresh.appUsagesByDate);
@@ -1897,11 +2118,13 @@ function DashboardShell() {
         ...metaNow.calorieLogUpdatedAtMs,
       };
 
+      await runSnapshotReplay(user.uid, true);
+
       await syncAllToCloud(
         user.uid,
         { ...latest.settings, uid: user.uid },
         latest.trackedApps,
-        latest.snapshots,
+        latestStateRef.current.snapshots,
         latest.appUsagesByDate,
         { ...latest.wellnessProfile, ownerId: user.uid },
         latest.plannerTasks.map((t) => ({ ...t, ownerId: user.uid })),
@@ -1912,7 +2135,8 @@ function DashboardShell() {
         latest.longTermGoals.map((g) => ({ ...g, ownerId: user.uid })),
         latest.waterLogs.map((w) => ({ ...w, ownerId: user.uid })),
         latest.measurementLogs.map((m) => ({ ...m, ownerId: user.uid })),
-        syncableSleeps
+        syncableSleeps,
+        { skipSnapshotOverwrite: true }
       );
 
       const confirmedSleepIds = syncableSleeps
@@ -1997,7 +2221,7 @@ function DashboardShell() {
     } finally {
       manualSyncInFlightRef.current = false;
     }
-  }, [user, selectedDate, runStage12Replay, applyStage12SyncMeta]);
+  }, [user, selectedDate, runStage12Replay, runSnapshotReplay, applyStage12SyncMeta]);
 
   const handleSignInWithGoogle = useCallback(
     async (_draft?: ProfileDraft, _existingOnly = true) => {
@@ -2255,93 +2479,160 @@ function DashboardShell() {
     setSyncStatus({ syncing: false, lastSyncedAt: null, error: null });
   }, []);
 
+  const stepFusionStateRef = useRef<StepFusionState>(
+    createInitialStepFusionState(formatDateKey(new Date()))
+  );
+
   const handleStepsRecorded = useCallback(
-    (stepsDelta: number, liveHeartRate?: number | null) => {
-      if (stepsDelta <= 0) return;
+    (stepsDelta: number, liveHeartRate?: number | null, meta?: StepEventMeta) => {
+      if (stepsDelta === 0) return;
       const now = new Date();
-      const targetDateKey = formatDateKey(now);
+      const targetDateKey = meta?.dateKey ?? formatDateKey(now);
       const currentHour = now.getHours();
 
-      setSnapshots((prev) => {
-        const existing =
-          prev[targetDateKey] ??
-          createEmptyDailySnapshot(
-            targetDateKey,
-            user?.uid ?? latestStateRef.current.settings.uid ?? 'local-device'
-          );
-        const nextSteps = existing.totalSteps + stepsDelta;
-        const nextHourly = [...existing.hourlySteps];
-        nextHourly[currentHour] = (nextHourly[currentHour] ?? 0) + stepsDelta;
-        const updated: DailySnapshot = {
-          ...existing,
-          totalSteps: nextSteps,
-          distanceKm: Math.round(nextSteps * 0.00076 * 100) / 100,
-          activeMinutes: Math.round(nextSteps / 115),
-          caloriesKcal: Math.round(nextSteps * 0.042),
-          avgHeartRate: liveHeartRate ?? existing.avgHeartRate,
-          hourlySteps: nextHourly,
-        };
-        return { ...prev, [targetDateKey]: updated };
+      const prevSnapForMeta = latestStateRef.current.snapshots[targetDateKey];
+      const existing =
+        prevSnapForMeta ??
+        createEmptyDailySnapshot(
+          targetDateKey,
+          user?.uid ?? latestStateRef.current.settings.uid ?? 'local-device'
+        );
+
+      const reconciled = reconcileDailySteps({
+        currentSteps: existing.totalSteps,
+        currentHourlySteps: existing.hourlySteps,
+        currentHour,
+        state: stepFusionStateRef.current,
+        incoming: {
+          dateKey: targetDateKey,
+          source: meta?.source ?? 'manual',
+          delta: stepsDelta,
+          authoritative: meta?.authoritative ?? false,
+          nowMs: now.getTime(),
+        },
       });
+      stepFusionStateRef.current = reconciled.nextState;
+      if (!reconciled.accepted || reconciled.delta === 0) return;
+
+      const nextSteps = reconciled.nextSteps;
+      const updated: DailySnapshot = {
+        ...existing,
+        totalSteps: nextSteps,
+        distanceKm: Math.round(nextSteps * 0.00076 * 100) / 100,
+        activeMinutes: Math.round(nextSteps / 115),
+        caloriesKcal: Math.round(nextSteps * 0.042),
+        avgHeartRate: liveHeartRate ?? existing.avgHeartRate,
+        hourlySteps: reconciled.nextHourlySteps,
+      };
+
+      latestStateRef.current = {
+        ...latestStateRef.current,
+        snapshots: {
+          ...latestStateRef.current.snapshots,
+          [targetDateKey]: updated,
+        },
+      };
+      setSnapshots((prev) => ({ ...prev, [targetDateKey]: updated }));
+      applySnapshotSyncMeta((prev) =>
+        recordLocalSnapshotMutation({
+          prevMeta: prev,
+          dateKey: targetDateKey,
+          prevSnap: prevSnapForMeta,
+          nextSnap: updated,
+          changeKind:
+            reconciled.changeKind === 'authoritative' ? 'authoritative' : 'auto_delta',
+          stepDelta: reconciled.delta,
+        })
+      );
 
       if (user && user.emailVerified && latestStateRef.current.settings.sensorAutoSync) {
         if (stepSyncTimeoutRef.current) {
           window.clearTimeout(stepSyncTimeoutRef.current);
         }
         stepSyncTimeoutRef.current = window.setTimeout(() => {
-          const latestSnap = latestStateRef.current.snapshots[targetDateKey];
-          if (!latestSnap) return;
-          void runCloudSync((uid) =>
-            syncDailyUpdateToCloud(
-              uid,
-              latestSnap,
-              undefined,
-              undefined,
-              latestStateRef.current.settings
-            )
-          );
+          void flushSnapshotToCloud(user.uid, targetDateKey);
         }, 1500);
       }
     },
-    [user, runCloudSync]
+    [user, applySnapshotSyncMeta, flushSnapshotToCloud]
   );
 
   const handleNativeDailyStepsSynced = useCallback(
-    (nativeDailySteps: number, liveHeartRate?: number | null) => {
-      if (nativeDailySteps <= 0) return;
+    (
+      nativeDailySteps: number,
+      liveHeartRate?: number | null,
+      meta?: StepEventMeta
+    ) => {
+      if (!Number.isFinite(nativeDailySteps) || nativeDailySteps < 0) return;
       const now = new Date();
-      const targetDateKey = formatDateKey(now);
+      const targetDateKey = meta?.dateKey ?? formatDateKey(now);
       const currentHour = now.getHours();
-      let stepDiff = 0;
 
-      setSnapshots((prev) => {
-        const existing =
-          prev[targetDateKey] ??
-          createEmptyDailySnapshot(
-            targetDateKey,
-            user?.uid ?? latestStateRef.current.settings.uid ?? 'local-device'
-          );
-        const delta = Math.max(0, nativeDailySteps - existing.totalSteps);
-        stepDiff = delta;
-        const nextSteps = Math.max(existing.totalSteps, nativeDailySteps);
-        const nextHourly = [...existing.hourlySteps];
-        if (delta > 0) {
-          nextHourly[currentHour] = (nextHourly[currentHour] ?? 0) + delta;
-        }
-        const updated: DailySnapshot = {
-          ...existing,
-          totalSteps: nextSteps,
-          distanceKm: Math.round(nextSteps * 0.00076 * 100) / 100,
-          activeMinutes: Math.round(nextSteps / 115),
-          caloriesKcal: Math.round(nextSteps * 0.042),
-          avgHeartRate: liveHeartRate ?? existing.avgHeartRate,
-          hourlySteps: nextHourly,
-        };
-        return { ...prev, [targetDateKey]: updated };
+      const prevSnapForMeta = latestStateRef.current.snapshots[targetDateKey];
+      const existing =
+        prevSnapForMeta ??
+        createEmptyDailySnapshot(
+          targetDateKey,
+          user?.uid ?? latestStateRef.current.settings.uid ?? 'local-device'
+        );
+
+      const reconciled = reconcileDailySteps({
+        currentSteps: existing.totalSteps,
+        currentHourlySteps: existing.hourlySteps,
+        currentHour,
+        state: stepFusionStateRef.current,
+        incoming: {
+          dateKey: targetDateKey,
+          source: meta?.source ?? 'cmpedometer',
+          steps: nativeDailySteps,
+          authoritative: meta?.authoritative ?? true,
+          nowMs: now.getTime(),
+        },
       });
+      stepFusionStateRef.current = reconciled.nextState;
+      if (!reconciled.accepted) return;
+
+      const nextSteps = reconciled.nextSteps;
+      const updated: DailySnapshot = {
+        ...existing,
+        totalSteps: nextSteps,
+        distanceKm: Math.round(nextSteps * 0.00076 * 100) / 100,
+        activeMinutes: Math.round(nextSteps / 115),
+        caloriesKcal: Math.round(nextSteps * 0.042),
+        avgHeartRate: liveHeartRate ?? existing.avgHeartRate,
+        hourlySteps: reconciled.nextHourlySteps,
+      };
+
+      const hasChanged =
+        reconciled.delta !== 0 ||
+        (liveHeartRate !== null &&
+          liveHeartRate !== undefined &&
+          liveHeartRate !== existing.avgHeartRate);
+      if (!hasChanged) return;
+
+      latestStateRef.current = {
+        ...latestStateRef.current,
+        snapshots: {
+          ...latestStateRef.current.snapshots,
+          [targetDateKey]: updated,
+        },
+      };
+      setSnapshots((prev) => ({ ...prev, [targetDateKey]: updated }));
+
+      if (reconciled.changeKind === 'authoritative') {
+        applySnapshotSyncMeta((prev) =>
+          recordLocalSnapshotMutation({
+            prevMeta: prev,
+            dateKey: targetDateKey,
+            prevSnap: prevSnapForMeta,
+            nextSnap: updated,
+            changeKind: 'authoritative',
+          })
+        );
+      }
 
       if (
-        stepDiff > 0 &&
+        reconciled.delta !== 0 &&
         user &&
         user.emailVerified &&
         latestStateRef.current.settings.sensorAutoSync
@@ -2350,21 +2641,11 @@ function DashboardShell() {
           window.clearTimeout(stepSyncTimeoutRef.current);
         }
         stepSyncTimeoutRef.current = window.setTimeout(() => {
-          const latestSnap = latestStateRef.current.snapshots[targetDateKey];
-          if (!latestSnap) return;
-          void runCloudSync((uid) =>
-            syncDailyUpdateToCloud(
-              uid,
-              latestSnap,
-              undefined,
-              undefined,
-              latestStateRef.current.settings
-            )
-          );
+          void flushSnapshotToCloud(user.uid, targetDateKey);
         }, 1500);
       }
     },
-    [user, runCloudSync]
+    [user, applySnapshotSyncMeta, flushSnapshotToCloud]
   );
 
   const {
@@ -2469,17 +2750,45 @@ function DashboardShell() {
                 usage.hourlyMobileDataMb ?? baseSnap.hourlyMobileDataMb,
             };
             setSnapshots((prev) => ({ ...prev, [targetKey]: updatedSnap }));
+            applySnapshotSyncMeta((prev) =>
+              recordLocalSnapshotMutation({
+                prevMeta: prev,
+                dateKey: targetKey,
+                prevSnap: baseSnap,
+                nextSnap: updatedSnap,
+                changeKind: 'non_step_update',
+              })
+            );
 
             if (user && user.emailVerified && latestStateRef.current.settings.sensorAutoSync) {
-              void runCloudSync((uid) =>
-                syncDailyUpdateToCloud(
+              const metaBeforeWrite = snapshotMetaRef.current[targetKey];
+              const preWriteLocalMs = metaBeforeWrite?.updatedAtMs ?? 0;
+              void runCloudSync(async (uid) => {
+                const res = await syncDailyUpdateToCloud(
                   uid,
                   updatedSnap,
                   mappedUsages,
                   undefined,
-                  latestStateRef.current.settings
-                )
-              );
+                  latestStateRef.current.settings,
+                  { localMeta: metaBeforeWrite }
+                );
+                if (res.status === 'skipped_zero') return;
+                if (
+                  (res.status === 'conflict_cloud_kept' || res.status === 'rebased_written') &&
+                  (snapshotMetaRef.current[targetKey]?.updatedAtMs ?? 0) <= preWriteLocalMs
+                ) {
+                  setSnapshots((prev) => ({ ...prev, [targetKey]: res.resolvedSnap }));
+                }
+                applySnapshotSyncMeta((prev) =>
+                  markSnapshotSynced({
+                    prevMeta: prev,
+                    dateKey: targetKey,
+                    syncedSnap: res.resolvedSnap,
+                    syncedLocalUpdatedAtMs: preWriteLocalMs,
+                    cloudUpdatedAtMs: res.cloudUpdatedAtMs,
+                  })
+                );
+              });
             }
 
             if (manualTrigger) {
@@ -2505,7 +2814,7 @@ function DashboardShell() {
         }
       }
     },
-    [syncHealthStore, user, runCloudSync]
+    [syncHealthStore, user, runCloudSync, applySnapshotSyncMeta]
   );
 
   useEffect(() => {
@@ -2569,9 +2878,19 @@ function DashboardShell() {
           if (prev[targetTodayKey]) return prev;
           return { ...prev, [targetTodayKey]: freshToday };
         });
+        applySnapshotSyncMeta((prev) =>
+          recordLocalSnapshotMutation({
+            prevMeta: prev,
+            dateKey: targetTodayKey,
+            prevSnap: null,
+            nextSnap: freshToday,
+            changeKind: 'initial_zero',
+          })
+        );
         setAppUsagesByDate((prev) =>
           prev[targetTodayKey] ? prev : { ...prev, [targetTodayKey]: [] }
         );
+        stepFusionStateRef.current = createInitialStepFusionState(targetTodayKey);
         resetSessionSteps();
         setContinuousScreenMinutes(0);
         restNotifiedRef.current = false;
@@ -2582,26 +2901,16 @@ function DashboardShell() {
         }
 
         if (user && user.emailVerified) {
-          if (prevSnap && prevLatestKey && prevLatestKey !== targetTodayKey) {
-            void runCloudSync((uid) =>
-              syncDailyUpdateToCloud(
-                uid,
-                prevSnap,
-                latestStateRef.current.appUsagesByDate[prevLatestKey],
-                undefined,
-                latestStateRef.current.settings
-              )
-            );
+          // Only push yesterday if it actually has non-zero activity or pending edits;
+          // never auto-write an empty zero-valued freshToday snapshot that could clobber another device.
+          if (
+            prevSnap &&
+            prevLatestKey &&
+            prevLatestKey !== targetTodayKey &&
+            shouldAutoWriteSnapshotOnRollover(prevSnap, snapshotMetaRef.current[prevLatestKey])
+          ) {
+            void flushSnapshotToCloud(user.uid, prevLatestKey, prevSnap);
           }
-          void runCloudSync((uid) =>
-            syncDailyUpdateToCloud(
-              uid,
-              freshToday,
-              [],
-              undefined,
-              latestStateRef.current.settings
-            )
-          );
         }
 
         if (
@@ -2622,7 +2931,14 @@ function DashboardShell() {
       }
       lastCalendarDayRef.current = targetTodayKey;
     },
-    [user, selectedDate, resetSessionSteps, runCloudSync, pushNotification]
+    [
+      user,
+      selectedDate,
+      resetSessionSteps,
+      pushNotification,
+      applySnapshotSyncMeta,
+      flushSnapshotToCloud,
+    ]
   );
 
   useEffect(() => {
@@ -2784,6 +3100,26 @@ function DashboardShell() {
       }
 
       setSnapshots(nextSnapshots);
+      const changedDateKeys = Object.keys(nextSnapshots).filter((dk) => {
+        const prev = snapshots[dk];
+        const next = nextSnapshots[dk];
+        return next && (!prev || prev.totalSteps !== next.totalSteps);
+      });
+      if (changedDateKeys.length > 0) {
+        applySnapshotSyncMeta((prev) => {
+          let updated = prev;
+          for (const dk of changedDateKeys) {
+            updated = recordLocalSnapshotMutation({
+              prevMeta: updated,
+              dateKey: dk,
+              prevSnap: snapshots[dk],
+              nextSnap: nextSnapshots[dk],
+              changeKind: 'authoritative',
+            });
+          }
+          return updated;
+        });
+      }
 
       let nextProfileToSync = wellnessProfile;
       if (summary.latestWeightKg || summary.latestHeightCm) {
@@ -2796,16 +3132,31 @@ function DashboardShell() {
         setWellnessProfile(nextProfileToSync);
       }
 
-      void runCloudSync((uid) =>
-        syncAllToCloud(
-          uid,
-          { ...settings, uid },
-          trackedApps,
-          nextSnapshots,
-          appUsagesByDate,
-          { ...nextProfileToSync, ownerId: uid }
-        )
-      );
+      if (user && user.emailVerified) {
+        for (const dk of changedDateKeys) {
+          void flushSnapshotToCloud(user.uid, dk, nextSnapshots[dk]);
+        }
+        void runCloudSync((uid) =>
+          syncAllToCloud(
+            uid,
+            { ...settings, uid },
+            trackedApps,
+            nextSnapshots,
+            appUsagesByDate,
+            { ...nextProfileToSync, ownerId: uid },
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            { skipSnapshotOverwrite: true }
+          )
+        );
+      }
     },
     [
       appUsagesByDate,
@@ -2813,9 +3164,11 @@ function DashboardShell() {
       settings,
       snapshots,
       trackedApps,
-      user?.uid,
+      user,
       wellnessProfile,
       runCloudSync,
+      applySnapshotSyncMeta,
+      flushSnapshotToCloud,
     ]
   );
 
@@ -3608,15 +3961,16 @@ function DashboardShell() {
           dailyTimeLimitMin,
           dailyDataCapMb,
         };
-        void runCloudSync((uid) =>
-          syncDailyUpdateToCloud(
+        void runCloudSync(async (uid) => {
+          await syncDailyUpdateToCloud(
             uid,
             curSnap,
             undefined,
             cfgToSync,
-            latestStateRef.current.settings
-          )
-        );
+            latestStateRef.current.settings,
+            { localMeta: snapshotMetaRef.current[selectedDate] }
+          );
+        });
       }
     },
     [snapshots, selectedDate, runCloudSync]
@@ -3713,19 +4067,48 @@ function DashboardShell() {
 
       setAppUsagesByDate((prev) => ({ ...prev, [selectedDate]: nextApps }));
       setSnapshots((prev) => ({ ...prev, [selectedDate]: nextSnap }));
+      applySnapshotSyncMeta((prev) =>
+        recordLocalSnapshotMutation({
+          prevMeta: prev,
+          dateKey: selectedDate,
+          prevSnap: curSnap,
+          nextSnap,
+          changeKind: 'non_step_update',
+        })
+      );
 
       const changedApp = nextApps.filter((a) => a.appId === payload.appId);
-      void runCloudSync((uid) =>
-        syncDailyUpdateToCloud(
+      const targetDateKey = selectedDate;
+      const metaBeforeWrite = snapshotMetaRef.current[targetDateKey];
+      const preWriteLocalMs = metaBeforeWrite?.updatedAtMs ?? 0;
+      void runCloudSync(async (uid) => {
+        const res = await syncDailyUpdateToCloud(
           uid,
           nextSnap,
           changedApp,
           createdCfg,
-          latestStateRef.current.settings
-        )
-      );
+          latestStateRef.current.settings,
+          { localMeta: metaBeforeWrite }
+        );
+        if (res.status === 'skipped_zero') return;
+        if (
+          (res.status === 'conflict_cloud_kept' || res.status === 'rebased_written') &&
+          (snapshotMetaRef.current[targetDateKey]?.updatedAtMs ?? 0) <= preWriteLocalMs
+        ) {
+          setSnapshots((prev) => ({ ...prev, [targetDateKey]: res.resolvedSnap }));
+        }
+        applySnapshotSyncMeta((prev) =>
+          markSnapshotSynced({
+            prevMeta: prev,
+            dateKey: targetDateKey,
+            syncedSnap: res.resolvedSnap,
+            syncedLocalUpdatedAtMs: preWriteLocalMs,
+            cloudUpdatedAtMs: res.cloudUpdatedAtMs,
+          })
+        );
+      });
     },
-    [appUsagesByDate, selectedDate, snapshots, user?.uid, runCloudSync]
+    [appUsagesByDate, selectedDate, snapshots, user?.uid, runCloudSync, applySnapshotSyncMeta]
   );
 
   const handleImportEntries = useCallback(
@@ -3812,6 +4195,15 @@ function DashboardShell() {
       setTrackedApps(nextTracked);
       setAppUsagesByDate((prev) => ({ ...prev, [selectedDate]: nextApps }));
       setSnapshots((prev) => ({ ...prev, [selectedDate]: nextSnap }));
+      applySnapshotSyncMeta((prev) =>
+        recordLocalSnapshotMutation({
+          prevMeta: prev,
+          dateKey: selectedDate,
+          prevSnap: curSnap,
+          nextSnap,
+          changeKind: 'non_step_update',
+        })
+      );
 
       void runCloudSync((uid) =>
         syncAllToCloud(
@@ -3829,9 +4221,13 @@ function DashboardShell() {
           longTermGoals.map((g) => ({ ...g, ownerId: uid })),
           waterLogs.map((w) => ({ ...w, ownerId: uid })),
           measurementLogs.map((m) => ({ ...m, ownerId: uid })),
-          sleepLogs.map((s) => ({ ...s, ownerId: uid }))
+          sleepLogs.map((s) => ({ ...s, ownerId: uid })),
+          { skipSnapshotOverwrite: true }
         )
       );
+      if (user && user.emailVerified) {
+        void flushSnapshotToCloud(user.uid, selectedDate, nextSnap);
+      }
     },
     [
       appUsagesByDate,
@@ -3847,9 +4243,11 @@ function DashboardShell() {
       settings,
       snapshots,
       trackedApps,
-      user?.uid,
+      user,
       wellnessProfile,
       runCloudSync,
+      applySnapshotSyncMeta,
+      flushSnapshotToCloud,
     ]
   );
 
