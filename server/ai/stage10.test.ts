@@ -3,7 +3,14 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import type { GoogleGenAI } from '@google/genai';
 import type OpenAI from 'openai';
-import { createApiApp } from '../../server.ts';
+import {
+  buildTelemetrySlice,
+  createApiApp,
+  formatLongitudinalSummaryText,
+  formatTelemetrySummary,
+  sanitizeLongitudinalSummary,
+  sanitizeTelemetryPayload,
+} from '../../server.ts';
 import {
   AiProviderError,
   GeminiAdapter,
@@ -816,5 +823,542 @@ test('Security regression: Firebase Auth, email_verified, App Check, payload val
   } finally {
     if (prevAppCheck === undefined) delete process.env.ENFORCE_APP_CHECK;
     else process.env.ENFORCE_APP_CHECK = prevAppCheck;
+  }
+});
+
+function buildStage12LongitudinalFixture(): Record<string, unknown> {
+  const emptyWin = {
+    loggedDays: 3,
+    totalMeals: 6,
+    avgMealsPerDay: 2,
+    avgDailyKcal: 1850,
+    kcalSd: 120,
+    kcalCvPct: 6.5,
+    weeklyKcalSd: null,
+    confidence: 'limited',
+  };
+  const emptyHydWin = {
+    loggedDays: 3,
+    totalLogs: 9,
+    avgRawMl: 2100,
+    avgEffectiveMl: 1950,
+    goalMetDays: 2,
+    goalPct: 67,
+    sugaryCount: 0,
+    sugaryDays: 0,
+    avgSugarG: null,
+    caffeineCount: 1,
+    avgCaffeineMg: 90,
+    alcoholCount: 0,
+    alcoholDays: 0,
+    avgAlcoholG: null,
+    maxDryGapMin: 180,
+    timedGapDays: 3,
+    confidence: 'limited',
+  };
+  const emptyActWin = {
+    recordedDays: 3,
+    avgSteps: 7200,
+    activeDays: 2,
+    activePerWeek: 4.7,
+    workouts: 1,
+    workoutsPerWeek: 2.3,
+    avgRhr: 61,
+    rhrDays: 3,
+    avgActiveMin: 40,
+    confidence: 'limited',
+  };
+  const emptyScrWin = {
+    recordedDays: 3,
+    avgScreenMin: 190,
+    withinLimitDays: 3,
+    withinLimitPct: 100,
+    highUsageDays: 0,
+    lateUsageDays: 1,
+    avgLateMin: 25,
+    hourlyDays: 3,
+    confidence: 'limited',
+  };
+  const sleepWin7 = {
+    overnightDays: 4,
+    overnightSessions: 4,
+    avgDurationMin: 435,
+    durationSdMin: 22,
+    avgTimeInBedMin: 465,
+    avgEfficiencyPct: 93.5,
+    avgQuality: 4.3,
+    qualityCount: 4,
+    avgAwakenings: 1.0,
+    awakeningsCount: 3,
+    avgBedtimeHHMM: '23:12',
+    bedtimeStdMin: 18,
+    bedtimeResultantLength: 0.996,
+    stages: {
+      sessionCount: 2,
+      avgDeepMin: 82,
+      avgRemMin: 95,
+      avgLightMin: 240,
+      avgAwakeMin: 24,
+    },
+    napCount: 2,
+    napDays: 2,
+    totalNapMin: 55,
+    avgNapMin: 28,
+    durationSources: { wearable_measured: 2, user_reported: 2, estimated_from_bed_wake: 2 },
+    confidence: 'limited',
+  };
+  const sleepWin30 = {
+    ...sleepWin7,
+    overnightDays: 6,
+    overnightSessions: 6,
+    confidence: 'limited',
+  };
+  const sleepWin90 = {
+    ...sleepWin7,
+    overnightDays: 6,
+    overnightSessions: 6,
+    confidence: 'limited',
+  };
+  const macroWin = {
+    intakeLogCount: 6,
+    logsWithAnyMacro: 4,
+    byField: {
+      proteinG: {
+        total: 120,
+        averagePerReported: 30,
+        reportedCount: 4,
+        missingCount: 2,
+        coveragePct: 66.7,
+        sourceCounts: { label_reported: 3, ai_estimated: 1 },
+      },
+      // Explicit zero reported macro (e.g., zero sugar logged)
+      sugarG: {
+        total: 0,
+        averagePerReported: 0,
+        reportedCount: 2,
+        missingCount: 4,
+        coveragePct: 33.3,
+        sourceCounts: { label_reported: 2 },
+      },
+      // Missing/unreported macro must stay null
+      sodiumMg: {
+        total: null,
+        averagePerReported: null,
+        reportedCount: 0,
+        missingCount: 6,
+        coveragePct: 0,
+        sourceCounts: {},
+      },
+    },
+  };
+  return {
+    version: 1,
+    referenceDateKey: '2026-12-22',
+    spanDays: 14,
+    nutrition: {
+      windows: { d7: emptyWin, d30: emptyWin, d90: emptyWin },
+      macros: { d7: macroWin, d30: macroWin, d90: macroWin },
+      timing: {
+        actualTimedMeals: 4,
+        estimatedOrLoggedOnlyMeals: 1,
+        untimedMeals: 1,
+        avgFirstMealHHMM: '08:15',
+        avgLastMealHHMM: '19:45',
+        avgEatingSpanMin: 690,
+        timedSpanDays: 2,
+      },
+      foodGroups: [
+        { tag: 'grain', count: 4, sharePct: 50 },
+        { tag: 'protein', count: 3, sharePct: 37.5 },
+      ],
+      topIngredients: [
+        { name: 'oats', count: 3 },
+        { name: 'eggs', count: 2 },
+      ],
+      provenance: {
+        sources: { label_reported: 3, user_entered: 1, ai_estimated: 1 },
+        confidence: { high: 3, medium: 1, low: 1 },
+        unspecifiedCount: 1,
+        estimatedCount: 1,
+        labelOrUserEnteredCount: 4,
+      },
+      frequentFoods: [{ label: 'Oats', count: 3, avgKcal: 380, categories: ['Breakfast'] }],
+      recurringPatterns: ['Consistent morning meal'],
+      mealSlotsPct: { Breakfast: 33, Lunch: 33, Dinner: 34, Snack: 0 },
+      timingNote: 'Actual user-reported times only.',
+      baseline: { kcalDelta7v30: 0, kcalDelta7v90: 0, direction: 'steady' },
+    },
+    hydration: {
+      windows: { d7: emptyHydWin, d30: emptyHydWin, d90: emptyHydWin },
+      fluidMix: [{ id: 'plain_water', title: 'Plain Water', count: 7, totalMl: 1800, sharePct: 85 }],
+      baseline: { effMlDelta7v30: 0, effMlDelta7v90: 0, direction: 'steady' },
+    },
+    activity: {
+      windows: { d7: emptyActWin, d30: emptyActWin, d90: emptyActWin },
+      frequentWorkouts: [{ label: 'Walk', count: 2, avgKcal: 180 }],
+      baseline: {
+        stepsDelta7v30: 0,
+        stepsDelta7v90: 0,
+        rhrDelta7v30: 0,
+        rhrDelta7v90: 0,
+        stepsDir: 'steady',
+        rhrDir: 'steady',
+      },
+    },
+    screenTime: {
+      windows: { d7: emptyScrWin, d30: emptyScrWin, d90: emptyScrWin },
+      highUsageNote: null,
+      baseline: { screenDelta7v30: 0, screenDelta7v90: 0, direction: 'steady' },
+    },
+    sleep: {
+      windows: { d7: sleepWin7, d30: sleepWin30, d90: sleepWin90 },
+      sources: { health_connect: 2, manual: 4 },
+      durationSourceTotals: { wearable_measured: 2, user_reported: 2, estimated_from_bed_wake: 2 },
+      measuredSessions: 2,
+      estimatedSessions: 2,
+      userReportedSessions: 2,
+      baseline: { durationDelta7v30: 0, durationDelta7v90: 0, direction: 'steady' },
+    },
+    recovery: {
+      status: 'balanced_pattern',
+      confidence: 'limited',
+      inputsAvailable: { sleep: true, activity: true, nutrition: true, hydration: true, rhr: true },
+      indicators: ['Steady 7d overnight average: 7h 15m across 4 sessions.'],
+      limitations: ['Descriptive pattern only; not medical advice.'],
+    },
+    dataQuality: {
+      referenceDateKey: '2026-12-22',
+      overallConfidence: 'limited',
+      coveredDays: { d7: 4, d30: 6, d90: 6 },
+      missingDays: { d7: 3, d30: 24, d90: 84 },
+      recordCounts: {
+        meals: 6,
+        workouts: 1,
+        fluids: 9,
+        snapshots: 3,
+        measurements: 0,
+        sleepOvernight: 6,
+        sleepNaps: 2,
+      },
+      incompleteRecords: {
+        zeroKcalMeals: 0,
+        unclockedFluids: 0,
+        noHrSnapshots: 0,
+        noHourlyScreenSnapshots: 0,
+        invalidSleepLogs: 1,
+        invalidNutritionLogs: 1,
+        estimatedSleepLogs: 2,
+      },
+      sourceLimitations: ['1 invalid sleep log(s) excluded.'],
+      sleepDataAvailable: true,
+    },
+  };
+}
+
+test('Stage 12 Step 3: sanitizeLongitudinalSummary preserves sleep, naps, stages, provenance, macros, recovery, and recordCounts', () => {
+  const raw = buildStage12LongitudinalFixture();
+  const clean = sanitizeLongitudinalSummary(raw);
+  assert.ok(clean);
+
+  // 1 & 2. Sleep summary and sleepDataAvailable
+  assert.equal(clean.dataQuality.sleepDataAvailable, true);
+  assert.ok(clean.sleep);
+  assert.equal(clean.sleep.windows.d7.overnightDays, 4);
+  assert.equal(clean.sleep.windows.d7.avgDurationMin, 435);
+  assert.equal(clean.sleep.windows.d7.avgEfficiencyPct, 93.5);
+  assert.equal(clean.sleep.windows.d7.avgQuality, 4.3);
+  assert.equal(clean.sleep.windows.d7.avgBedtimeHHMM, '23:12');
+  assert.equal(clean.sleep.windows.d7.bedtimeStdMin, 18);
+  assert.equal(clean.sleep.windows.d7.napCount, 2);
+  assert.equal(clean.sleep.windows.d7.totalNapMin, 55);
+  assert.deepEqual(clean.sleep.windows.d7.stages, {
+    sessionCount: 2,
+    avgDeepMin: 82,
+    avgRemMin: 95,
+    avgLightMin: 240,
+    avgAwakeMin: 24,
+  });
+  assert.equal(clean.sleep.measuredSessions, 2);
+  assert.equal(clean.sleep.estimatedSessions, 2);
+  assert.equal(clean.sleep.userReportedSessions, 2);
+
+  // 4 & 5. Missing vs explicit zero macros
+  assert.ok(clean.nutrition.macros);
+  assert.equal(clean.nutrition.macros.d7.byField.proteinG?.averagePerReported, 30);
+  assert.equal(clean.nutrition.macros.d7.byField.sugarG?.total, 0);
+  assert.equal(clean.nutrition.macros.d7.byField.sugarG?.averagePerReported, 0);
+  assert.equal(clean.nutrition.macros.d7.byField.sodiumMg?.total, null);
+  assert.equal(clean.nutrition.macros.d7.byField.sodiumMg?.averagePerReported, null);
+
+  // 6. Nutrition provenance, timing, food groups, ingredients
+  assert.deepEqual(clean.nutrition.provenance?.sources, {
+    label_reported: 3,
+    user_entered: 1,
+    ai_estimated: 1,
+  });
+  assert.equal(clean.nutrition.provenance?.estimatedCount, 1);
+  assert.equal(clean.nutrition.provenance?.labelOrUserEnteredCount, 4);
+  assert.equal(clean.nutrition.provenance?.unspecifiedCount, 1);
+  assert.equal(clean.nutrition.timing?.actualTimedMeals, 4);
+  assert.equal(clean.nutrition.timing?.avgFirstMealHHMM, '08:15');
+  assert.equal(clean.nutrition.foodGroups?.length, 2);
+  assert.equal(clean.nutrition.topIngredients?.length, 2);
+
+  // 7. Recovery synthesis & new dataQuality counts
+  assert.ok(clean.recovery);
+  assert.equal(clean.recovery.status, 'balanced_pattern');
+  assert.equal(clean.recovery.confidence, 'limited');
+  assert.equal(clean.recovery.inputsAvailable.sleep, true);
+  assert.equal(clean.recovery.indicators.length, 1);
+  assert.equal(clean.recovery.limitations.length, 1);
+  assert.equal(clean.dataQuality.recordCounts.sleepOvernight, 6);
+  assert.equal(clean.dataQuality.recordCounts.sleepNaps, 2);
+  assert.equal(clean.dataQuality.incompleteRecords.invalidSleepLogs, 1);
+  assert.equal(clean.dataQuality.incompleteRecords.invalidNutritionLogs, 1);
+  assert.equal(clean.dataQuality.incompleteRecords.estimatedSleepLogs, 2);
+});
+
+test('Stage 12 Step 3: sanitizer rejects invalid/NaN/Infinity/spoofed values and preserves legacy payloads', () => {
+  // Invalid values, NaN, Infinity, spoofed wearable counts, label_verified, out-of-range
+  const malformed = buildStage12LongitudinalFixture() as Record<string, unknown>;
+  const sl = malformed.sleep as Record<string, unknown>;
+  sl.sources = { manual: 4, bogus_source: 9 };
+  sl.durationSourceTotals = { estimated_from_bed_wake: 4, wearable_measured: 3 };
+  sl.measuredSessions = 99;
+  const slWin = sl.windows as Record<string, Record<string, unknown>>;
+  slWin.d7.avgDurationMin = Number.POSITIVE_INFINITY;
+  slWin.d7.avgEfficiencyPct = 999;
+  slWin.d7.avgQuality = 9;
+  slWin.d7.avgBedtimeHHMM = '25:99';
+  slWin.d7.bedtimeStdMin = Number.NaN;
+  slWin.d7.durationSources = { estimated_from_bed_wake: 4, bad_enum: 5 };
+
+  const nutr = malformed.nutrition as Record<string, unknown>;
+  nutr.provenance = {
+    sources: { label_verified: 5, ai_estimated: 2, user_entered: -3 },
+    confidence: { high: 2, bogus: 4 },
+    unspecifiedCount: 0,
+    estimatedCount: 50,
+    labelOrUserEnteredCount: 50,
+  };
+  const macros = nutr.macros as Record<string, Record<string, unknown>>;
+  const byField = macros.d7.byField as Record<string, Record<string, unknown>>;
+  byField.proteinG.total = '';
+  byField.proteinG.averagePerReported = Number.NaN;
+  byField.fatG = {
+    total: 0,
+    averagePerReported: 0,
+    reportedCount: 0,
+    missingCount: 6,
+    coveragePct: 0,
+    sourceCounts: { label_verified: 2 },
+  };
+
+  const rec = malformed.recovery as Record<string, unknown>;
+  rec.status = 'clinically_diagnosed_insomnia';
+  rec.indicators = ['a', 123, 'b', 'c', 'd', 'e', 'f'];
+
+  const sanitized = sanitizeLongitudinalSummary(malformed);
+  assert.ok(sanitized);
+  // manual-only source forces measuredSessions to 0
+  assert.equal(sanitized.sleep?.measuredSessions, 0);
+  assert.equal(sanitized.sleep?.windows.d7.avgDurationMin, null);
+  assert.equal(sanitized.sleep?.windows.d7.avgEfficiencyPct, 100);
+  assert.equal(sanitized.sleep?.windows.d7.avgQuality, 5);
+  assert.equal(sanitized.sleep?.windows.d7.avgBedtimeHHMM, null);
+  assert.equal(sanitized.sleep?.windows.d7.bedtimeStdMin, null);
+  assert.deepEqual(sanitized.sleep?.windows.d7.durationSources, { estimated_from_bed_wake: 4 });
+  assert.equal('label_verified' in (sanitized.nutrition.provenance?.sources ?? {}), false);
+  assert.equal(sanitized.nutrition.provenance?.estimatedCount, 2);
+  assert.equal(sanitized.nutrition.provenance?.labelOrUserEnteredCount, 0);
+  // Non-number string "" and NaN must become null, never 0
+  assert.equal(sanitized.nutrition.macros?.d7.byField.proteinG?.total, null);
+  assert.equal(sanitized.nutrition.macros?.d7.byField.proteinG?.averagePerReported, null);
+  // reportedCount === 0 forces total/averagePerReported to null
+  assert.equal(sanitized.nutrition.macros?.d7.byField.fatG?.total, null);
+  assert.equal(sanitized.nutrition.macros?.d7.byField.fatG?.averagePerReported, null);
+  assert.deepEqual(sanitized.nutrition.macros?.d7.byField.fatG?.sourceCounts, {});
+  // Invalid recovery status defaults safely & array capped at 5
+  assert.equal(sanitized.recovery?.status, 'insufficient_data');
+  assert.equal(sanitized.recovery?.indicators.length, 5);
+
+  // Spoofed sleepDataAvailable: true without sleep object becomes false
+  const noSleepRaw = buildStage12LongitudinalFixture();
+  delete noSleepRaw.sleep;
+  (noSleepRaw.dataQuality as Record<string, unknown>).recordCounts = {
+    meals: 1, workouts: 0, fluids: 0, snapshots: 1, measurements: 0,
+  };
+  const noSleepClean = sanitizeLongitudinalSummary(noSleepRaw);
+  assert.equal(noSleepClean?.dataQuality.sleepDataAvailable, false);
+  assert.equal(noSleepClean?.sleep, undefined);
+
+  // sanitizeTelemetryPayload: extended mealLogs & sleepSummary provenance/bounds
+  const payload = sanitizeTelemetryPayload({
+    ...sampleTelemetry(),
+    mealLogs: [
+      {
+        label: 'Eggs & Oats',
+        portion: '1 bowl',
+        category: 'Breakfast',
+        calories: 400,
+        notes: '',
+        timeHHMM: '08:30',
+        timeSource: 'user_reported',
+        nutritionSource: 'label_reported',
+        nutritionConfidence: 'high',
+        ingredients: ['eggs', 'oats'],
+        macros: { proteinG: 20, sugarG: 0, fatG: -5, carbsG: Number.POSITIVE_INFINITY },
+        macroSources: { proteinG: 'label_reported', fatG: 'label_reported', carbsG: 'label_verified' },
+        foodGroupTags: ['protein', 'grain'],
+      },
+      {
+        label: 'Bad Time Meal',
+        portion: '',
+        category: 'Lunch',
+        calories: 500,
+        notes: '',
+        timeHHMM: '13:00', // missing timeSource
+        nutritionSource: 'label_verified',
+      },
+    ],
+    sleepSummary: {
+      sleepDataAvailable: true,
+      selectedDate: {
+        overnightMin: 420,
+        overnightSessions: 1,
+        napMin: 30,
+        napCount: 1,
+        totalSleepMin: 450,
+        totalTimeInBedMin: 480,
+        efficiencyPct: 93.8,
+        avgQuality: 4,
+        sessions: [
+          {
+            bedtimeHHMM: '23:00',
+            wakeTimeHHMM: '06:30',
+            durationMinutes: 420,
+            timeInBedMinutes: 450,
+            source: 'health_connect',
+            durationSource: 'wearable_measured',
+            isNap: false,
+            qualityRating: 4,
+            stages: { deepMin: 80, remMin: 90, lightMin: 250, awakeMin: -10 },
+          },
+          {
+            // Spoofed manual wearable_measured -> must be dropped
+            bedtimeHHMM: '14:00',
+            wakeTimeHHMM: '14:30',
+            durationMinutes: 30,
+            timeInBedMinutes: 30,
+            source: 'manual',
+            durationSource: 'wearable_measured',
+            isNap: true,
+          },
+        ],
+      },
+      recentOvernight: {
+        d7AvgDurationMin: 420,
+        d7OvernightDays: 4,
+        d7OvernightSessions: 4,
+        d7AvgEfficiencyPct: 93.8,
+        d7AvgBedtimeHHMM: '23:10',
+        d7BedtimeStdMin: 15,
+        d7NapCount: 1,
+        d7TotalNapMin: 30,
+        d7Confidence: 'limited',
+        d30AvgDurationMin: 430,
+        d30OvernightDays: 6,
+      },
+    },
+    longitudinalSummary: buildStage12LongitudinalFixture(),
+  });
+  assert.ok(payload);
+  assert.equal(payload.mealLogs?.[0].timeHHMM, '08:30');
+  assert.deepEqual(payload.mealLogs?.[0].macros, { proteinG: 20, sugarG: 0 });
+  assert.deepEqual(payload.mealLogs?.[0].macroSources, { proteinG: 'label_reported' });
+  assert.equal(payload.mealLogs?.[1].timeHHMM, undefined);
+  assert.equal(payload.mealLogs?.[1].nutritionSource, undefined);
+  assert.equal(payload.sleepSummary?.selectedDate.sessions.length, 1);
+  assert.deepEqual(payload.sleepSummary?.selectedDate.sessions[0].stages, {
+    deepMin: 80,
+    remMin: 90,
+    lightMin: 250,
+  });
+
+  // Formatters & buildTelemetrySlice
+  const lsText = formatLongitudinalSummaryText(payload.longitudinalSummary);
+  assert.match(lsText, /Sleep \(7d\/30d\/90d, overnight only\)/);
+  assert.match(lsText, /Naps \(separate from overnight\)/);
+  assert.match(lsText, /bedtime avg 23:12 ±18m/);
+  assert.match(lsText, /2 measured, 2 user-reported, 2 estimated/);
+  assert.match(lsText, /protein avg 30g\/reported \(4\/6, 66.7% cov/);
+  assert.match(lsText, /sugar avg 0g\/reported/);
+  assert.doesNotMatch(lsText, /sodium avg 0mg/);
+  assert.match(lsText, /Eating timing \(user-reported only/);
+  assert.match(lsText, /Recovery Synthesis \(descriptive, non-diagnostic\): status balanced_pattern/);
+
+  const summaryText = formatTelemetrySummary(payload);
+  assert.match(summaryText, /Sleep Today \(2026-12-22\): overnight 7h \(1s\), naps 30m \(1\)/);
+  assert.match(summaryText, /@08:30/);
+  assert.match(summaryText, /protein 20g\/sugar 0g/);
+
+  const slice = buildTelemetrySlice(payload, 'longitudinal_lifestyle');
+  assert.ok(slice.longitudinalSummary);
+  assert.ok(slice.sleepSummary);
+
+  // Backward compatibility: legacy payload without Stage 12 fields still works
+  const legacyPayload = sanitizeTelemetryPayload(sampleTelemetry());
+  assert.ok(legacyPayload);
+  assert.equal(legacyPayload.sleepSummary, undefined);
+  assert.equal(legacyPayload.longitudinalSummary, undefined);
+  assert.equal('sleepSummary' in buildTelemetrySlice(legacyPayload, 'longitudinal_lifestyle'), false);
+});
+
+test('Stage 12 Step 3: /api/advisor/chat and /api/advisor/analyze handle Stage 12 and malformed longitudinal payloads safely', async () => {
+  const app = createApiApp({
+    aiProvider: buildMockProviderForRoutes('gemini'),
+    authVerifier: { verifyIdToken: async () => ({ uid: 'u1', email_verified: true }) },
+  });
+  const srv = await startTestServer(app);
+  try {
+    const authHeaders = { Authorization: 'Bearer valid' };
+    const goodAnalyze = await postJson(
+      srv.baseUrl,
+      '/api/advisor/analyze',
+      {
+        telemetry: {
+          ...sampleTelemetry(),
+          longitudinalSummary: buildStage12LongitudinalFixture(),
+        },
+      },
+      authHeaders
+    );
+    assert.equal(goodAnalyze.status, 200);
+
+    const badNestedChat = await postJson(
+      srv.baseUrl,
+      '/api/advisor/chat',
+      {
+        telemetry: {
+          ...sampleTelemetry(),
+          sleepSummary: { sleepDataAvailable: true, selectedDate: 'bad', recentOvernight: [] },
+          longitudinalSummary: {
+            nutrition: { windows: null, macros: 'bad', timing: 123, foodGroups: 'nope' },
+            hydration: {},
+            activity: {},
+            screenTime: {},
+            sleep: [],
+            recovery: 'oops',
+            dataQuality: { sleepDataAvailable: true },
+          },
+        },
+        messages: [{ role: 'user', text: 'How has my sleep been?' }],
+        chatScope: 'sanctuary',
+      },
+      authHeaders
+    );
+    assert.equal(badNestedChat.status, 200);
+  } finally {
+    await srv.close();
   }
 });

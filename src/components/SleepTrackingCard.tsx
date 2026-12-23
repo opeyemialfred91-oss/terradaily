@@ -633,15 +633,14 @@ export function SleepTrackingCard({
             </div>
             {selectedDaySummary.count > 0 && (
               <div className="mt-1 text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                Night{' '}
                 {selectedDaySummary.overnightMin > 0
-                  ? `Night ${formatSleepMinutes(selectedDaySummary.overnightMin)}`
-                  : ''}
-                {selectedDaySummary.overnightMin > 0 && selectedDaySummary.napMin > 0
-                  ? ' · '
-                  : ''}
+                  ? formatSleepMinutes(selectedDaySummary.overnightMin)
+                  : '—'}{' '}
+                · Nap{' '}
                 {selectedDaySummary.napMin > 0
-                  ? `Nap ${formatSleepMinutes(selectedDaySummary.napMin)}`
-                  : ''}
+                  ? formatSleepMinutes(selectedDaySummary.napMin)
+                  : '—'}
               </div>
             )}
           </div>
@@ -675,11 +674,15 @@ export function SleepTrackingCard({
             </div>
             <div className="mt-1 text-xs text-[#525F54] dark:text-[#A9B7AA]">
               {recentOvernightStats?.avgBedtimeHHMM
-                ? `Up to 7 latest logged · Avg bedtime ${recentOvernightStats.avgBedtimeHHMM}`
+                ? `Up to 7 latest logged overnight · Avg bedtime ${recentOvernightStats.avgBedtimeHHMM}`
                 : 'Log overnight sleep to see session averages'}
             </div>
           </div>
         </div>
+
+        <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+          Naps count toward your daily sleep total and are excluded from overnight duration and bedtime averages.
+        </p>
 
         {/* Status banner */}
         {(!isOnline || sageAuthState !== 'verified') && (

@@ -398,10 +398,23 @@ export function HealthSensorsView({
     [sleepLogs, snapshot.dateKey]
   );
 
-  const daySleepMin = useMemo(
-    () => daySleepLogs.reduce((sum, l) => sum + l.durationMinutes, 0),
+  const dayOvernightMin = useMemo(
+    () =>
+      daySleepLogs
+        .filter((l) => !l.isNap)
+        .reduce((sum, l) => sum + l.durationMinutes, 0),
     [daySleepLogs]
   );
+
+  const dayNapMin = useMemo(
+    () =>
+      daySleepLogs
+        .filter((l) => l.isNap)
+        .reduce((sum, l) => sum + l.durationMinutes, 0),
+    [daySleepLogs]
+  );
+
+  const daySleepMin = dayOvernightMin + dayNapMin;
 
   const daySleepBedMin = useMemo(
     () => daySleepLogs.reduce((sum, l) => sum + l.timeInBedMinutes, 0),
@@ -435,8 +448,13 @@ export function HealthSensorsView({
         id: 'sleep',
         title: 'Sleep',
         description:
-          'Log overnight sleep or naps, review efficiency, and track bedtime consistency.',
-        statText: daySleepMin > 0 ? formatSleepMinutes(daySleepMin) : 'Log sleep',
+          'Log overnight sleep or naps, review efficiency, and track bedtime consistency. Naps count in daily total, excluded from overnight averages.',
+        statText:
+          daySleepMin > 0
+            ? `${formatSleepMinutes(daySleepMin)} total · Night ${
+                dayOvernightMin > 0 ? formatSleepMinutes(dayOvernightMin) : '—'
+              } · Nap ${dayNapMin > 0 ? formatSleepMinutes(dayNapMin) : '—'}`
+            : 'Log sleep',
         artwork: 'sleep',
         tone: 'indigo',
       },
@@ -1517,15 +1535,26 @@ export function HealthSensorsView({
                     </div>
                     <ArrowUpRight className="w-4 h-4 text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#F2F0E8] shrink-0 transition-colors" />
                   </div>
-                  <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums text-[#284B38] dark:text-[#A8C2AA] border-t border-[#DEDCCF]/70 dark:border-[#24352B] pt-3">
-                    <span>
-                      {daySleepMin > 0 ? formatSleepMinutes(daySleepMin) : 'No sleep logged'}
-                    </span>
-                    <span className="text-[#525F54] dark:text-[#A9B7AA]">
-                      {daySleepBedMin > 0
-                        ? `${formatSleepMinutes(daySleepBedMin)} in bed`
-                        : `${sleepLogs.length} saved`}
-                    </span>
+                  <div className="space-y-1.5 border-t border-[#DEDCCF]/70 dark:border-[#24352B] pt-3">
+                    <div className="flex items-center justify-between gap-2 text-xs font-mono tabular-nums text-[#284B38] dark:text-[#A8C2AA]">
+                      <span>
+                        {daySleepMin > 0
+                          ? `Total ${formatSleepMinutes(daySleepMin)}`
+                          : 'No sleep logged'}
+                      </span>
+                      <span className="text-[#525F54] dark:text-[#A9B7AA]">
+                        {daySleepBedMin > 0
+                          ? `${formatSleepMinutes(daySleepBedMin)} in bed`
+                          : `${sleepLogs.length} saved`}
+                      </span>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
+                      <span className="font-mono tabular-nums">
+                        Night {dayOvernightMin > 0 ? formatSleepMinutes(dayOvernightMin) : '—'} · Nap{' '}
+                        {dayNapMin > 0 ? formatSleepMinutes(dayNapMin) : '—'}
+                      </span>
+                      <span>Naps excluded from overnight avg</span>
+                    </div>
                   </div>
                 </button>
               </div>

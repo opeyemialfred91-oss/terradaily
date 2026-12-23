@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Award, Download, TrendingUp } from 'lucide-react';
+import { Award, Download, Droplets, Moon, TrendingUp, Utensils } from 'lucide-react';
 import {
   formatDataSize,
   formatDateShort,
@@ -7,18 +7,61 @@ import {
   formatDuration,
   formatHourLabel,
 } from '../lib/formatters';
+import { MACRO_FIELD_KEYS, validateCalorieLogNutrition } from '../lib/foodNutritionUtils';
+import type { LongitudinalLifestyleSummary } from '../lib/longitudinalProfile';
+import { formatSleepMinutes } from '../lib/sleepFormUtils';
+import { computeSleepEfficiencyPct, validateSleepLog } from '../lib/sleepUtils';
 import {
   AppDailyUsage,
+  CalorieLog,
   DailySnapshot,
+  MacroFieldKey,
+  SleepLog,
   UserSettings,
+  WaterLog,
 } from '../types/telemetry';
 import { AppLogo } from './AppLogo';
+
+const MACRO_LABELS: Record<MacroFieldKey, { label: string; unit: string }> = {
+  proteinG: { label: 'Protein', unit: 'g' },
+  carbsG: { label: 'Carbs', unit: 'g' },
+  fatG: { label: 'Fat', unit: 'g' },
+  fiberG: { label: 'Fiber', unit: 'g' },
+  sugarG: { label: 'Sugar', unit: 'g' },
+  sodiumMg: { label: 'Sodium', unit: 'mg' },
+};
+
+const RECOVERY_STATUS_LABELS: Record<string, string> = {
+  balanced_pattern: 'Balanced pattern',
+  attention_pattern: 'Needs gentle attention',
+  limited_observation: 'Limited observation',
+  insufficient_data: 'No data',
+};
+
+function formatConfidenceLabel(conf?: string): string {
+  if (conf === 'consistent') return 'Consistent coverage';
+  if (conf === 'limited') return 'Limited coverage';
+  return 'Insufficient data';
+}
+
+function csvCell(value: string | number | null | undefined): string {
+  if (value === null || value === undefined) return '';
+  const str = String(value);
+  if (/[",\n\r]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
 
 interface WeeklyReportViewProps {
   dateKeys: string[];
   snapshots: Record<string, DailySnapshot>;
   appUsagesByDate: Record<string, AppDailyUsage[]>;
   settings: UserSettings;
+  calorieLogs?: CalorieLog[];
+  waterLogs?: WaterLog[];
+  sleepLogs?: SleepLog[];
+  longitudinalSummary?: LongitudinalLifestyleSummary;
 }
 
 export function WeeklyReportView({
@@ -26,6 +69,10 @@ export function WeeklyReportView({
   snapshots,
   appUsagesByDate,
   settings,
+  calorieLogs = [],
+  waterLogs = [],
+  sleepLogs = [],
+  longitudinalSummary,
 }: WeeklyReportViewProps) {
   const weeklyData = useMemo(() => {
     const days = dateKeys.map((dk) => snapshots[dk]).filter(Boolean);
@@ -138,6 +185,108 @@ export function WeeklyReportView({
     ...weeklyData.days.map((d) => d.totalMobileDataMb)
   );
 
+  // Per-day lifestyle breakdown (used for CSV/JSON export without re-running full longitudinal synthesis)
+  const dailyLifestyle = useMemo(() => {
+    const validSleepByDate = new Map<string, SleepLog[]>();
+    const seenSleepIds = new Set<string>();
+    for (const s of sleepLogs) {
+      if (!s || !validateSleepLog(s).valid || seenSleepIds.has(s.sleepId)) continue;
+      seenSleepIds.add(s.sleepId);
+      const list = validSleepByDate.get(s.dateKey) ?? [];
+      list.push(s);
+      validSleepByDate.set(s.dateKey, list);
+    }
+
+    const calByDate = new Map<string, CalorieLog[]>();
+    for (const c of calorieLogs) {
+      if (!c) continue;
+      const list = calByDate.get(c.dateKey) ?? [];
+      list.push(c);
+      calByDate.set(c.dateKey, list);
+    }
+
+    const waterByDate = new Map<string, WaterLog[]>();
+    for (const w of waterLogs) {
+      if (!w) continue;
+      const list = waterByDate.get(w.dateKey) ?? [];
+      list.push(w);
+      waterByDate.set(w.dateKey, list);
+    }
+
+    const sleep7 = longitudinalSummary?.sleep?.windows.d7;
+    const recoveryStatus = longitudinalSummary?.recovery?.status ?? 'insufficient_data';
+
+    return dateKeys.map((dk) => {
+      const sLogs = validSleepByDate.get(dk) ?? [];
+      const overnight = sLogs.filter((l) => !l.isNap);
+      const naps = sLogs.filter((l) => l.isNap);
+      const overnightMin = overnight.reduce((sum, l) => sum + l.durationMinutes, 0);
+      const napMin = naps.reduce((sum, l) => sum + l.durationMinutes, 0);
+      const totalSleepMin = overnightMin + napMin;
+      const totalBedMin = sLogs.reduce((sum, l) => sum + l.timeInBedMinutes, 0);
+      const effPct =
+        totalBedMin > 0 ? computeSleepEfficiencyPct(totalSleepMin, totalBedMin) : null;
+      const qualityVals = sLogs
+        .map((l) => l.qualityRating)
+        .filter((q): q is number => typeof q === 'number' && Number.isFinite(q));
+      const sleepQualityAvg =
+        qualityVals.length > 0
+          ? Math.round((qualityVals.reduce((a, b) => a + b, 0) / qualityVals.length) * 10) / 10
+          : null;
+      const sleepProvParts = Array.from(new Set(sLogs.map((l) => l.durationSource)));
+
+      const cLogs = (calByDate.get(dk) ?? []).filter((l) => l.entryType === 'intake');
+      const intakeKcal = cLogs.reduce((sum, l) => sum + l.calories, 0);
+      let macrosReportedMeals = 0;
+      const nutrProvSet = new Set<string>();
+      for (const m of cLogs) {
+        if (!validateCalorieLogNutrition(m).valid) continue;
+        if (m.macros && Object.keys(m.macros).length > 0) macrosReportedMeals += 1;
+        if (m.nutritionSource) nutrProvSet.add(m.nutritionSource);
+      }
+
+      const wLogs = waterByDate.get(dk) ?? [];
+      const hydrationRawMl = wLogs.reduce((sum, l) => sum + l.amountMl, 0);
+
+      return {
+        dateKey: dk,
+        overnightSleepMin: sLogs.length > 0 ? overnightMin : null,
+        overnightSessions: overnight.length,
+        napSleepMin: sLogs.length > 0 ? napMin : null,
+        napCount: naps.length,
+        totalSleepMin: sLogs.length > 0 ? totalSleepMin : null,
+        sleepEfficiencyPct: effPct,
+        sleepQualityAvg,
+        sleepConfidence: sleep7?.confidence ?? (sLogs.length > 0 ? 'limited' : 'insufficient'),
+        sleepProvenance: sleepProvParts.join('|'),
+        intakeKcal: cLogs.length > 0 ? intakeKcal : null,
+        mealCount: cLogs.length,
+        macrosReportedMeals,
+        nutritionProvenance: Array.from(nutrProvSet).join('|'),
+        hydrationRawMl: wLogs.length > 0 ? hydrationRawMl : null,
+        hydrationLogCount: wLogs.length,
+        recoveryStatus,
+      };
+    });
+  }, [dateKeys, sleepLogs, calorieLogs, waterLogs, longitudinalSummary]);
+
+  const lifestyleByDate = useMemo(
+    () => new Map(dailyLifestyle.map((row) => [row.dateKey, row])),
+    [dailyLifestyle]
+  );
+
+  const sleep7 = longitudinalSummary?.sleep?.windows.d7;
+  const sleepMeta = longitudinalSummary?.sleep;
+  const sleepAvailable = Boolean(longitudinalSummary?.dataQuality.sleepDataAvailable && sleep7);
+  const recovery = longitudinalSummary?.recovery;
+  const macros7 = longitudinalSummary?.nutrition.macros?.d7;
+  const mealTiming = longitudinalSummary?.nutrition.timing;
+  const foodGroups = longitudinalSummary?.nutrition.foodGroups ?? [];
+  const topIngredients = longitudinalSummary?.nutrition.topIngredients ?? [];
+  const nutrProv = longitudinalSummary?.nutrition.provenance;
+  const hyd7 = longitudinalSummary?.hydration.windows.d7;
+  const fluidMix = longitudinalSummary?.hydration.fluidMix ?? [];
+
   const handleExportReport = (format: 'json' | 'csv') => {
     const startKey = dateKeys[0] ?? 'week';
     const endKey = dateKeys[dateKeys.length - 1] ?? 'end';
@@ -162,6 +311,51 @@ export function WeeklyReportView({
             stepGoalDaysAchieved: weeklyData.stepGoalDays,
           },
           dailyBreakdown: weeklyData.days,
+          lifestyleInsights: {
+            sleepSummary: sleepAvailable && sleep7 && sleepMeta
+              ? {
+                  window: 'd7',
+                  avgOvernightMin: sleep7.avgDurationMin,
+                  overnightDays: sleep7.overnightDays,
+                  overnightSessions: sleep7.overnightSessions,
+                  avgEfficiencyPct: sleep7.avgEfficiencyPct,
+                  avgQuality: sleep7.avgQuality,
+                  qualityCount: sleep7.qualityCount,
+                  avgBedtimeHHMM: sleep7.avgBedtimeHHMM,
+                  bedtimeStdMin: sleep7.bedtimeStdMin,
+                  napCount: sleep7.napCount,
+                  totalNapMin: sleep7.totalNapMin,
+                  avgNapMin: sleep7.avgNapMin,
+                  confidence: sleep7.confidence,
+                  provenance: {
+                    measuredSessions: sleepMeta.measuredSessions,
+                    userReportedSessions: sleepMeta.userReportedSessions,
+                    estimatedSessions: sleepMeta.estimatedSessions,
+                    durationSourceTotals: sleepMeta.durationSourceTotals,
+                  },
+                }
+              : null,
+            recoverySummary: recovery ?? null,
+            nutritionSummary: longitudinalSummary
+              ? {
+                  d7: longitudinalSummary.nutrition.windows.d7,
+                  macrosD7: macros7 ?? null,
+                  timing: mealTiming ?? null,
+                  foodGroups,
+                  topIngredients,
+                  provenance: nutrProv ?? null,
+                }
+              : null,
+            hydrationSummary: longitudinalSummary
+              ? {
+                  d7: longitudinalSummary.hydration.windows.d7,
+                  fluidMix,
+                  baselineDirection: longitudinalSummary.hydration.baseline.direction,
+                }
+              : null,
+            dataQuality: longitudinalSummary?.dataQuality ?? null,
+          },
+          dailyLifestyleBreakdown: dailyLifestyle,
         },
         null,
         2
@@ -169,11 +363,38 @@ export function WeeklyReportView({
     } else {
       mime = 'text/csv';
       const header =
-        'dateKey,steps,distanceKm,activeMinutes,caloriesKcal,screenMinutes,mobileDataMb,wifiDataMb';
-      const rows = weeklyData.days.map(
-        (d) =>
-          `${d.dateKey},${d.totalSteps},${d.distanceKm},${d.activeMinutes},${d.caloriesKcal},${d.totalScreenMinutes},${d.totalMobileDataMb},${d.totalWifiDataMb}`
-      );
+        'dateKey,steps,distanceKm,activeMinutes,caloriesKcal,screenMinutes,mobileDataMb,wifiDataMb,overnightSleepMin,overnightSessions,napSleepMin,napCount,totalSleepMin,sleepEfficiencyPct,sleepQualityAvg,sleepConfidence,sleepProvenance,intakeKcal,mealCount,macrosReportedMeals,nutritionProvenance,hydrationRawMl,hydrationLogCount,recoveryStatus';
+      const rows = weeklyData.days.map((d) => {
+        const life = lifestyleByDate.get(d.dateKey);
+        return [
+          d.dateKey,
+          d.totalSteps,
+          d.distanceKm,
+          d.activeMinutes,
+          d.caloriesKcal,
+          d.totalScreenMinutes,
+          d.totalMobileDataMb,
+          d.totalWifiDataMb,
+          life?.overnightSleepMin ?? null,
+          life?.overnightSessions ?? 0,
+          life?.napSleepMin ?? null,
+          life?.napCount ?? 0,
+          life?.totalSleepMin ?? null,
+          life?.sleepEfficiencyPct ?? null,
+          life?.sleepQualityAvg ?? null,
+          life?.sleepConfidence ?? 'insufficient',
+          life?.sleepProvenance ?? '',
+          life?.intakeKcal ?? null,
+          life?.mealCount ?? 0,
+          life?.macrosReportedMeals ?? 0,
+          life?.nutritionProvenance ?? '',
+          life?.hydrationRawMl ?? null,
+          life?.hydrationLogCount ?? 0,
+          life?.recoveryStatus ?? 'insufficient_data',
+        ]
+          .map(csvCell)
+          .join(',');
+      });
       content = [header, ...rows].join('\n');
     }
 
@@ -585,6 +806,317 @@ export function WeeklyReportView({
           </div>
         </section>
       </div>
+
+      {/* Sleep & Recovery + Nutrition + Hydration (Stage 12 Phase 3) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <section className="lg:col-span-6 rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#DEDCCF] dark:border-[#24352B]">
+            <div className="flex items-center gap-2 min-w-0">
+              <Moon
+                className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA] shrink-0"
+                aria-hidden="true"
+              />
+              <h2 className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8]">
+                Sleep &amp; Recovery
+              </h2>
+            </div>
+            <span className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
+              {sleepAvailable && sleep7
+                ? `${formatConfidenceLabel(sleep7.confidence)} · ${sleep7.overnightDays}/7d`
+                : 'No data'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
+              <div className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
+                Avg overnight sleep (7d)
+              </div>
+              <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                {sleepAvailable && sleep7 && sleep7.avgDurationMin !== null
+                  ? formatSleepMinutes(sleep7.avgDurationMin)
+                  : '—'}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
+                {sleepAvailable && sleep7 && sleep7.overnightSessions > 0
+                  ? `${sleep7.overnightSessions} overnight session${
+                      sleep7.overnightSessions === 1 ? '' : 's'
+                    }`
+                  : 'No overnight logs'}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
+              <div className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
+                Naps total (separate)
+              </div>
+              <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                {sleepAvailable && sleep7
+                  ? sleep7.napCount > 0
+                    ? formatSleepMinutes(sleep7.totalNapMin)
+                    : '—'
+                  : '—'}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
+                {sleepAvailable && sleep7 && sleep7.napCount > 0
+                  ? `${sleep7.napCount} nap${sleep7.napCount === 1 ? '' : 's'} · excl. from avg`
+                  : 'Excluded from overnight avg'}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
+              <div className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
+                Bedtime consistency
+              </div>
+              <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                {sleepAvailable && sleep7?.avgBedtimeHHMM
+                  ? sleep7.avgBedtimeHHMM
+                  : '—'}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#525F54] dark:text-[#A9B7AA] tabular-nums">
+                {sleepAvailable && sleep7 && sleep7.bedtimeStdMin !== null
+                  ? `±${sleep7.bedtimeStdMin} min spread`
+                  : 'Needs more overnight logs'}
+              </div>
+            </div>
+
+            <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
+              <div className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
+                Efficiency &amp; quality
+              </div>
+              <div className="mt-1 font-mono tabular-nums text-lg font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                {sleepAvailable && sleep7 && sleep7.avgEfficiencyPct !== null
+                  ? `${sleep7.avgEfficiencyPct}%`
+                  : '—'}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#525F54] dark:text-[#A9B7AA] tabular-nums">
+                {sleepAvailable && sleep7 && sleep7.avgQuality !== null
+                  ? `Quality ${sleep7.avgQuality}/5 (${sleep7.qualityCount})`
+                  : 'Quality: —'}
+              </div>
+            </div>
+          </div>
+
+          {sleepAvailable && sleepMeta && (
+            <p className="text-[11px] text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
+              Provenance: {sleepMeta.measuredSessions} measured · {sleepMeta.userReportedSessions}{' '}
+              user-reported · {sleepMeta.estimatedSessions} estimated.
+            </p>
+          )}
+
+          <div className="pt-3 border-t border-[#DEDCCF]/80 dark:border-[#24352B] space-y-1.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                Recovery observation
+              </span>
+              <span className="text-[#284B38] dark:text-[#A8C2AA] font-medium">
+                {recovery ? RECOVERY_STATUS_LABELS[recovery.status] ?? 'No data' : 'No data'}
+              </span>
+            </div>
+            {recovery && recovery.indicators.length > 0 ? (
+              <ul className="space-y-1 text-xs text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
+                {recovery.indicators.slice(0, 3).map((item, idx) => (
+                  <li key={idx}>• {item}</li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                No data — log more sleep, hydration, and activity days to surface descriptive patterns.
+              </p>
+            )}
+            {recovery && recovery.limitations.length > 0 && (
+              <p className="text-[11px] text-[#7E622B] dark:text-[#DBC189]">
+                {recovery.limitations[0]}
+              </p>
+            )}
+          </div>
+        </section>
+
+        <section className="lg:col-span-6 rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6 space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-2 pb-3 border-b border-[#DEDCCF] dark:border-[#24352B]">
+            <div className="flex items-center gap-2 min-w-0">
+              <Utensils
+                className="w-4 h-4 text-[#7E622B] dark:text-[#DBC189] shrink-0"
+                aria-hidden="true"
+              />
+              <h2 className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8]">
+                Nutrition Insights
+              </h2>
+            </div>
+            <span className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
+              {macros7
+                ? `${macros7.logsWithAnyMacro}/${macros7.intakeLogCount} meals with macros`
+                : 'No data'}
+            </span>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+            {MACRO_FIELD_KEYS.map((key) => {
+              const entry = macros7?.byField[key];
+              const meta = MACRO_LABELS[key];
+              const hasReported = Boolean(
+                entry && entry.reportedCount > 0 && entry.averagePerReported !== null
+              );
+              return (
+                <div
+                  key={key}
+                  className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3"
+                >
+                  <div className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
+                    {meta.label}
+                  </div>
+                  <div className="mt-1 font-mono tabular-nums text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                    {hasReported && entry
+                      ? `${entry.averagePerReported}${meta.unit} avg`
+                      : '—'}
+                  </div>
+                  <div className="mt-0.5 text-[10px] text-[#525F54] dark:text-[#A9B7AA] tabular-nums">
+                    {hasReported && entry
+                      ? `${entry.total}${meta.unit} · ${entry.reportedCount}/${macros7?.intakeLogCount ?? 0} (${entry.coveragePct}%)`
+                      : 'No data'}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#DEDCCF]/80 dark:border-[#24352B] text-xs">
+            <div className="space-y-1">
+              <div className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                User-reported meal timing
+              </div>
+              <p className="text-[#525F54] dark:text-[#A9B7AA] tabular-nums">
+                {mealTiming && mealTiming.actualTimedMeals > 0
+                  ? `${mealTiming.avgFirstMealHHMM ?? '—'} – ${
+                      mealTiming.avgLastMealHHMM ?? '—'
+                    }${
+                      mealTiming.avgEatingSpanMin !== null
+                        ? ` (${formatDuration(mealTiming.avgEatingSpanMin)} span, ${
+                            mealTiming.timedSpanDays
+                          }d)`
+                        : ''
+                    }`
+                  : 'No data (estimated/logged times excluded)'}
+              </p>
+              {mealTiming && (
+                <p className="text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
+                  {mealTiming.actualTimedMeals} reported · {mealTiming.estimatedOrLoggedOnlyMeals}{' '}
+                  estimated/logged · {mealTiming.untimedMeals} untimed
+                </p>
+              )}
+            </div>
+
+            <div className="space-y-1">
+              <div className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                Source provenance
+              </div>
+              <p className="text-[#525F54] dark:text-[#A9B7AA]">
+                {nutrProv
+                  ? `${nutrProv.labelOrUserEnteredCount} label/user-entered · ${nutrProv.estimatedCount} estimated · ${nutrProv.unspecifiedCount} unspecified`
+                  : 'No data'}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-[#DEDCCF]/80 dark:border-[#24352B] text-xs">
+            <div className="space-y-1">
+              <div className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                Food groups
+              </div>
+              <p className="text-[#525F54] dark:text-[#A9B7AA]">
+                {foodGroups.length > 0
+                  ? foodGroups
+                      .slice(0, 5)
+                      .map((g) => `${g.tag} (${g.count}x, ${g.sharePct}%)`)
+                      .join(', ')
+                  : 'No data'}
+              </p>
+            </div>
+            <div className="space-y-1">
+              <div className="font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                Frequent ingredients
+              </div>
+              <p className="text-[#525F54] dark:text-[#A9B7AA]">
+                {topIngredients.length > 0
+                  ? topIngredients
+                      .slice(0, 6)
+                      .map((i) => `${i.name} (${i.count}x)`)
+                      .join(', ')
+                  : 'No data'}
+              </p>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      {/* Compact 7-day Hydration Summary */}
+      <section className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#132018] p-5 sm:p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#DEDCCF] dark:border-[#24352B]">
+          <div className="flex items-center gap-2">
+            <Droplets
+              className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA] shrink-0"
+              aria-hidden="true"
+            />
+            <h2 className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8]">
+              Hydration Summary (7d)
+            </h2>
+          </div>
+          <span className="text-[11px] font-medium text-[#525F54] dark:text-[#A9B7AA]">
+            {hyd7 ? `${formatConfidenceLabel(hyd7.confidence)} · ${hyd7.loggedDays}/7d` : 'No data'}
+          </span>
+        </div>
+        {hyd7 && hyd7.loggedDays > 0 ? (
+          <div className="mt-4 grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+            <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
+              <div className="text-[11px] text-[#525F54] dark:text-[#A9B7AA]">Avg effective</div>
+              <div className="mt-1 font-mono tabular-nums text-base font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                {hyd7.avgEffectiveMl !== null
+                  ? `${(hyd7.avgEffectiveMl / 1000).toFixed(2)} L`
+                  : '—'}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#525F54] dark:text-[#A9B7AA] tabular-nums">
+                Raw {hyd7.avgRawMl !== null ? `${(hyd7.avgRawMl / 1000).toFixed(2)} L` : '—'}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
+              <div className="text-[11px] text-[#525F54] dark:text-[#A9B7AA]">Goal consistency</div>
+              <div className="mt-1 font-mono tabular-nums text-base font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                {hyd7.goalPct !== null ? `${hyd7.goalPct}%` : '—'}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#525F54] dark:text-[#A9B7AA] tabular-nums">
+                {hyd7.goalMetDays}/{hyd7.loggedDays} logged days
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
+              <div className="text-[11px] text-[#525F54] dark:text-[#A9B7AA]">Longest dry gap</div>
+              <div className="mt-1 font-mono tabular-nums text-base font-semibold text-[#343B35] dark:text-[#F2F0E8]">
+                {hyd7.maxDryGapMin !== null ? formatDuration(hyd7.maxDryGapMin) : '—'}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
+                {hyd7.timedGapDays} timed day{hyd7.timedGapDays === 1 ? '' : 's'}
+              </div>
+            </div>
+            <div className="rounded-xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611] p-3.5">
+              <div className="text-[11px] text-[#525F54] dark:text-[#A9B7AA]">Top fluid mix</div>
+              <div className="mt-1 text-xs font-medium text-[#343B35] dark:text-[#F2F0E8] leading-snug">
+                {fluidMix.length > 0
+                  ? fluidMix
+                      .slice(0, 2)
+                      .map((f) => `${f.title} ${f.sharePct}%`)
+                      .join(', ')
+                  : '—'}
+              </div>
+              <div className="mt-0.5 text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
+                Sugary {hyd7.sugaryCount} · Caffeine {hyd7.caffeineCount} · Alcohol {hyd7.alcoholCount}
+              </div>
+            </div>
+          </div>
+        ) : (
+          <p className="mt-3 text-xs text-[#525F54] dark:text-[#A9B7AA]">
+            No data — log drinks across the week to populate hydration averages and fluid mix.
+          </p>
+        )}
+      </section>
     </div>
   );
 }

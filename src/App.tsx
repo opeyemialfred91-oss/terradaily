@@ -4373,6 +4373,7 @@ function DashboardShell() {
       appUsages: activeApps,
       calorieLogs,
       waterLogs,
+      sleepLogs,
       measurementLogs,
       plannerTasks,
       longTermGoals,
@@ -4397,6 +4398,7 @@ function DashboardShell() {
     activeApps,
     calorieLogs,
     waterLogs,
+    sleepLogs,
     measurementLogs,
     plannerTasks,
     longTermGoals,
@@ -6077,6 +6079,10 @@ function DashboardShell() {
             snapshots={snapshots}
             appUsagesByDate={appUsagesByDate}
             settings={settings}
+            calorieLogs={calorieLogs}
+            waterLogs={waterLogs}
+            sleepLogs={sleepLogs}
+            longitudinalSummary={advisorTelemetry.longitudinalSummary}
           />
         )}
 

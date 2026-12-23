@@ -5,6 +5,8 @@ import {
 } from './fluidClassification';
 import { getSilentMealTimingNotes } from './silentMealTiming';
 import { buildLongitudinalLifestyleSummary } from './longitudinalProfile';
+import { validateCalorieLogNutrition } from './foodNutritionUtils';
+import { computeSleepEfficiencyPct, validateSleepLog } from './sleepUtils';
 import {
   AppDailyUsage,
   CalorieLog,
@@ -15,12 +17,22 @@ import {
   PlannerTask,
   SavedSageReport,
   SensorLiveMetrics,
+  SleepLog,
   SyncStatusState,
   UserSettings,
   WaterLog,
   WeatherForecast,
   WellnessProfile,
 } from '../types/telemetry';
+
+function formatSleepHrsMin(minutes: number): string {
+  const rounded = Math.max(0, Math.round(minutes));
+  const hrs = Math.floor(rounded / 60);
+  const mins = rounded % 60;
+  if (hrs === 0) return `${mins}m`;
+  if (mins === 0) return `${hrs}h`;
+  return `${hrs}h ${mins}m`;
+}
 
 export function computeHealthAdvisorTelemetry(params: {
   preferredName: string;
@@ -30,6 +42,7 @@ export function computeHealthAdvisorTelemetry(params: {
   appUsages: AppDailyUsage[];
   calorieLogs: CalorieLog[];
   waterLogs?: WaterLog[];
+  sleepLogs?: SleepLog[];
   measurementLogs?: MeasurementLog[];
   plannerTasks?: PlannerTask[];
   longTermGoals?: LongTermGoal[];
@@ -52,6 +65,7 @@ export function computeHealthAdvisorTelemetry(params: {
     appUsages,
     calorieLogs,
     waterLogs = [],
+    sleepLogs = [],
     measurementLogs = [],
     plannerTasks = [],
     longTermGoals = [],
@@ -268,16 +282,167 @@ export function computeHealthAdvisorTelemetry(params: {
     flaggedMetrics.push('A high amount of caffeine today — pair with water');
   }
 
+  const longitudinalSummary = buildLongitudinalLifestyleSummary({
+    referenceDateKey: snapshot.dateKey,
+    allSnapshots,
+    calorieLogs,
+    waterLogs,
+    sleepLogs,
+    measurementLogs,
+    settings,
+  });
+
+  const slp7 = longitudinalSummary.sleep?.windows.d7;
+  const slp30 = longitudinalSummary.sleep?.windows.d30;
+  const scr7 = longitudinalSummary.screenTime.windows.d7;
+
+  if (
+    slp7 &&
+    slp7.confidence !== 'insufficient' &&
+    slp7.avgDurationMin !== null &&
+    slp7.avgDurationMin < 360
+  ) {
+    flaggedMetrics.push(
+      `Short recent overnight sleep average (${formatSleepHrsMin(
+        slp7.avgDurationMin
+      )} across ${slp7.overnightSessions} logged night${
+        slp7.overnightSessions === 1 ? '' : 's'
+      } in 7d)`
+    );
+  }
+
+  if (
+    slp7 &&
+    slp7.confidence !== 'insufficient' &&
+    slp7.avgDurationMin !== null &&
+    slp7.avgDurationMin < 420 &&
+    scr7.hourlyDays >= 3 &&
+    scr7.lateUsageDays !== null &&
+    scr7.lateUsageDays >= 2
+  ) {
+    flaggedMetrics.push(
+      `Late-night screen activity (${scr7.lateUsageDays}/${scr7.hourlyDays} tracked days) observed alongside shorter 7d overnight sleep (${formatSleepHrsMin(
+        slp7.avgDurationMin
+      )} avg across ${slp7.overnightSessions} night${
+        slp7.overnightSessions === 1 ? '' : 's'
+      })`
+    );
+  }
+
+  let sleepSummary: HealthAdvisorTelemetry['sleepSummary'];
+  if (longitudinalSummary.dataQuality.sleepDataAvailable) {
+    const seenSleepIds = new Set<string>();
+    const daySleepLogs: SleepLog[] = [];
+    for (const entry of sleepLogs) {
+      if (!entry || typeof entry !== 'object') continue;
+      if (entry.dateKey !== snapshot.dateKey) continue;
+      if (!validateSleepLog(entry).valid) continue;
+      if (seenSleepIds.has(entry.sleepId)) continue;
+      seenSleepIds.add(entry.sleepId);
+      daySleepLogs.push(entry);
+    }
+
+    const dayOvernight = daySleepLogs.filter((l) => !l.isNap);
+    const dayNaps = daySleepLogs.filter((l) => l.isNap);
+    const overnightMin = dayOvernight.reduce((sum, l) => sum + l.durationMinutes, 0);
+    const napMin = dayNaps.reduce((sum, l) => sum + l.durationMinutes, 0);
+    const totalSleepMin = overnightMin + napMin;
+    const totalTimeInBedMin = daySleepLogs.reduce(
+      (sum, l) => sum + l.timeInBedMinutes,
+      0
+    );
+    const efficiencyPct =
+      totalTimeInBedMin > 0
+        ? computeSleepEfficiencyPct(totalSleepMin, totalTimeInBedMin)
+        : null;
+    const qualityVals = daySleepLogs
+      .map((l) => l.qualityRating)
+      .filter((q): q is number => typeof q === 'number' && Number.isFinite(q));
+    const avgQuality =
+      qualityVals.length > 0
+        ? Math.round((qualityVals.reduce((s, q) => s + q, 0) / qualityVals.length) * 10) / 10
+        : null;
+
+    sleepSummary = {
+      selectedDate: {
+        overnightMin,
+        overnightSessions: dayOvernight.length,
+        napMin,
+        napCount: dayNaps.length,
+        totalSleepMin,
+        totalTimeInBedMin,
+        efficiencyPct,
+        avgQuality,
+        sessions: daySleepLogs.slice(0, 10).map((l) => ({
+          bedtimeHHMM: l.bedtimeHHMM,
+          wakeTimeHHMM: l.wakeTimeHHMM,
+          durationMinutes: l.durationMinutes,
+          timeInBedMinutes: l.timeInBedMinutes,
+          durationSource: l.durationSource,
+          source: l.source,
+          isNap: Boolean(l.isNap),
+          ...(typeof l.qualityRating === 'number'
+            ? { qualityRating: l.qualityRating }
+            : {}),
+          ...(typeof l.awakeningsCount === 'number'
+            ? { awakeningsCount: l.awakeningsCount }
+            : {}),
+          ...(l.stages && Object.keys(l.stages).length > 0
+            ? { stages: l.stages }
+            : {}),
+        })),
+      },
+      recentOvernight: {
+        d7AvgDurationMin: slp7?.avgDurationMin ?? null,
+        d7OvernightDays: slp7?.overnightDays ?? 0,
+        d7OvernightSessions: slp7?.overnightSessions ?? 0,
+        d7AvgEfficiencyPct: slp7?.avgEfficiencyPct ?? null,
+        d7AvgBedtimeHHMM: slp7?.avgBedtimeHHMM ?? null,
+        d7BedtimeStdMin: slp7?.bedtimeStdMin ?? null,
+        d7NapCount: slp7?.napCount ?? 0,
+        d7TotalNapMin: slp7?.totalNapMin ?? 0,
+        d7Confidence: slp7?.confidence ?? 'insufficient',
+        d30AvgDurationMin: slp30?.avgDurationMin ?? null,
+        d30OvernightDays: slp30?.overnightDays ?? 0,
+      },
+      sleepDataAvailable: true,
+    };
+  }
+
   const mealLogs = dayLogs
     .filter((l) => l.entryType === 'intake')
     .slice(0, 20)
-    .map((l) => ({
-      label: l.label,
-      portion: l.portion ?? '',
-      category: l.category,
-      calories: l.calories,
-      notes: l.notes ?? '',
-    }));
+    .map((l) => {
+      const stage12Valid = validateCalorieLogNutrition(l).valid;
+      return {
+        label: l.label,
+        portion: l.portion ?? '',
+        category: l.category,
+        calories: l.calories,
+        notes: l.notes ?? '',
+        ...(stage12Valid && l.timeHHMM && l.timeSource
+          ? { timeHHMM: l.timeHHMM, timeSource: l.timeSource }
+          : {}),
+        ...(stage12Valid && l.nutritionSource
+          ? { nutritionSource: l.nutritionSource }
+          : {}),
+        ...(stage12Valid && l.nutritionConfidence
+          ? { nutritionConfidence: l.nutritionConfidence }
+          : {}),
+        ...(stage12Valid && l.ingredients && l.ingredients.length > 0
+          ? { ingredients: l.ingredients }
+          : {}),
+        ...(stage12Valid && l.macros && Object.keys(l.macros).length > 0
+          ? { macros: l.macros }
+          : {}),
+        ...(stage12Valid && l.macroSources && Object.keys(l.macroSources).length > 0
+          ? { macroSources: l.macroSources }
+          : {}),
+        ...(stage12Valid && l.foodGroupTags && l.foodGroupTags.length > 0
+          ? { foodGroupTags: l.foodGroupTags }
+          : {}),
+      };
+    });
 
   const workoutLogs = dayLogs
     .filter((l) => l.entryType === 'burn')
@@ -464,14 +629,8 @@ export function computeHealthAdvisorTelemetry(params: {
       hour12: true,
     }),
     silentMealTimingNotes: getSilentMealTimingNotes(snapshot.dateKey),
-    longitudinalSummary: buildLongitudinalLifestyleSummary({
-      referenceDateKey: snapshot.dateKey,
-      allSnapshots,
-      calorieLogs,
-      waterLogs,
-      measurementLogs,
-      settings,
-    }),
+    ...(sleepSummary ? { sleepSummary } : {}),
+    longitudinalSummary,
   };
 }
 

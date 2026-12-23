@@ -1,5 +1,8 @@
 import { FluidCategoryId } from '../lib/fluidClassification';
-import type { LongitudinalLifestyleSummary } from '../lib/longitudinalProfile';
+import type {
+  LongitudinalLifestyleSummary,
+  TrendConfidence,
+} from '../lib/longitudinalProfile';
 
 export type AppCategory =
   | 'Social'
@@ -394,12 +397,58 @@ export interface HealthAdvisorTelemetry {
   birthday?: string;
   weatherCity?: string;
   weatherSummary?: string;
+  sleepSummary?: {
+    selectedDate: {
+      overnightMin: number;
+      overnightSessions: number;
+      napMin: number;
+      napCount: number;
+      totalSleepMin: number;
+      totalTimeInBedMin: number;
+      efficiencyPct: number | null;
+      avgQuality: number | null;
+      sessions: {
+        bedtimeHHMM: string;
+        wakeTimeHHMM: string;
+        durationMinutes: number;
+        timeInBedMinutes: number;
+        durationSource: SleepDurationSource;
+        source: SleepSource;
+        isNap: boolean;
+        qualityRating?: number;
+        awakeningsCount?: number;
+        stages?: SleepStages;
+      }[];
+    };
+    recentOvernight: {
+      d7AvgDurationMin: number | null;
+      d7OvernightDays: number;
+      d7OvernightSessions: number;
+      d7AvgEfficiencyPct: number | null;
+      d7AvgBedtimeHHMM: string | null;
+      d7BedtimeStdMin: number | null;
+      d7NapCount: number;
+      d7TotalNapMin: number;
+      d7Confidence: TrendConfidence;
+      d30AvgDurationMin: number | null;
+      d30OvernightDays: number;
+    };
+    sleepDataAvailable: boolean;
+  };
   mealLogs?: {
     label: string;
     portion: string;
     category: string;
     calories: number;
     notes: string;
+    timeHHMM?: string;
+    timeSource?: MealTimeSource;
+    nutritionSource?: NutritionSource;
+    nutritionConfidence?: NutritionConfidence;
+    ingredients?: string[];
+    macros?: MacroNutrients;
+    macroSources?: MacroNutrientSources;
+    foodGroupTags?: string[];
   }[];
   workoutLogs?: {
     label: string;
