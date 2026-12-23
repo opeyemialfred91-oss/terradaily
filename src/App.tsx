@@ -845,6 +845,8 @@ function DashboardShell() {
   const lastAuthUidRef = useRef<string | null>(null);
   const syncMetaRef = useRef<LocalSyncMetadata>(stage12SyncMeta);
   const snapshotMetaRef = useRef<SnapshotSyncMetaMap>(snapshotSyncMeta);
+  const serverClockOffsetRef = useRef<number>(0);
+  const getSyncedNowMs = useCallback(() => Date.now() + serverClockOffsetRef.current, []);
   const [calorieSyncStates, setCalorieSyncStates] = useState<
     Record<string, CalorieLogSyncStatus>
   >({});
@@ -1336,6 +1338,13 @@ function DashboardShell() {
         if (result.status === 'rebased_written') {
           if ((snapshotMetaRef.current[dateKey]?.updatedAtMs ?? 0) <= preWriteLocalMs) {
             setSnapshots((prev) => ({ ...prev, [dateKey]: result.resolvedSnap }));
+          }
+        }
+
+        if (result.cloudUpdatedAtMs && result.cloudUpdatedAtMs > 0) {
+          const offset = result.cloudUpdatedAtMs - Date.now();
+          if (Number.isFinite(offset) && Math.abs(offset) <= 24 * 60 * 60 * 1000) {
+            serverClockOffsetRef.current = offset;
           }
         }
 
@@ -2542,6 +2551,7 @@ function DashboardShell() {
           changeKind:
             reconciled.changeKind === 'authoritative' ? 'authoritative' : 'auto_delta',
           stepDelta: reconciled.delta,
+          nowMs: getSyncedNowMs(),
         })
       );
 
@@ -2554,7 +2564,7 @@ function DashboardShell() {
         }, 1500);
       }
     },
-    [user, applySnapshotSyncMeta, flushSnapshotToCloud]
+    [user, applySnapshotSyncMeta, flushSnapshotToCloud, getSyncedNowMs]
   );
 
   const handleNativeDailyStepsSynced = useCallback(
@@ -2587,6 +2597,7 @@ function DashboardShell() {
           steps: nativeDailySteps,
           authoritative: meta?.authoritative ?? true,
           nowMs: now.getTime(),
+          capturedAtMs: meta?.capturedAtMs,
         },
       });
       stepFusionStateRef.current = reconciled.nextState;
@@ -2603,11 +2614,11 @@ function DashboardShell() {
         hourlySteps: reconciled.nextHourlySteps,
       };
 
-      const hasChanged =
-        reconciled.delta !== 0 ||
-        (liveHeartRate !== null &&
-          liveHeartRate !== undefined &&
-          liveHeartRate !== existing.avgHeartRate);
+      const hrChanged =
+        liveHeartRate !== null &&
+        liveHeartRate !== undefined &&
+        liveHeartRate !== existing.avgHeartRate;
+      const hasChanged = reconciled.delta !== 0 || hrChanged;
       if (!hasChanged) return;
 
       latestStateRef.current = {
@@ -2627,6 +2638,18 @@ function DashboardShell() {
             prevSnap: prevSnapForMeta,
             nextSnap: updated,
             changeKind: 'authoritative',
+            nowMs: getSyncedNowMs(),
+          })
+        );
+      } else if (hrChanged) {
+        applySnapshotSyncMeta((prev) =>
+          recordLocalSnapshotMutation({
+            prevMeta: prev,
+            dateKey: targetDateKey,
+            prevSnap: prevSnapForMeta,
+            nextSnap: updated,
+            changeKind: 'non_step_update',
+            nowMs: getSyncedNowMs(),
           })
         );
       }
@@ -2645,7 +2668,7 @@ function DashboardShell() {
         }, 1500);
       }
     },
-    [user, applySnapshotSyncMeta, flushSnapshotToCloud]
+    [user, applySnapshotSyncMeta, flushSnapshotToCloud, getSyncedNowMs]
   );
 
   const {
@@ -2928,6 +2951,9 @@ function DashboardShell() {
             false
           );
         }
+      } else if (stepFusionStateRef.current.activeDateKey !== targetTodayKey) {
+        stepFusionStateRef.current = createInitialStepFusionState(targetTodayKey);
+        resetSessionSteps();
       }
       lastCalendarDayRef.current = targetTodayKey;
     },

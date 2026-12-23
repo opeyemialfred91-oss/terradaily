@@ -62,6 +62,8 @@ export interface ReconcileDailyStepsInput {
     delta?: number;
     authoritative?: boolean;
     nowMs: number;
+    /** Optional capture time of an async native reading to reject delayed out-of-order responses. */
+    capturedAtMs?: number;
   };
 }
 
@@ -442,6 +444,37 @@ export function reconcileDailySteps(
       };
     }
 
+    // Reject delayed/out-of-order async native readings captured strictly earlier
+    // than the currently accepted authoritative reading for today.
+    const readingTimeMs =
+      typeof incoming.capturedAtMs === 'number' &&
+      Number.isFinite(incoming.capturedAtMs) &&
+      incoming.capturedAtMs > 0
+        ? incoming.capturedAtMs
+        : incoming.nowMs;
+
+    if (
+      baseState.nativeAuthoritative &&
+      baseState.lastNativeSyncMs > 0 &&
+      typeof incoming.capturedAtMs === 'number' &&
+      Number.isFinite(incoming.capturedAtMs) &&
+      incoming.capturedAtMs > 0 &&
+      incoming.capturedAtMs < baseState.lastNativeSyncMs
+    ) {
+      return {
+        accepted: false,
+        nextSteps: currentSteps,
+        delta: 0,
+        nextHourlySteps: currentHourly,
+        nextState: baseState,
+        changeKind: 'none',
+        stepSourceLabel: formatStepSourceLabel(baseState.activeNativeSource, {
+          isNative: true,
+        }),
+        reason: 'stale_delayed_native_reading',
+      };
+    }
+
     const nextSteps = Math.max(0, Math.min(MAX_DAILY_STEPS, Math.round(incoming.steps)));
     const delta = nextSteps - currentSteps;
     const nextHourlySteps = reconcileHourlyStepsForTotal(
@@ -453,7 +486,7 @@ export function reconcileDailySteps(
       activeDateKey: incoming.dateKey,
       activeNativeSource: source,
       nativeAuthoritative: true,
-      lastNativeSyncMs: incoming.nowMs,
+      lastNativeSyncMs: Math.max(baseState.lastNativeSyncMs, readingTimeMs),
       lastGaitStepMs: baseState.lastGaitStepMs,
     };
 

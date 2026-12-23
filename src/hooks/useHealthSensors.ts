@@ -27,6 +27,7 @@ export interface StepEventMeta {
   sourceLabel?: string;
   authoritative?: boolean;
   dateKey?: string;
+  capturedAtMs?: number;
 }
 
 interface UseHealthSensorsOptions {
@@ -156,6 +157,7 @@ export function useHealthSensors({
   const gpsConsecutiveValidRef = useRef<number>(0);
   const nativeAuthDateKeyRef = useRef<string>('');
   const nativeAuthSourceRef = useRef<StepSourceKind>('none');
+  const nativePullSeqRef = useRef<number>(0);
   const lastMovementMsRef = useRef<number>(0);
   const walkStartMsRef = useRef<number | null>(null);
   const walkStartStepsRef = useRef<number>(0);
@@ -396,6 +398,10 @@ export function useHealthSensors({
     });
 
     const todayKey = formatDateKey(new Date());
+    if (nativeAuthDateKeyRef.current && nativeAuthDateKeyRef.current !== todayKey) {
+      nativeAuthDateKeyRef.current = '';
+      nativeAuthSourceRef.current = 'none';
+    }
     const nativeAuthoritativeToday =
       nativeAuthDateKeyRef.current === todayKey &&
       isNativeStepSource(nativeAuthSourceRef.current);
@@ -553,6 +559,7 @@ export function useHealthSensors({
   // on startup, native app resume & active polling. Never blends blindly with Adaptive Gait.
   useEffect(() => {
     if (!effectiveAutoStart || !isNativeMobile()) return;
+    let disposed = false;
     let lastCheckedDay = formatDateKey(new Date());
 
     const pullNativeDailyTotal = async () => {
@@ -562,7 +569,17 @@ export function useHealthSensors({
         nativeAuthDateKeyRef.current = '';
         nativeAuthSourceRef.current = 'none';
       }
+      const seq = ++nativePullSeqRef.current;
+      const capturedAtMs = Date.now();
       const res = await fetchNativeBackgroundSteps();
+      if (disposed || seq !== nativePullSeqRef.current) return;
+      const resolvedDayKey = formatDateKey(new Date());
+      if (resolvedDayKey !== todayKey) {
+        lastCheckedDay = resolvedDayKey;
+        nativeAuthDateKeyRef.current = '';
+        nativeAuthSourceRef.current = 'none';
+        return;
+      }
       if (
         res.supported &&
         res.authoritative &&
@@ -582,6 +599,7 @@ export function useHealthSensors({
               sourceLabel: res.sourceLabel ?? formatStepSourceLabel(src, { isNative: true }),
               authoritative: true,
               dateKey: todayKey,
+              capturedAtMs,
             }
           );
         }
@@ -592,13 +610,18 @@ export function useHealthSensors({
           liveHeartRate: res.heartRate ?? prev.liveHeartRate,
         }));
       } else {
-        if (nativeAuthDateKeyRef.current === todayKey) {
+        const explicitLossOfAuthority =
+          !res.supported || res.permissionState === 'denied';
+        if (explicitLossOfAuthority && nativeAuthDateKeyRef.current === todayKey) {
           nativeAuthDateKeyRef.current = '';
           nativeAuthSourceRef.current = 'none';
         }
         setMetrics((prev) => ({
           ...prev,
-          stepSourceLabel: formatStepSourceLabel('adaptive_gait', { isNative: true }),
+          stepSourceLabel:
+            explicitLossOfAuthority || nativeAuthDateKeyRef.current !== todayKey
+              ? formatStepSourceLabel('adaptive_gait', { isNative: true })
+              : prev.stepSourceLabel,
           liveHeartRate: res.heartRate ?? prev.liveHeartRate,
         }));
       }
@@ -616,6 +639,7 @@ export function useHealthSensors({
     });
 
     return () => {
+      disposed = true;
       unsubscribeResume();
       window.clearInterval(pollTimer);
     };
@@ -810,6 +834,11 @@ export function useHealthSensors({
     ) => {
       const nowMs = Date.now();
       const todayKey = formatDateKey(new Date(nowMs));
+      if (nativeAuthDateKeyRef.current && nativeAuthDateKeyRef.current !== todayKey) {
+        nativeAuthDateKeyRef.current = '';
+        nativeAuthSourceRef.current = 'none';
+        gpsConsecutiveValidRef.current = 0;
+      }
       const nativeAuthoritativeToday =
         nativeAuthDateKeyRef.current === todayKey &&
         isNativeStepSource(nativeAuthSourceRef.current);
@@ -1077,11 +1106,23 @@ export function useHealthSensors({
     setSensorNotice(null);
     setSensorErrorSource(null);
     const todayKey = formatDateKey(new Date());
+    const seq = ++nativePullSeqRef.current;
+    const startedAtMs = Date.now();
     const promptedRes = await syncNativeHealthData(true);
+    if (seq !== nativePullSeqRef.current) return;
+    const bgCapturedAtMs = Date.now();
     const bgRes = await fetchNativeBackgroundSteps();
+    if (seq !== nativePullSeqRef.current) return;
+    const resolvedDayKey = formatDateKey(new Date());
+    if (resolvedDayKey !== todayKey) {
+      nativeAuthDateKeyRef.current = '';
+      nativeAuthSourceRef.current = 'none';
+      return;
+    }
     // Deterministic authoritative selection: prefer whichever source is actually authoritative
     // (fetchNativeBackgroundSteps already prioritizes authorized HealthKit/Health Connect over CMPedometer).
     const effective = bgRes.authoritative ? bgRes : promptedRes;
+    const capturedAtMs = bgRes.authoritative ? bgCapturedAtMs : startedAtMs;
 
     setSensorNotice(effective.message);
     if (!effective.supported || effective.permissionState === 'denied') {
@@ -1108,6 +1149,7 @@ export function useHealthSensors({
               effective.sourceLabel ?? formatStepSourceLabel(src, { isNative: true }),
             authoritative: true,
             dateKey: todayKey,
+            capturedAtMs,
           }
         );
       }
@@ -1118,11 +1160,18 @@ export function useHealthSensors({
         liveHeartRate: effective.heartRate ?? prev.liveHeartRate,
       }));
     } else if (isNativeMobile()) {
-      nativeAuthDateKeyRef.current = '';
-      nativeAuthSourceRef.current = 'none';
+      const explicitLossOfAuthority =
+        !effective.supported || effective.permissionState === 'denied';
+      if (explicitLossOfAuthority) {
+        nativeAuthDateKeyRef.current = '';
+        nativeAuthSourceRef.current = 'none';
+      }
       setMetrics((prev) => ({
         ...prev,
-        stepSourceLabel: formatStepSourceLabel('adaptive_gait', { isNative: true }),
+        stepSourceLabel:
+          explicitLossOfAuthority || nativeAuthDateKeyRef.current !== todayKey
+            ? formatStepSourceLabel('adaptive_gait', { isNative: true })
+            : prev.stepSourceLabel,
         liveHeartRate: effective.heartRate ?? prev.liveHeartRate,
       }));
     }
@@ -1159,6 +1208,7 @@ export function useHealthSensors({
     walkStartDistKmRef.current = 0;
     lastStepWallTimeRef.current = 0;
     gpsConsecutiveValidRef.current = 0;
+    nativePullSeqRef.current += 1;
     nativeAuthDateKeyRef.current = '';
     nativeAuthSourceRef.current = 'none';
     setMetrics((prev) => ({

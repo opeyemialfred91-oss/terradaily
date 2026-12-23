@@ -1,6 +1,6 @@
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
-import type { MapMouseEvent, StyleSpecification } from 'maplibre-gl';
+import type { MapMouseEvent } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import {
   AlertTriangle,
@@ -41,6 +41,18 @@ import {
   QuickNearbyCategory,
   searchOsmPlaces,
 } from '../services/openMapsService';
+import {
+  BUILDINGS_LAYER_ID,
+  buildActiveAttributionList,
+  getMapSurfaceDescriptor,
+  MAP_SURFACE_DESCRIPTORS,
+  type MapSurfaceTheme,
+  resolveMapStyle,
+  resolveSatelliteConfig,
+  resolveTerrainConfig,
+  TERRAIN_HILLSHADE_LAYER_ID,
+  TERRAIN_SOURCE_ID,
+} from '../lib/mapProviders';
 import {
   LamyGroundedPlace,
   LamyGuidanceResult,
@@ -99,7 +111,6 @@ interface LatLngPoint {
   lng: number;
 }
 
-type MapSurfaceTheme = 'city3d' | 'night3d' | 'osm' | 'satellite';
 type CameraPerspective = 'street3d' | 'globe' | 'flat2d';
 
 interface WorldMapsViewProps {
@@ -165,141 +176,11 @@ const QUICK_LOST_CHIPS: {
   { label: 'Safe Public Spot', category: 'cafe' },
 ];
 
-const SATELLITE_HYBRID_STYLE: StyleSpecification = {
-  version: 8,
-  sources: {
-    'esri-imagery': {
-      type: 'raster',
-      tiles: [
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      ],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: 'Imagery © Esri, Maxar, Earthstar Geographics',
-    },
-    'esri-roads': {
-      type: 'raster',
-      tiles: [
-        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
-      ],
-      tileSize: 256,
-      maxzoom: 19,
-    },
-    'esri-places': {
-      type: 'raster',
-      tiles: [
-        'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
-      ],
-      tileSize: 256,
-      maxzoom: 19,
-    },
-  },
-  layers: [
-    { id: 'satellite-base', type: 'raster', source: 'esri-imagery' },
-    {
-      id: 'satellite-roads',
-      type: 'raster',
-      source: 'esri-roads',
-      paint: { 'raster-opacity': 0.85 },
-    },
-    {
-      id: 'satellite-places',
-      type: 'raster',
-      source: 'esri-places',
-      paint: { 'raster-opacity': 0.9 },
-    },
-  ],
-};
-
-const SATELLITE_SOLO_STYLE: StyleSpecification = {
-  version: 8,
-  sources: {
-    'esri-imagery': {
-      type: 'raster',
-      tiles: [
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-      ],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: 'Imagery © Esri',
-    },
-  },
-  layers: [{ id: 'satellite-base', type: 'raster', source: 'esri-imagery' }],
-};
-
-const CARTO_LIGHT_RASTER_STYLE: StyleSpecification = {
-  version: 8,
-  sources: {
-    'carto-voyager-raster': {
-      type: 'raster',
-      tiles: ['https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: '© OpenStreetMap contributors · © CARTO',
-    },
-  },
-  layers: [{ id: 'carto-light-base', type: 'raster', source: 'carto-voyager-raster' }],
-};
-
-const CARTO_DARK_RASTER_STYLE: StyleSpecification = {
-  version: 8,
-  sources: {
-    'carto-dark-raster': {
-      type: 'raster',
-      tiles: ['https://basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: '© OpenStreetMap contributors · © CARTO',
-    },
-  },
-  layers: [{ id: 'carto-dark-base', type: 'raster', source: 'carto-dark-raster' }],
-};
-
-const OSM_STREET_CLASSIC_STYLE: StyleSpecification = {
-  version: 8,
-  sources: {
-    'osm-standard': {
-      type: 'raster',
-      tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: '© OpenStreetMap contributors',
-    },
-  },
-  layers: [{ id: 'osm-standard-base', type: 'raster', source: 'osm-standard' }],
-};
-
-const ESRI_WORLD_STREET_STYLE: StyleSpecification = {
-  version: 8,
-  sources: {
-    'esri-world-street': {
-      type: 'raster',
-      tiles: [
-        'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',
-      ],
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: '© Esri · OpenStreetMap contributors',
-    },
-  },
-  layers: [{ id: 'esri-world-street-base', type: 'raster', source: 'esri-world-street' }],
-};
-
-function getMapStyleSpec(surface: MapSurfaceTheme, tier = 0): string | StyleSpecification {
-  if (surface === 'night3d') {
-    if (tier === 0) return 'https://tiles.openfreemap.org/styles/dark';
-    if (tier === 1) return 'https://basemaps.cartocdn.com/gl/dark-matter-gl-style/style.json';
-    return CARTO_DARK_RASTER_STYLE;
-  }
-  if (surface === 'osm') {
-    return tier === 0 ? OSM_STREET_CLASSIC_STYLE : ESRI_WORLD_STREET_STYLE;
-  }
-  if (surface === 'satellite') {
-    return tier === 0 ? SATELLITE_HYBRID_STYLE : SATELLITE_SOLO_STYLE;
-  }
-  if (tier === 0) return 'https://tiles.openfreemap.org/styles/liberty';
-  if (tier === 1) return 'https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json';
-  return CARTO_LIGHT_RASTER_STYLE;
+function isTerrainSourceError(evt: unknown): boolean {
+  const rec = evt as { sourceId?: string; tile?: { url?: string }; error?: { message?: string } } | null;
+  if (rec?.sourceId === TERRAIN_SOURCE_ID) return true;
+  const msg = `${rec?.tile?.url ?? ''} ${rec?.error?.message ?? ''}`;
+  return /elevation-tiles-prod|terrarium|terra-dem-terrain/i.test(msg);
 }
 
 function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -722,6 +603,8 @@ export function WorldMapsView({
     theme === 'dark' ? 'night3d' : 'city3d'
   );
   const [perspective, setPerspective] = useState<CameraPerspective>('street3d');
+  const [terrainEnabled, setTerrainEnabled] = useState<boolean>(() => resolveTerrainConfig().enabled);
+  const [buildingsEnabled, setBuildingsEnabled] = useState<boolean>(true);
   const [isOrbiting, setIsOrbiting] = useState(false);
   const [autoFollowMe, setAutoFollowMe] = useState(true);
   const [showAllModeColors, setShowAllModeColors] = useState(true);
@@ -832,13 +715,19 @@ export function WorldMapsView({
 
   const surfaceThemeRef = useRef<MapSurfaceTheme>(surfaceTheme);
   const perspectiveRef = useRef<CameraPerspective>(perspective);
+  const terrainEnabledRef = useRef<boolean>(terrainEnabled);
+  const buildingsEnabledRef = useRef<boolean>(buildingsEnabled);
+  const terrainRuntimeDisabledRef = useRef<boolean>(false);
+  const terrainErrorCountRef = useRef<number>(0);
+  const attributionControlRef = useRef<maplibregl.AttributionControl | null>(null);
   const autoFollowRef = useRef<boolean>(autoFollowMe);
   const pinModeRef = useRef<boolean>(pinModeActive);
   const liveHeadingRef = useRef<number | null>(liveHeadingDeg);
   const fallbackTierRef = useRef<Record<MapSurfaceTheme, number>>({
     city3d: 0,
     night3d: 0,
-    osm: 0,
+    streets: 0,
+    hybrid: 0,
     satellite: 0,
   });
   const firstTileRenderedRef = useRef(false);
@@ -860,6 +749,14 @@ export function WorldMapsView({
   useEffect(() => {
     perspectiveRef.current = perspective;
   }, [perspective]);
+
+  useEffect(() => {
+    terrainEnabledRef.current = terrainEnabled;
+  }, [terrainEnabled]);
+
+  useEffect(() => {
+    buildingsEnabledRef.current = buildingsEnabled;
+  }, [buildingsEnabled]);
 
   useEffect(() => {
     autoFollowRef.current = autoFollowMe;
@@ -1014,7 +911,171 @@ export function WorldMapsView({
     syncSource('terra-route-nodes', data.routeNodes);
   }, []);
 
-  // Helper to configure projection, 3D extrusions, sky, and custom route/pointer layers
+  const refreshAttributionControl = useCallback(
+    (
+      map: maplibregl.Map,
+      activeSurface: MapSurfaceTheme,
+      tier: number,
+      activeTerrain: boolean
+    ) => {
+      const credits = buildActiveAttributionList({
+        surface: activeSurface,
+        terrainEnabled: activeTerrain && !terrainRuntimeDisabledRef.current,
+        tier,
+      });
+      if (attributionControlRef.current) {
+        try {
+          map.removeControl(attributionControlRef.current);
+        } catch {
+          // Ignore if already detached
+        }
+      }
+      const nextCtrl = new maplibregl.AttributionControl({
+        compact: true,
+        customAttribution: credits,
+      });
+      attributionControlRef.current = nextCtrl;
+      map.addControl(nextCtrl, 'bottom-left');
+    },
+    []
+  );
+
+  // Independently applies 3D Terrain DEM (elevation) and 3D Building extrusions
+  const applyTerrainAndBuildings = useCallback(
+    (
+      map: maplibregl.Map,
+      activeSurface: MapSurfaceTheme,
+      activePerspective: CameraPerspective,
+      activeTerrainEnabled: boolean,
+      activeBuildingsEnabled: boolean
+    ) => {
+      const descriptor = getMapSurfaceDescriptor(activeSurface);
+      const terrainConfig = resolveTerrainConfig();
+      const shouldShowTerrain =
+        activeTerrainEnabled &&
+        !terrainRuntimeDisabledRef.current &&
+        terrainConfig.enabled &&
+        terrainConfig.sourceSpec !== null &&
+        descriptor.supportsTerrain &&
+        activePerspective !== 'flat2d';
+
+      const style = map.getStyle();
+      const layers = style?.layers ?? [];
+      const firstLabelOrRouteId = layers.find(
+        (l: maplibregl.LayerSpecification) =>
+          (l.type === 'symbol' &&
+            Boolean((l as { layout?: Record<string, unknown> }).layout?.['text-field'])) ||
+          l.id.startsWith('terra-user-') ||
+          l.id.startsWith('terra-route')
+      )?.id;
+
+      // 1) Genuine 3D Elevation Terrain (raster-dem + setTerrain + optional subtle hillshade)
+      if (shouldShowTerrain && terrainConfig.sourceSpec) {
+        try {
+          if (!map.getSource(terrainConfig.sourceId)) {
+            map.addSource(terrainConfig.sourceId, terrainConfig.sourceSpec);
+          }
+          map.setTerrain({
+            source: terrainConfig.sourceId,
+            exaggeration: terrainConfig.exaggeration,
+          });
+          if (descriptor.supportsHillshade) {
+            if (!map.getLayer(terrainConfig.hillshadeLayerId)) {
+              map.addLayer(
+                {
+                  id: terrainConfig.hillshadeLayerId,
+                  type: 'hillshade',
+                  source: terrainConfig.sourceId,
+                  paint: {
+                    'hillshade-exaggeration': 0.28,
+                    'hillshade-shadow-color': 'rgba(15, 23, 42, 0.45)',
+                    'hillshade-highlight-color': 'rgba(255, 255, 255, 0.32)',
+                  },
+                },
+                firstLabelOrRouteId
+              );
+            } else {
+              map.setLayoutProperty(terrainConfig.hillshadeLayerId, 'visibility', 'visible');
+            }
+          } else if (map.getLayer(terrainConfig.hillshadeLayerId)) {
+            map.setLayoutProperty(terrainConfig.hillshadeLayerId, 'visibility', 'none');
+          }
+        } catch {
+          // Graceful fallback if renderer cannot apply DEM terrain
+        }
+      } else {
+        try {
+          map.setTerrain(null);
+          if (map.getLayer(terrainConfig.hillshadeLayerId)) {
+            map.setLayoutProperty(terrainConfig.hillshadeLayerId, 'visibility', 'none');
+          }
+        } catch {
+          // Ignore if terrain is not initialized
+        }
+      }
+
+      // 2) 3D Building Extrusions (kept independent from DEM elevation terrain)
+      const sources = style?.sources ?? {};
+      const vectorSourceName = Object.keys(sources).find((k) => sources[k]?.type === 'vector');
+      const existingExtrusions = (map.getStyle()?.layers ?? []).filter(
+        (l: maplibregl.LayerSpecification) => l.type === 'fill-extrusion'
+      );
+      const shouldShowBuildings =
+        activeBuildingsEnabled && descriptor.supportsExtrudedBuildings && Boolean(vectorSourceName);
+
+      if (vectorSourceName && existingExtrusions.length === 0 && shouldShowBuildings) {
+        const isNight = activeSurface === 'night3d';
+        const isHybrid = activeSurface === 'hybrid';
+        try {
+          map.addLayer(
+            {
+              id: BUILDINGS_LAYER_ID,
+              source: vectorSourceName,
+              'source-layer': 'building',
+              type: 'fill-extrusion',
+              minzoom: 14,
+              paint: {
+                'fill-extrusion-color': [
+                  'interpolate',
+                  ['linear'],
+                  ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
+                  0,
+                  isNight ? '#1e293b' : isHybrid ? '#e2e8f0' : '#cbd5e1',
+                  60,
+                  isNight ? '#334155' : '#94a3b8',
+                  180,
+                  isNight ? '#0f766e' : '#64748b',
+                ],
+                'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
+                'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+                'fill-extrusion-opacity': descriptor.buildingOpacity || (isNight ? 0.88 : 0.72),
+              },
+            },
+            firstLabelOrRouteId
+          );
+        } catch {
+          // Ignore if vector source-layer structure differs
+        }
+      }
+
+      for (const layer of (map.getStyle()?.layers ?? []).filter(
+        (l: maplibregl.LayerSpecification) => l.type === 'fill-extrusion'
+      )) {
+        try {
+          map.setLayoutProperty(
+            layer.id,
+            'visibility',
+            shouldShowBuildings ? 'visible' : 'none'
+          );
+        } catch {
+          // Ignore if layer visibility cannot be mutated
+        }
+      }
+    },
+    []
+  );
+
+  // Helper to configure projection, sky, terrain, buildings, and custom route/pointer layers
   const configureMapStyleLayers = useCallback(
     (map: maplibregl.Map, activeSurface: MapSurfaceTheme, activePerspective: CameraPerspective) => {
       try {
@@ -1034,52 +1095,13 @@ export function WorldMapsView({
         // Ignore if sky spec unsupported
       }
 
-      // Inject 3D buildings if vector source exists and style doesn't already render extruded buildings
-      const style = map.getStyle();
-      const sources = style?.sources ?? {};
-      const vectorSourceName = Object.keys(sources).find((k) => sources[k]?.type === 'vector');
-      const existingExtrusion = (style?.layers ?? []).some(
-        (l: maplibregl.LayerSpecification) => l.type === 'fill-extrusion'
+      applyTerrainAndBuildings(
+        map,
+        activeSurface,
+        activePerspective,
+        terrainEnabledRef.current,
+        buildingsEnabledRef.current
       );
-      if (vectorSourceName && !existingExtrusion && !map.getLayer('terra-3d-buildings')) {
-        const layers = style?.layers ?? [];
-        const labelLayerId = layers.find(
-          (l: maplibregl.LayerSpecification) =>
-            l.type === 'symbol' &&
-            Boolean((l as { layout?: Record<string, unknown> }).layout?.['text-field'])
-        )?.id;
-        const isNight = activeSurface === 'night3d';
-        try {
-          map.addLayer(
-            {
-              id: 'terra-3d-buildings',
-              source: vectorSourceName,
-              'source-layer': 'building',
-              type: 'fill-extrusion',
-              minzoom: 14,
-              paint: {
-                'fill-extrusion-color': [
-                  'interpolate',
-                  ['linear'],
-                  ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
-                  0,
-                  isNight ? '#1e293b' : '#cbd5e1',
-                  60,
-                  isNight ? '#334155' : '#94a3b8',
-                  180,
-                  isNight ? '#0f766e' : '#64748b',
-                ],
-                'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
-                'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-                'fill-extrusion-opacity': isNight ? 0.88 : 0.72,
-              },
-            },
-            labelLayerId
-          );
-        } catch {
-          // Ignore if source-layer structure differs
-        }
-      }
 
       const ensureGeoSource = (id: string) => {
         if (!map.getSource(id)) {
@@ -1220,8 +1242,14 @@ export function WorldMapsView({
       }
 
       pushAllGeoJsonToMap(map);
+      refreshAttributionControl(
+        map,
+        activeSurface,
+        fallbackTierRef.current[activeSurface],
+        terrainEnabledRef.current
+      );
     },
-    [pushAllGeoJsonToMap]
+    [pushAllGeoJsonToMap, applyTerrainAndBuildings, refreshAttributionControl]
   );
 
   // Initialize MapLibre GL JS instance once
@@ -1231,11 +1259,20 @@ export function WorldMapsView({
 
     maplibregl.setWorkerUrl(MAPLIBRE_WORKER_URL);
 
+    const initialResolved = resolveMapStyle({
+      surface: surfaceThemeRef.current,
+      tier: fallbackTierRef.current[surfaceThemeRef.current],
+      terrainEnabled: terrainEnabledRef.current,
+    });
+    if (initialResolved.notice) {
+      setMapNotice(initialResolved.notice);
+    }
+
     let map: maplibregl.Map;
     try {
       map = new maplibregl.Map({
         container,
-        style: getMapStyleSpec(surfaceThemeRef.current, fallbackTierRef.current[surfaceThemeRef.current]),
+        style: initialResolved.style,
         center: [origin.lng, origin.lat],
         zoom: 15.6,
         pitch: 58,
@@ -1249,7 +1286,12 @@ export function WorldMapsView({
     }
 
     map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
-    map.addControl(new maplibregl.AttributionControl({ compact: true }), 'bottom-left');
+    refreshAttributionControl(
+      map,
+      surfaceThemeRef.current,
+      fallbackTierRef.current[surfaceThemeRef.current],
+      terrainEnabledRef.current
+    );
 
     const canvas = map.getCanvas();
     const onContextLost = () => setWebglAvailable(false);
@@ -1305,9 +1347,16 @@ export function WorldMapsView({
     });
 
     map.on('sourcedata', (evt) => {
-      if (evt.isSourceLoaded) {
+      if (evt.isSourceLoaded && !isTerrainSourceError(evt)) {
         firstTileRenderedRef.current = true;
-        setMapNotice(null);
+        setMapNotice((prev) =>
+          prev &&
+          /VITE_ARCGIS_API_KEY|VITE_ENABLE_SATELLITE_PREVIEW|Satellite imagery requires|Satellite preview active|3D elevation terrain/i.test(
+            prev
+          )
+            ? prev
+            : null
+        );
       }
     });
 
@@ -1319,19 +1368,56 @@ export function WorldMapsView({
       syncArrowToBearing();
     });
 
-    // Automatic style resilience if OpenFreeMap / CDN has network trouble
+    // Automatic style resilience if a tile/style CDN has network trouble.
+    // Terrain DEM tile errors are isolated so they disable elevation cleanly without reloading the base style.
     map.on('error', (evt) => {
+      if (isTerrainSourceError(evt)) {
+        terrainErrorCountRef.current += 1;
+        if (terrainErrorCountRef.current >= 3 && !terrainRuntimeDisabledRef.current) {
+          terrainRuntimeDisabledRef.current = true;
+          terrainEnabledRef.current = false;
+          setTerrainEnabled(false);
+          try {
+            map.setTerrain(null);
+            if (map.getLayer(TERRAIN_HILLSHADE_LAYER_ID)) {
+              map.setLayoutProperty(TERRAIN_HILLSHADE_LAYER_ID, 'visibility', 'none');
+            }
+          } catch {
+            // Ignore cleanup failure
+          }
+          refreshAttributionControl(
+            map,
+            surfaceThemeRef.current,
+            fallbackTierRef.current[surfaceThemeRef.current],
+            false
+          );
+          setMapNotice(
+            '3D elevation terrain is temporarily unavailable on your network. Base map and 3D buildings remain active.'
+          );
+        }
+        return;
+      }
+
       const activeSurface = surfaceThemeRef.current;
       const currentTier = fallbackTierRef.current[activeSurface];
       const msg = String(evt?.error?.message || '');
       const isStyleOrTileBootFailure =
         !firstTileRenderedRef.current ||
-        /Failed to fetch|NetworkError|style|openfreemap|pbf|tile/i.test(msg);
+        /Failed to fetch|NetworkError|style|openfreemap|pbf|tile|arcgis|imagery/i.test(msg);
 
       if (isStyleOrTileBootFailure && currentTier < 2) {
         const nextTier = currentTier + 1;
         fallbackTierRef.current[activeSurface] = nextTier;
-        map.setStyle(getMapStyleSpec(activeSurface, nextTier));
+        const fallback = resolveMapStyle({
+          surface: activeSurface,
+          tier: nextTier,
+          terrainEnabled: terrainEnabledRef.current,
+        });
+        map.setStyle(fallback.style);
+        refreshAttributionControl(map, activeSurface, nextTier, terrainEnabledRef.current);
+        if (fallback.notice) {
+          setMapNotice(fallback.notice);
+        }
       } else if (currentTier >= 2 && isStyleOrTileBootFailure) {
         setMapNotice(
           'Map tile servers are temporarily unreachable on your network. Lamy navigation and GPS speed telemetry remain active.'
@@ -1361,21 +1447,77 @@ export function WorldMapsView({
       mapRef.current = null;
       originMarkerRef.current = null;
       pointerRefs.current = null;
+      attributionControlRef.current = null;
     };
     // Intentionally initialize once; react to style/perspective/routes via dedicated effects
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [webglAvailable]);
 
   // Switch map surface theme cleanly
-  const handleSurfaceChange = useCallback((nextSurface: MapSurfaceTheme) => {
-    setSurfaceTheme(nextSurface);
-    surfaceThemeRef.current = nextSurface;
-    firstTileRenderedRef.current = false;
-    setMapNotice(null);
+  const handleSurfaceChange = useCallback(
+    (nextSurface: MapSurfaceTheme) => {
+      setSurfaceTheme(nextSurface);
+      surfaceThemeRef.current = nextSurface;
+      firstTileRenderedRef.current = false;
+      const resolved = resolveMapStyle({
+        surface: nextSurface,
+        tier: fallbackTierRef.current[nextSurface],
+        terrainEnabled: terrainEnabledRef.current,
+      });
+      setMapNotice(resolved.notice);
+      const map = mapRef.current;
+      if (!map) return;
+      map.setStyle(resolved.style);
+      refreshAttributionControl(
+        map,
+        nextSurface,
+        fallbackTierRef.current[nextSurface],
+        terrainEnabledRef.current
+      );
+    },
+    [refreshAttributionControl]
+  );
+
+  // Independently toggle 3D elevation terrain (DEM) or 3D building extrusions without reloading style
+  const handleToggleTerrain = useCallback(() => {
+    const next = !terrainEnabledRef.current;
+    if (next) {
+      terrainRuntimeDisabledRef.current = false;
+      terrainErrorCountRef.current = 0;
+    }
+    terrainEnabledRef.current = next;
+    setTerrainEnabled(next);
     const map = mapRef.current;
     if (!map) return;
-    map.setStyle(getMapStyleSpec(nextSurface, fallbackTierRef.current[nextSurface]));
-  }, []);
+    applyTerrainAndBuildings(
+      map,
+      surfaceThemeRef.current,
+      perspectiveRef.current,
+      next,
+      buildingsEnabledRef.current
+    );
+    refreshAttributionControl(
+      map,
+      surfaceThemeRef.current,
+      fallbackTierRef.current[surfaceThemeRef.current],
+      next
+    );
+  }, [applyTerrainAndBuildings, refreshAttributionControl]);
+
+  const handleToggleBuildings = useCallback(() => {
+    const next = !buildingsEnabledRef.current;
+    buildingsEnabledRef.current = next;
+    setBuildingsEnabled(next);
+    const map = mapRef.current;
+    if (!map) return;
+    applyTerrainAndBuildings(
+      map,
+      surfaceThemeRef.current,
+      perspectiveRef.current,
+      terrainEnabledRef.current,
+      next
+    );
+  }, [applyTerrainAndBuildings]);
 
   // Switch camera perspective cleanly (Street 3D / Earth Globe / 2D Flat)
   const applyCameraPerspective = useCallback(
@@ -1390,6 +1532,13 @@ export function WorldMapsView({
       } catch {
         // Ignore projection switch if unsupported
       }
+      applyTerrainAndBuildings(
+        map,
+        surfaceThemeRef.current,
+        nextPerspective,
+        terrainEnabledRef.current,
+        buildingsEnabledRef.current
+      );
       const focusTarget = destination
         ? {
             lng: (origin.lng + destination.lng) / 2,
@@ -1425,7 +1574,7 @@ export function WorldMapsView({
         });
       }
     },
-    [destination, origin, liveHeadingDeg]
+    [destination, origin, liveHeadingDeg, applyTerrainAndBuildings]
   );
 
   // Smooth 360° orbit tour loop (respects reduced motion)
@@ -3003,27 +3152,31 @@ export function WorldMapsView({
           {/* Bottom-Right Interactive Surface & Camera Controls Dock */}
           <div className="absolute bottom-3 right-3 z-10 flex flex-wrap items-center justify-end gap-1.5 max-w-[calc(100%-1.5rem)]">
             <div className="inline-flex items-center rounded-xl bg-slate-950/82 backdrop-blur-md border border-white/15 p-1 gap-0.5 shadow-lg">
-              {(
-                [
-                  { id: 'city3d', label: '3D City' },
-                  { id: 'night3d', label: 'Night 3D' },
-                  { id: 'osm', label: 'Streets' },
-                  { id: 'satellite', label: 'Satellite' },
-                ] as { id: MapSurfaceTheme; label: string }[]
-              ).map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => handleSurfaceChange(item.id)}
-                  className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                    surfaceTheme === item.id
-                      ? 'bg-emerald-500 text-slate-950'
-                      : 'text-slate-200 hover:bg-white/10'
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
+              {MAP_SURFACE_DESCRIPTORS.map((item) => {
+                const satUnavailable =
+                  item.usesSatelliteImagery && !resolveSatelliteConfig().available;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSurfaceChange(item.id)}
+                    title={
+                      satUnavailable
+                        ? (resolveSatelliteConfig().notice ?? undefined)
+                        : undefined
+                    }
+                    className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                      surfaceTheme === item.id
+                        ? 'bg-emerald-500 text-slate-950'
+                        : satUnavailable
+                          ? 'text-slate-400 hover:bg-white/10'
+                          : 'text-slate-200 hover:bg-white/10'
+                    }`}
+                  >
+                    {item.label}
+                  </button>
+                );
+              })}
             </div>
 
             <div className="inline-flex items-center rounded-xl bg-slate-950/82 backdrop-blur-md border border-white/15 p-1 gap-0.5 shadow-lg">
@@ -3047,6 +3200,35 @@ export function WorldMapsView({
                   {cam.label}
                 </button>
               ))}
+            </div>
+
+            <div className="inline-flex items-center rounded-xl bg-slate-950/82 backdrop-blur-md border border-white/15 p-1 gap-0.5 shadow-lg">
+              <button
+                type="button"
+                onClick={handleToggleTerrain}
+                title="Toggle 3D elevation terrain (DEM)"
+                disabled={!resolveTerrainConfig().enabled && !terrainEnabled}
+                className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors disabled:opacity-45 ${
+                  terrainEnabled && perspective !== 'flat2d'
+                    ? 'bg-emerald-500/90 text-slate-950'
+                    : 'text-slate-200 hover:bg-white/10'
+                }`}
+              >
+                Terrain
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleBuildings}
+                title="Toggle 3D building extrusions"
+                disabled={!getMapSurfaceDescriptor(surfaceTheme).supportsExtrudedBuildings}
+                className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors disabled:opacity-45 ${
+                  buildingsEnabled && getMapSurfaceDescriptor(surfaceTheme).supportsExtrudedBuildings
+                    ? 'bg-emerald-500/90 text-slate-950'
+                    : 'text-slate-200 hover:bg-white/10'
+                }`}
+              >
+                Buildings
+              </button>
             </div>
 
             <button

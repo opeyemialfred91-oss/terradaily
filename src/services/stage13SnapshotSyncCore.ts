@@ -718,7 +718,8 @@ export function reconcileSnapshotWithCloud(params: {
 
   if (kind === 'auto_delta') {
     const delta = localMeta?.pendingDelta ?? 0;
-    if (delta === 0) {
+    if (delta <= 0) {
+      // Zero or stale negative auto_delta never subtracts from a newer cloud snapshot
       return {
         dateKey,
         winner: 'cloud',
@@ -732,40 +733,81 @@ export function reconcileSnapshotWithCloud(params: {
           changeKind: 'authoritative',
         },
         needsUpload: false,
-        reason: 'conflict_zero_delta_accept_cloud',
+        reason:
+          delta < 0
+            ? 'conflict_stale_negative_delta_ignored'
+            : 'conflict_zero_delta_accept_cloud',
       };
     }
-    const rebasedSteps = Math.max(0, Math.min(250000, cSnap.totalSteps + delta));
+
+    // Hourly-disjoint merge prevents double-counting when two devices record the
+    // same walk in overlapping hours, while preserving genuine steps logged in
+    // different hours while offline.
+    const nextHourlySteps = new Array<number>(24).fill(0);
+    let localHourlySum = 0;
+    let cloudHourlySum = 0;
+    let mergedHourlySum = 0;
+    let gainedFromLocal = false;
+
+    for (let h = 0; h < 24; h += 1) {
+      const cH = Math.max(0, Math.round(cSnap.hourlySteps[h] ?? 0));
+      const lH = Math.max(0, Math.round(lSnap.hourlySteps[h] ?? 0));
+      cloudHourlySum += cH;
+      localHourlySum += lH;
+      const mergedH = Math.min(500000, Math.max(cH, lH));
+      if (mergedH > cH) gainedFromLocal = true;
+      nextHourlySteps[h] = mergedH;
+      mergedHourlySum += mergedH;
+    }
+
+    let rebasedSteps = cSnap.totalSteps;
+    if (localHourlySum > 0 && cloudHourlySum > 0) {
+      rebasedSteps = Math.min(250000, Math.max(cSnap.totalSteps, mergedHourlySum));
+    } else {
+      // Legacy snapshot lacking hourly breakdown: bound by max observed single-device total
+      // instead of blindly summing overlapping offline totals.
+      rebasedSteps = Math.min(250000, Math.max(cSnap.totalSteps, lSnap.totalSteps));
+      gainedFromLocal = rebasedSteps > cSnap.totalSteps;
+    }
+
+    const heartRateImproved =
+      (lSnap.avgHeartRate > 0 && cSnap.avgHeartRate === 0) ||
+      (lSnap.restingHeartRate > 0 && cSnap.restingHeartRate === 0);
+
+    if (!gainedFromLocal && !heartRateImproved) {
+      return {
+        dateKey,
+        winner: 'cloud',
+        resolvedSnap: cSnap,
+        nextMeta: {
+          updatedAtMs: cloudMs,
+          baseCloudUpdatedAtMs: cloudMs,
+          baseSteps: cSnap.totalSteps,
+          pendingDelta: 0,
+          pending: false,
+          changeKind: 'authoritative',
+        },
+        needsUpload: false,
+        reason: 'conflict_overlap_already_covered_by_cloud',
+      };
+    }
+
     const derived = createDerivedStepFields(rebasedSteps);
-    // Preserve hourly deltas where possible by applying positive delta onto cloud hourly bucket
-    const nextHourlySteps = [...cSnap.hourlySteps];
-    if (delta > 0) {
-      let remaining = delta;
-      for (let h = 23; h >= 0 && remaining > 0; h -= 1) {
-        const localHour = lSnap.hourlySteps[h] ?? 0;
-        const cloudHour = cSnap.hourlySteps[h] ?? 0;
-        const hourGain = Math.max(0, localHour - cloudHour);
-        if (hourGain > 0) {
-          const applied = Math.min(remaining, Math.round(hourGain));
-          nextHourlySteps[h] = Math.min(500000, nextHourlySteps[h] + applied);
-          remaining -= applied;
-        }
-      }
-      if (remaining > 0) {
-        // Fallback: attach remaining delta to latest active hour
+    // Keep hourly buckets consistent with rebasedSteps when legacy totals lacked hours
+    if (localHourlySum === 0 || cloudHourlySum === 0) {
+      const targetDiff = rebasedSteps - nextHourlySteps.reduce((a, b) => a + b, 0);
+      if (targetDiff > 0) {
         let targetHour = 0;
         for (let h = 23; h >= 0; h -= 1) {
-          if ((lSnap.hourlySteps[h] ?? 0) > 0) {
+          if ((lSnap.hourlySteps[h] ?? 0) > 0 || (cSnap.hourlySteps[h] ?? 0) > 0) {
             targetHour = h;
             break;
           }
         }
-        nextHourlySteps[targetHour] = Math.min(
-          500000,
-          nextHourlySteps[targetHour] + remaining
-        );
+        nextHourlySteps[targetHour] = Math.min(500000, nextHourlySteps[targetHour] + targetDiff);
       }
     }
+
     const rebasedSnap: DailySnapshot = {
       ...cSnap,
       ...derived,
@@ -783,7 +825,7 @@ export function reconcileSnapshotWithCloud(params: {
         updatedAtMs: Math.max(lTime, cloudMs + 1),
         baseCloudUpdatedAtMs: cloudMs,
         baseSteps: cSnap.totalSteps,
-        pendingDelta: delta,
+        pendingDelta: Math.max(0, rebasedSteps - cSnap.totalSteps),
         pending: true,
         changeKind: 'auto_delta',
         ...(localMeta?.clientId ? { clientId: localMeta.clientId } : {}),
