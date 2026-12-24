@@ -4,51 +4,22 @@ import type {
   StyleSpecification,
 } from 'maplibre-gl';
 
-export type MapSurfaceTheme =
-  | 'city3d'
-  | 'night3d'
-  | 'streets'
-  | 'hybrid'
-  | 'satellite';
+export type MapSurfaceTheme = 'city3d' | 'night3d' | 'streets';
 
 export type StreetVectorProviderId = 'openfreemap' | 'tomtom' | 'here';
-export type SatelliteRasterProviderId =
-  | 'esri_arcgis_keyed'
-  | 'esri_public_preview'
-  | 'unavailable';
-export type SatelliteAvailabilityStatus =
-  | 'authenticated'
-  | 'dev_preview'
-  | 'unavailable';
 export type TerrainProviderId = 'aws_terrarium' | 'custom' | 'none';
 export type TerrainEncoding = 'terrarium' | 'mapbox';
 
 export interface MapProviderEnv {
-  VITE_ARCGIS_API_KEY?: string;
-  /** Explicit development/preview-only opt-in for unauthenticated Esri World_Imagery (disabled by default; always ignored in production). */
-  VITE_ENABLE_SATELLITE_PREVIEW?: string;
   VITE_MAP_STREET_PROVIDER?: string;
   VITE_MAP_TERRAIN_ENABLED?: string;
   VITE_MAP_TERRAIN_URL?: string;
   VITE_MAP_TERRAIN_ENCODING?: string;
-  /** Reserved for Stage M2/M3 authenticated street/search providers (never used without a key). */
+  /** Reserved for future authenticated street/search providers (never used without a key). */
   VITE_TOMTOM_API_KEY?: string;
   VITE_HERE_API_KEY?: string;
   /** Override build mode detection (defaults to Vite import.meta.env.PROD / NODE_ENV === 'production'). */
   isProduction?: boolean;
-}
-
-export interface SatelliteLayerConfig {
-  providerId: SatelliteRasterProviderId;
-  status: SatelliteAvailabilityStatus;
-  available: boolean;
-  tileUrl: string | null;
-  tileSize: 256 | 512;
-  maxzoom: number;
-  attribution: string;
-  requiresCommercialKey: boolean;
-  commercialKeyConfigured: boolean;
-  notice: string | null;
 }
 
 export interface VectorOverlayConfig {
@@ -56,7 +27,7 @@ export interface VectorOverlayConfig {
   tileJsonUrl: string;
   glyphsUrl: string;
   attribution: string;
-  /** OpenMapTiles-compatible source-layer names used by the transparent overlay */
+  /** OpenMapTiles-compatible source-layer names used by vector fallback & composed layers */
   sourceLayers: {
     transportation: string;
     transportationName: string;
@@ -65,6 +36,9 @@ export interface VectorOverlayConfig {
     waterName: string;
     place: string;
     building: string;
+    poi: string;
+    housenumber: string;
+    mountainPeak: string;
   };
 }
 
@@ -84,9 +58,14 @@ export interface MapSurfaceDescriptor {
   supportsExtrudedBuildings: boolean;
   supportsTerrain: boolean;
   supportsHillshade: boolean;
-  isHybridLayered: boolean;
-  usesSatelliteImagery: boolean;
   buildingOpacity: number;
+}
+
+export interface MapStyleTransformOptions {
+  minorRoadLabelMinZoom?: number;
+  pathLabelMinZoom?: number;
+  showHousenumbers?: boolean;
+  showMountainPeaks?: boolean;
 }
 
 export interface ResolvedMapStyleResult {
@@ -94,19 +73,22 @@ export interface ResolvedMapStyleResult {
   tier: number;
   maxFallbackTier: number;
   style: string | StyleSpecification;
+  styleUrl?: string;
+  baseVectorSourceId: string;
   streetProviderId: StreetVectorProviderId;
-  satelliteProviderId: SatelliteRasterProviderId | null;
-  satelliteStatus: SatelliteAvailabilityStatus | null;
-  satelliteAvailable: boolean;
-  isHybridLayered: boolean;
-  requiresSatelliteCommercialKey: boolean;
-  notice: string | null;
   attributions: string[];
   attributionText: string;
 }
 
+export interface ComposedMapStyleResult extends ResolvedMapStyleResult {
+  style: StyleSpecification;
+  fromCache: boolean;
+  usedFallbackStyle: boolean;
+  styleFetchFailed: boolean;
+}
+
 // OpenFreeMap (BSD/open, commercially permitted, unlimited, no API key required; no SLA).
-// Verified endpoints and OpenMapTiles font stack (Noto Sans Regular / Bold / Italic).
+// Verified endpoints, sprite sheet, and OpenMapTiles font stack (Noto Sans Regular / Bold / Italic).
 export const OPENFREEMAP_STYLES = {
   liberty: 'https://tiles.openfreemap.org/styles/liberty',
   bright: 'https://tiles.openfreemap.org/styles/bright',
@@ -117,6 +99,8 @@ export const OPENFREEMAP_STYLES = {
 export const OPENFREEMAP_PLANET_TILEJSON = 'https://tiles.openfreemap.org/planet';
 export const OPENFREEMAP_GLYPHS_URL =
   'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf';
+export const OPENFREEMAP_SPRITE_URL =
+  'https://tiles.openfreemap.org/sprites/ofm_f384/ofm';
 export const OPENFREEMAP_ATTRIBUTION =
   '© OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors';
 
@@ -127,59 +111,34 @@ export const AWS_TERRARIUM_TILE_URL =
 export const AWS_TERRARIUM_ATTRIBUTION =
   'Terrain © AWS Open Data / Tilezen (SRTM, GMTED, 3DEP, Copernicus)';
 
-// Esri ArcGIS Location Platform (commercial-ready with referrer-restricted API key:
-// 2M free basemap tiles/mo). Never invoked without a configured VITE_ARCGIS_API_KEY.
-const ARCGIS_KEYED_IMAGERY_URL =
-  'https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/imagery/static/tile/{z}/{y}/{x}';
-const ARCGIS_KEYED_ATTRIBUTION =
-  'Powered by Esri · Sources: Esri, Maxar, Earthstar Geographics, GIS User Community';
-
-// Legacy unauthenticated Esri World_Imagery endpoint — NEVER allowed in production.
-// Only reachable in non-production builds when VITE_ENABLE_SATELLITE_PREVIEW=true is
-// explicitly opted in for local testing/QA.
-const ESRI_PREVIEW_IMAGERY_URL =
-  'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
-const ESRI_PREVIEW_ATTRIBUTION =
-  'Imagery © Esri, Maxar, Earthstar Geographics, GIS User Community (Dev Preview Only — not for production)';
-
-export const SATELLITE_DEV_PREVIEW_NOTICE =
-  'Satellite preview active (development/preview opt-in only) — configure VITE_ARCGIS_API_KEY for licensed production imagery.';
-export const SATELLITE_UNAVAILABLE_PROD_NOTICE =
-  'Satellite imagery requires a configured ArcGIS API key (VITE_ARCGIS_API_KEY). Showing OpenFreeMap street map instead.';
-export const SATELLITE_UNAVAILABLE_DEV_NOTICE =
-  'Satellite imagery requires VITE_ARCGIS_API_KEY (or set VITE_ENABLE_SATELLITE_PREVIEW=true for local preview only). Showing OpenFreeMap street map instead.';
-export const SATELLITE_AUTH_FAILED_NOTICE =
-  'ArcGIS satellite authentication was rejected or unavailable for this origin. Check VITE_ARCGIS_API_KEY, allowed referrers, and static basemap privileges. Showing OpenFreeMap street map instead.';
-
-export function isSatelliteSourceError(evt: unknown): {
-  isSatellite: boolean;
-  isAuthError: boolean;
-} {
-  const rec = evt as {
-    sourceId?: string;
-    tile?: { url?: string };
-    error?: { status?: number; message?: string; url?: string };
-  } | null;
-  const status = rec?.error?.status;
-  const urlAndMsg = `${rec?.tile?.url ?? ''} ${rec?.error?.url ?? ''} ${rec?.error?.message ?? ''}`;
-  const isSatellite =
-    rec?.sourceId === HYBRID_SATELLITE_SOURCE_ID ||
-    /static-map-tiles-api\.arcgis\.com|arcgisonline\.com|World_Imagery|terra-satellite-base/i.test(
-      urlAndMsg
-    );
-  const isAuthError =
-    status === 401 ||
-    status === 403 ||
-    status === 499 ||
-    /unauthorized|forbidden|token|invalid.*key|privilege|referrer/i.test(urlAndMsg);
-  return { isSatellite, isAuthError };
-}
-
 export const TERRAIN_SOURCE_ID = 'terra-dem-terrain';
 export const TERRAIN_HILLSHADE_LAYER_ID = 'terra-terrain-hillshade';
-export const HYBRID_SATELLITE_SOURCE_ID = 'terra-satellite-base';
-export const HYBRID_VECTOR_SOURCE_ID = 'terra-vector-overlay';
+export const BASE_VECTOR_SOURCE_ID = 'openmaptiles';
+export const HYBRID_VECTOR_SOURCE_ID = BASE_VECTOR_SOURCE_ID;
 export const BUILDINGS_LAYER_ID = 'terra-3d-buildings';
+
+export const COMPOSED_LAYER_IDS = {
+  buildingFootprints2d: 'terra-building-footprints-2d',
+  roadConstruction: 'terra-road-construction',
+  motorwayName: 'terra-highway-name-motorway',
+  boundaryLocal: 'terra-boundary-local',
+  nightPoiTransit: 'terra-night-poi-transit',
+  nightPoiRank1: 'terra-night-poi-r1',
+  nightPoiRank7: 'terra-night-poi-r7',
+  nightPoiRank20: 'terra-night-poi-r20',
+  housenumbers: 'terra-housenumbers',
+  mountainPeaks: 'terra-mountain-peaks',
+} as const;
+
+export const CONSTRUCTION_ROAD_CLASSES = [
+  'motorway_construction',
+  'trunk_construction',
+  'primary_construction',
+  'secondary_construction',
+  'tertiary_construction',
+  'minor_construction',
+  'service_construction',
+] as const;
 
 export const MAP_SURFACE_DESCRIPTORS: readonly MapSurfaceDescriptor[] = [
   {
@@ -188,8 +147,6 @@ export const MAP_SURFACE_DESCRIPTORS: readonly MapSurfaceDescriptor[] = [
     supportsExtrudedBuildings: true,
     supportsTerrain: true,
     supportsHillshade: true,
-    isHybridLayered: false,
-    usesSatelliteImagery: false,
     buildingOpacity: 0.72,
   },
   {
@@ -198,8 +155,6 @@ export const MAP_SURFACE_DESCRIPTORS: readonly MapSurfaceDescriptor[] = [
     supportsExtrudedBuildings: true,
     supportsTerrain: true,
     supportsHillshade: false,
-    isHybridLayered: false,
-    usesSatelliteImagery: false,
     buildingOpacity: 0.88,
   },
   {
@@ -208,31 +163,31 @@ export const MAP_SURFACE_DESCRIPTORS: readonly MapSurfaceDescriptor[] = [
     supportsExtrudedBuildings: true,
     supportsTerrain: true,
     supportsHillshade: true,
-    isHybridLayered: false,
-    usesSatelliteImagery: false,
     buildingOpacity: 0.55,
   },
-  {
-    id: 'hybrid',
-    label: 'Hybrid',
-    supportsExtrudedBuildings: true,
-    supportsTerrain: true,
-    supportsHillshade: false,
-    isHybridLayered: true,
-    usesSatelliteImagery: true,
-    buildingOpacity: 0.36,
-  },
-  {
-    id: 'satellite',
-    label: 'Satellite',
-    supportsExtrudedBuildings: false,
-    supportsTerrain: true,
-    supportsHillshade: false,
-    isHybridLayered: false,
-    usesSatelliteImagery: true,
-    buildingOpacity: 0,
-  },
 ] as const;
+
+const SUPPLEMENTAL_SOURCE_PREFIXES = [
+  'supplemental-',
+  'overture-',
+  'extra-',
+  'terra-supplement-',
+];
+
+const rawStyleCache = new Map<string, StyleSpecification>();
+const composedStyleCache = new Map<string, StyleSpecification>();
+
+function cloneStyleSpec<T>(value: T): T {
+  if (typeof structuredClone === 'function') {
+    return structuredClone(value);
+  }
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+export function clearMapStyleCache(): void {
+  rawStyleCache.clear();
+  composedStyleCache.clear();
+}
 
 export function getMapSurfaceDescriptor(
   surface: MapSurfaceTheme
@@ -281,8 +236,6 @@ export function readMapProviderEnv(override?: MapProviderEnv): MapProviderEnv {
   const str = (key: string): string | undefined =>
     typeof metaEnv?.[key] === 'string' ? (metaEnv[key] as string) : undefined;
   return {
-    VITE_ARCGIS_API_KEY: str('VITE_ARCGIS_API_KEY'),
-    VITE_ENABLE_SATELLITE_PREVIEW: str('VITE_ENABLE_SATELLITE_PREVIEW'),
     VITE_MAP_STREET_PROVIDER: str('VITE_MAP_STREET_PROVIDER'),
     VITE_MAP_TERRAIN_ENABLED: str('VITE_MAP_TERRAIN_ENABLED'),
     VITE_MAP_TERRAIN_URL: str('VITE_MAP_TERRAIN_URL'),
@@ -297,22 +250,10 @@ function cleanEnvValue(value: string | undefined): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function isExplicitlyEnabled(value: string | undefined): boolean {
-  const normalized = cleanEnvValue(value).toLowerCase();
-  return (
-    normalized === 'true' ||
-    normalized === '1' ||
-    normalized === 'yes' ||
-    normalized === 'on'
-  );
-}
-
 /**
  * Resolves the active street vector provider.
  * Authenticated providers (TomTom, HERE) are NEVER selected unless explicitly
  * requested AND their corresponding credential is configured.
- * Stage M1/M2A ships OpenFreeMap as the active vector provider; TomTom/HERE slots
- * are reserved for later stages once Lagos coverage benchmarks complete.
  */
 export function resolveStreetVectorProvider(
   envOverride?: MapProviderEnv
@@ -320,77 +261,18 @@ export function resolveStreetVectorProvider(
   const env = readMapProviderEnv(envOverride);
   const requested = cleanEnvValue(env.VITE_MAP_STREET_PROVIDER).toLowerCase();
   if (requested === 'tomtom' && cleanEnvValue(env.VITE_TOMTOM_API_KEY)) {
-    // Reserved for TomTom Orbis/Vector adapter; falls back safely until wired.
     return 'openfreemap';
   }
   if (requested === 'here' && cleanEnvValue(env.VITE_HERE_API_KEY)) {
-    // Reserved for HERE Vector adapter; falls back safely until wired.
     return 'openfreemap';
   }
   return 'openfreemap';
-}
-
-export function resolveSatelliteConfig(
-  envOverride?: MapProviderEnv
-): SatelliteLayerConfig {
-  const env = readMapProviderEnv(envOverride);
-  const arcgisKey = cleanEnvValue(env.VITE_ARCGIS_API_KEY);
-  if (arcgisKey.length > 0) {
-    return {
-      providerId: 'esri_arcgis_keyed',
-      status: 'authenticated',
-      available: true,
-      tileUrl: `${ARCGIS_KEYED_IMAGERY_URL}?token=${encodeURIComponent(arcgisKey)}`,
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: ARCGIS_KEYED_ATTRIBUTION,
-      requiresCommercialKey: false,
-      commercialKeyConfigured: true,
-      notice: null,
-    };
-  }
-
-  const isProd = env.isProduction === true;
-  const previewOptIn = isExplicitlyEnabled(env.VITE_ENABLE_SATELLITE_PREVIEW);
-
-  // Strict production safety gate: unauthenticated Esri World_Imagery is NEVER
-  // served in production builds even if VITE_ENABLE_SATELLITE_PREVIEW is set.
-  if (!isProd && previewOptIn) {
-    return {
-      providerId: 'esri_public_preview',
-      status: 'dev_preview',
-      available: true,
-      tileUrl: ESRI_PREVIEW_IMAGERY_URL,
-      tileSize: 256,
-      maxzoom: 19,
-      attribution: ESRI_PREVIEW_ATTRIBUTION,
-      requiresCommercialKey: true,
-      commercialKeyConfigured: false,
-      notice: SATELLITE_DEV_PREVIEW_NOTICE,
-    };
-  }
-
-  return {
-    providerId: 'unavailable',
-    status: 'unavailable',
-    available: false,
-    tileUrl: null,
-    tileSize: 256,
-    maxzoom: 19,
-    attribution: '',
-    requiresCommercialKey: true,
-    commercialKeyConfigured: false,
-    notice: isProd
-      ? SATELLITE_UNAVAILABLE_PROD_NOTICE
-      : SATELLITE_UNAVAILABLE_DEV_NOTICE,
-  };
 }
 
 export function resolveVectorOverlayConfig(
   envOverride?: MapProviderEnv
 ): VectorOverlayConfig {
   const providerId = resolveStreetVectorProvider(envOverride);
-  // OpenMapTiles schema served by OpenFreeMap (transparent roads + haloed labels over satellite)
   return {
     providerId,
     tileJsonUrl: OPENFREEMAP_PLANET_TILEJSON,
@@ -404,6 +286,9 @@ export function resolveVectorOverlayConfig(
       waterName: 'water_name',
       place: 'place',
       building: 'building',
+      poi: 'poi',
+      housenumber: 'housenumber',
+      mountainPeak: 'mountain_peak',
     },
   };
 }
@@ -468,325 +353,50 @@ export function resolveTerrainConfig(
 }
 
 /**
- * Transparent vector road, boundary, aeroway, and readable label layers
- * overlaid directly above satellite imagery for a genuine Hybrid map mode.
- * No opaque background layer is included so satellite imagery stays fully visible.
+ * Explicitly identifies the primary OpenFreeMap/OpenMapTiles base vector source ID
+ * inside a MapLibre style specification, preventing supplemental vector sources
+ * from ever hijacking building extrusions or base layers.
  */
-function buildTransparentVectorOverlayLayers(
-  overlay: VectorOverlayConfig
-): LayerSpecification[] {
-  const src = HYBRID_VECTOR_SOURCE_ID;
-  const sl = overlay.sourceLayers;
+export function identifyBaseVectorSourceId(
+  style: Partial<StyleSpecification> | null | undefined
+): string {
+  const sources = style?.sources;
+  if (!sources || typeof sources !== 'object') {
+    return BASE_VECTOR_SOURCE_ID;
+  }
 
-  return [
-    // Subtle country / state boundary lines
-    {
-      id: 'hybrid-boundary-line',
-      type: 'line',
-      source: src,
-      'source-layer': sl.boundary,
-      filter: ['<=', ['get', 'admin_level'], 4],
-      paint: {
-        'line-color': 'rgba(255, 255, 255, 0.55)',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 3, 0.8, 10, 1.8],
-        'line-dasharray': [3, 2],
-      },
-    },
-    // Airport runways / taxiways
-    {
-      id: 'hybrid-aeroway-line',
-      type: 'line',
-      source: src,
-      'source-layer': sl.aeroway,
-      minzoom: 11,
-      paint: {
-        'line-color': 'rgba(226, 232, 240, 0.55)',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.5, 16, 6],
-      },
-    },
-    // Road dark casings for crisp contrast over bright rooftops and terrain
-    {
-      id: 'hybrid-roads-minor-casing',
-      type: 'line',
-      source: src,
-      'source-layer': sl.transportation,
-      minzoom: 13,
-      filter: [
-        'in',
-        ['get', 'class'],
-        ['literal', ['minor', 'service', 'track']],
-      ],
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': 'rgba(2, 6, 23, 0.55)',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 13, 1.8, 16, 5.2, 18, 9.5],
-      },
-    },
-    {
-      id: 'hybrid-roads-major-casing',
-      type: 'line',
-      source: src,
-      'source-layer': sl.transportation,
-      minzoom: 6,
-      filter: [
-        'in',
-        ['get', 'class'],
-        ['literal', ['motorway', 'trunk', 'primary', 'secondary', 'tertiary']],
-      ],
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': 'rgba(2, 6, 23, 0.72)',
-        'line-width': [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          6,
-          1.4,
-          11,
-          3.4,
-          15,
-          7.2,
-          18,
-          14,
-        ],
-      },
-    },
-    // Translucent road fills
-    {
-      id: 'hybrid-roads-minor',
-      type: 'line',
-      source: src,
-      'source-layer': sl.transportation,
-      minzoom: 13,
-      filter: [
-        'in',
-        ['get', 'class'],
-        ['literal', ['minor', 'service', 'track']],
-      ],
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': 'rgba(241, 245, 249, 0.62)',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.9, 16, 3.4, 18, 6.8],
-      },
-    },
-    {
-      id: 'hybrid-roads-secondary',
-      type: 'line',
-      source: src,
-      'source-layer': sl.transportation,
-      minzoom: 9,
-      filter: ['in', ['get', 'class'], ['literal', ['secondary', 'tertiary']]],
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': 'rgba(255, 255, 255, 0.78)',
-        'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.9, 13, 2.5, 16, 5.2, 18, 10],
-      },
-    },
-    {
-      id: 'hybrid-roads-primary',
-      type: 'line',
-      source: src,
-      'source-layer': sl.transportation,
-      minzoom: 6,
-      filter: ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'primary']]],
-      layout: { 'line-cap': 'round', 'line-join': 'round' },
-      paint: {
-        'line-color': [
-          'match',
-          ['get', 'class'],
-          'motorway',
-          'rgba(251, 191, 36, 0.9)',
-          'trunk',
-          'rgba(253, 224, 71, 0.86)',
-          'rgba(255, 255, 255, 0.88)',
-        ],
-        'line-width': [
-          'interpolate',
-          ['linear'],
-          ['zoom'],
-          6,
-          0.9,
-          11,
-          2.2,
-          15,
-          5.0,
-          18,
-          10.5,
-        ],
-      },
-    },
-    // Subtle water labels
-    {
-      id: 'hybrid-water-labels',
-      type: 'symbol',
-      source: src,
-      'source-layer': sl.waterName,
-      minzoom: 8,
-      layout: {
-        'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']],
-        'text-font': ['Noto Sans Italic'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 8, 10, 14, 13],
-        'text-letter-spacing': 0.08,
-      },
-      paint: {
-        'text-color': '#bae6fd',
-        'text-halo-color': 'rgba(2, 6, 23, 0.88)',
-        'text-halo-width': 1.4,
-      },
-    },
-    // Street names curved along roads with strong dark halo for legibility over imagery
-    {
-      id: 'hybrid-road-labels',
-      type: 'symbol',
-      source: src,
-      'source-layer': sl.transportationName,
-      minzoom: 12,
-      filter: ['has', 'name'],
-      layout: {
-        'symbol-placement': 'line',
-        'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']],
-        'text-font': ['Noto Sans Regular'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10, 16, 12.5, 18, 14],
-        'text-max-angle': 30,
-        'symbol-spacing': 260,
-      },
-      paint: {
-        'text-color': '#ffffff',
-        'text-halo-color': 'rgba(2, 6, 23, 0.92)',
-        'text-halo-width': 1.8,
-        'text-halo-blur': 0.4,
-      },
-    },
-    // Neighborhood / suburb / district labels
-    {
-      id: 'hybrid-place-neighborhood',
-      type: 'symbol',
-      source: src,
-      'source-layer': sl.place,
-      minzoom: 11,
-      filter: [
-        'in',
-        ['get', 'class'],
-        ['literal', ['suburb', 'neighbourhood', 'quarter', 'district']],
-      ],
-      layout: {
-        'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']],
-        'text-font': ['Noto Sans Regular'],
-        'text-size': ['interpolate', ['linear'], ['zoom'], 11, 10.5, 15, 13],
-        'text-transform': 'uppercase',
-        'text-letter-spacing': 0.08,
-      },
-      paint: {
-        'text-color': '#f8fafc',
-        'text-halo-color': 'rgba(2, 6, 23, 0.9)',
-        'text-halo-width': 1.8,
-      },
-    },
-    // City / town / country labels
-    {
-      id: 'hybrid-place-major',
-      type: 'symbol',
-      source: src,
-      'source-layer': sl.place,
-      filter: [
-        'in',
-        ['get', 'class'],
-        ['literal', ['country', 'state', 'city', 'town', 'village']],
-      ],
-      layout: {
-        'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']],
-        'text-font': ['Noto Sans Bold'],
-        'text-size': [
-          'match',
-          ['get', 'class'],
-          'country',
-          15,
-          'city',
-          14.5,
-          'state',
-          12.5,
-          12,
-        ],
-      },
-      paint: {
-        'text-color': '#ffffff',
-        'text-halo-color': 'rgba(2, 6, 23, 0.92)',
-        'text-halo-width': 2.0,
-      },
-    },
-  ];
+  if (sources[BASE_VECTOR_SOURCE_ID]?.type === 'vector') {
+    return BASE_VECTOR_SOURCE_ID;
+  }
+
+  if (sources['terra-vector-overlay']?.type === 'vector') {
+    return 'terra-vector-overlay';
+  }
+
+  for (const [key, src] of Object.entries(sources)) {
+    if (!src || src.type !== 'vector') continue;
+    if (SUPPLEMENTAL_SOURCE_PREFIXES.some((prefix) => key.startsWith(prefix))) {
+      continue;
+    }
+    const urlStr = typeof src.url === 'string' ? src.url : '';
+    const tilesStr = Array.isArray(src.tiles) ? src.tiles.join(' ') : '';
+    if (/openfreemap|openmaptiles/i.test(`${key} ${urlStr} ${tilesStr}`)) {
+      return key;
+    }
+  }
+
+  return BASE_VECTOR_SOURCE_ID;
 }
 
-export function buildSatelliteOnlyStyle(
-  satellite: SatelliteLayerConfig
-): StyleSpecification {
-  if (!satellite.available || !satellite.tileUrl) {
-    throw new Error(
-      satellite.notice ||
-        'Cannot build satellite style without an authorized ArcGIS API key or dev preview opt-in.'
-    );
+function isValidMapLibreStyleSpec(candidate: unknown): candidate is StyleSpecification {
+  if (!candidate || typeof candidate !== 'object') return false;
+  const obj = candidate as Record<string, unknown>;
+  if (obj.version !== 8) return false;
+  if (!obj.sources || typeof obj.sources !== 'object' || Array.isArray(obj.sources)) {
+    return false;
   }
-  return {
-    version: 8,
-    sources: {
-      [HYBRID_SATELLITE_SOURCE_ID]: {
-        type: 'raster',
-        tiles: [satellite.tileUrl],
-        tileSize: satellite.tileSize,
-        maxzoom: satellite.maxzoom,
-        attribution: satellite.attribution,
-      },
-    },
-    layers: [
-      {
-        id: 'satellite-base',
-        type: 'raster',
-        source: HYBRID_SATELLITE_SOURCE_ID,
-      },
-    ],
-  };
-}
-
-/**
- * Genuine layered Hybrid MapLibre style combining independent satellite imagery
- * with a transparent vector street, boundary, and label overlay.
- */
-export function buildHybridMapStyle(
-  satellite: SatelliteLayerConfig,
-  overlay: VectorOverlayConfig
-): StyleSpecification {
-  if (!satellite.available || !satellite.tileUrl) {
-    throw new Error(
-      satellite.notice ||
-        'Cannot build hybrid style without an authorized ArcGIS API key or dev preview opt-in.'
-    );
-  }
-  return {
-    version: 8,
-    glyphs: overlay.glyphsUrl,
-    sources: {
-      [HYBRID_SATELLITE_SOURCE_ID]: {
-        type: 'raster',
-        tiles: [satellite.tileUrl],
-        tileSize: satellite.tileSize,
-        maxzoom: satellite.maxzoom,
-        attribution: satellite.attribution,
-      },
-      [HYBRID_VECTOR_SOURCE_ID]: {
-        type: 'vector',
-        url: overlay.tileJsonUrl,
-        attribution: overlay.attribution,
-      },
-    },
-    layers: [
-      {
-        id: 'hybrid-satellite-base',
-        type: 'raster',
-        source: HYBRID_SATELLITE_SOURCE_ID,
-      },
-      ...buildTransparentVectorOverlayLayers(overlay),
-    ],
-  };
+  if (!Array.isArray(obj.layers)) return false;
+  return true;
 }
 
 /**
@@ -797,11 +407,12 @@ function buildMinimalVectorFallbackStyle(
   isDark: boolean,
   overlay: VectorOverlayConfig
 ): StyleSpecification {
-  const src = HYBRID_VECTOR_SOURCE_ID;
+  const src = BASE_VECTOR_SOURCE_ID;
   const sl = overlay.sourceLayers;
   return {
     version: 8,
     glyphs: overlay.glyphsUrl,
+    sprite: OPENFREEMAP_SPRITE_URL,
     sources: {
       [src]: {
         type: 'vector',
@@ -823,6 +434,18 @@ function buildMinimalVectorFallbackStyle(
         paint: { 'fill-color': isDark ? '#0f2942' : '#bae6fd' },
       },
       {
+        id: 'building',
+        type: 'fill',
+        source: src,
+        'source-layer': sl.building,
+        minzoom: 13,
+        paint: {
+          'fill-color': isDark ? '#172033' : '#e2e8f0',
+          'fill-outline-color': isDark ? '#27354f' : '#cbd5e1',
+          'fill-opacity': 0.85,
+        },
+      },
+      {
         id: 'fallback-roads',
         type: 'line',
         source: src,
@@ -837,7 +460,7 @@ function buildMinimalVectorFallbackStyle(
         type: 'symbol',
         source: src,
         'source-layer': sl.transportationName,
-        minzoom: 12,
+        minzoom: 13.2,
         filter: ['has', 'name'],
         layout: {
           'symbol-placement': 'line',
@@ -872,41 +495,571 @@ function buildMinimalVectorFallbackStyle(
 }
 
 /**
+ * Controlled OpenFreeMap Style Composer (M3-1):
+ * Transforms OpenFreeMap / OpenMapTiles styles without replacing OpenFreeMap or MapLibre:
+ * - Preserves base attribution and font/sprite integrity
+ * - Lowers residential & path label minzoom thresholds
+ * - Renders missing construction roads and named motorways
+ * - Restores POIs and local/LGA/FCT admin boundaries in Night 3D (and all modes)
+ * - Removes premature maxzoom cutoffs on neighbourhood/suburb place labels
+ * - Keeps 2D building footprints visible at z14+ when 3D extrusions are disabled
+ * - Adds optional housenumber & mountain_peak symbol layers cleanly without duplicate IDs
+ */
+export function transformOpenFreeMapStyle(
+  rawStyle: StyleSpecification,
+  surface: MapSurfaceTheme,
+  options: MapStyleTransformOptions = {}
+): { style: StyleSpecification; baseVectorSourceId: string } {
+  if (!isValidMapLibreStyleSpec(rawStyle)) {
+    throw new Error('Invalid MapLibre style specification received from OpenFreeMap.');
+  }
+
+  const next = cloneStyleSpec(rawStyle);
+  const baseVectorSourceId = identifyBaseVectorSourceId(next);
+  const isDark = surface === 'night3d';
+
+  const minorLabelMinZoom = options.minorRoadLabelMinZoom ?? 13.2;
+  const pathLabelMinZoom = options.pathLabelMinZoom ?? 14.5;
+  const showHousenumbers = options.showHousenumbers !== false;
+  const showMountainPeaks = options.showMountainPeaks !== false;
+
+  if (!next.glyphs) {
+    next.glyphs = OPENFREEMAP_GLYPHS_URL;
+  }
+  if (!next.sprite) {
+    next.sprite = OPENFREEMAP_SPRITE_URL;
+  }
+
+  const baseSource = next.sources[baseVectorSourceId] as
+    | { type?: string; url?: string; attribution?: string }
+    | undefined;
+  if (baseSource && baseSource.type === 'vector') {
+    if (!baseSource.attribution || !String(baseSource.attribution).trim()) {
+      baseSource.attribution = OPENFREEMAP_ATTRIBUTION;
+    }
+  } else {
+    next.sources[baseVectorSourceId] = {
+      type: 'vector',
+      url: OPENFREEMAP_PLANET_TILEJSON,
+      attribution: OPENFREEMAP_ATTRIBUTION,
+    };
+  }
+
+  const existingLayerIds = new Set<string>();
+  const dedupedLayers: LayerSpecification[] = [];
+  for (const layer of next.layers) {
+    if (!layer || typeof layer.id !== 'string' || existingLayerIds.has(layer.id)) {
+      continue;
+    }
+    existingLayerIds.add(layer.id);
+    dedupedLayers.push(layer);
+  }
+  next.layers = dedupedLayers;
+
+  const getLayerSourceLayer = (l: LayerSpecification): string | undefined =>
+    'source-layer' in l ? l['source-layer'] : undefined;
+
+  const findInsertIndex = (predicates: Array<(l: LayerSpecification) => boolean>): number => {
+    for (const pred of predicates) {
+      const idx = next.layers.findIndex(pred);
+      if (idx >= 0) return idx;
+    }
+    return next.layers.length;
+  };
+
+  const insertUniqueLayer = (layer: LayerSpecification, beforeIdx?: number) => {
+    if (existingLayerIds.has(layer.id)) return;
+    existingLayerIds.add(layer.id);
+    if (typeof beforeIdx === 'number' && beforeIdx >= 0 && beforeIdx <= next.layers.length) {
+      next.layers.splice(beforeIdx, 0, layer);
+    } else {
+      next.layers.push(layer);
+    }
+  };
+
+  let hasPoiLayers = false;
+  let hasBoundaryLevel7 = false;
+  let has2dBuildingLayer = false;
+
+  for (const layer of next.layers) {
+    const rec = layer as unknown as {
+      id: string;
+      type: string;
+      source?: string;
+      'source-layer'?: string;
+      minzoom?: number;
+      maxzoom?: number;
+      filter?: unknown;
+      layout?: Record<string, unknown>;
+      paint?: Record<string, unknown>;
+    };
+    const sl = rec['source-layer'];
+
+    if (sl === 'poi') {
+      hasPoiLayers = true;
+      if (rec.id === 'poi_r1') {
+        rec.minzoom = Math.min(rec.minzoom ?? 15, 14);
+      } else if (rec.id === 'poi_r7') {
+        rec.minzoom = Math.min(rec.minzoom ?? 16, 15);
+      } else if (rec.id === 'poi_r20') {
+        rec.minzoom = Math.min(rec.minzoom ?? 17, 16);
+      }
+    }
+
+    if (sl === 'building' && rec.type === 'fill') {
+      has2dBuildingLayer = true;
+      if (typeof rec.maxzoom === 'number' && rec.maxzoom <= 15) {
+        delete rec.maxzoom;
+      }
+    }
+
+    if (sl === 'transportation') {
+      if (rec.id === 'highway_path') {
+        rec.minzoom = Math.min(rec.minzoom ?? 15, 13.5);
+      }
+      // Prevent 0px line-width floor hiding residential & service streets below z13.5 / z15.5
+      if (
+        (rec.id === 'road_minor' || rec.id === 'highway-minor' || rec.id === 'highway_minor') &&
+        rec.paint &&
+        Array.isArray(rec.paint['line-width'])
+      ) {
+        rec.paint['line-width'] = [
+          'interpolate',
+          ['exponential', 1.2],
+          ['zoom'],
+          12,
+          0.5,
+          13.5,
+          1.2,
+          14,
+          2.5,
+          20,
+          16,
+        ];
+      }
+      if (
+        rec.id === 'road_service_track' &&
+        rec.paint &&
+        Array.isArray(rec.paint['line-width'])
+      ) {
+        rec.paint['line-width'] = [
+          'interpolate',
+          ['exponential', 1.2],
+          ['zoom'],
+          13.5,
+          0.45,
+          15.5,
+          1.1,
+          16,
+          2,
+          20,
+          7.5,
+        ];
+      }
+    }
+
+    if (sl === 'transportation_name') {
+      if (rec.id === 'highway-name-minor') {
+        rec.minzoom = Math.min(rec.minzoom ?? 15, minorLabelMinZoom);
+        rec.layout = {
+          ...(rec.layout ?? {}),
+          'symbol-spacing': Math.min(Number(rec.layout?.['symbol-spacing'] ?? 300), 260),
+        };
+      } else if (rec.id === 'highway-name-path') {
+        rec.minzoom = Math.min(rec.minzoom ?? 15.5, pathLabelMinZoom);
+      } else if (rec.id === 'highway_name_other') {
+        if (typeof rec.minzoom === 'number' && rec.minzoom > minorLabelMinZoom) {
+          rec.minzoom = minorLabelMinZoom;
+        }
+        rec.layout = {
+          ...(rec.layout ?? {}),
+          'symbol-spacing': Math.min(Number(rec.layout?.['symbol-spacing'] ?? 350), 260),
+        };
+      }
+    }
+
+    if (sl === 'place') {
+      if (
+        rec.id === 'place_other' ||
+        rec.id === 'place_suburb' ||
+        rec.id === 'place_village' ||
+        rec.id === 'place_town' ||
+        rec.id === 'label_other'
+      ) {
+        delete rec.maxzoom;
+      } else if (rec.id === 'place_city' && typeof rec.maxzoom === 'number' && rec.maxzoom < 16) {
+        rec.maxzoom = 16;
+      }
+    }
+
+    if (sl === 'boundary' && rec.id === 'boundary_3') {
+      const serialized = JSON.stringify(rec.filter ?? '');
+      if (serialized.includes('"<=') || serialized.includes('"<=",["get","admin_level"],6')) {
+        rec.filter = [
+          'all',
+          ['==', ['typeof', ['get', 'admin_level']], 'number'],
+          ['>=', ['get', 'admin_level'], 3],
+          ['<=', ['get', 'admin_level'], 8],
+          ['!=', ['get', 'maritime'], 1],
+          ['!=', ['get', 'disputed'], 1],
+          ['!', ['has', 'claimed_by']],
+        ];
+        hasBoundaryLevel7 = true;
+      }
+    }
+  }
+
+  // Ensure 2D building footprints exist & stay visible when 3D extrusions are disabled
+  if (!has2dBuildingLayer) {
+    const before3dOrLabel = findInsertIndex([
+      (l) => l.type === 'fill-extrusion',
+      (l) => getLayerSourceLayer(l) === 'transportation',
+      (l) => l.type === 'symbol',
+    ]);
+    insertUniqueLayer(
+      {
+        id: COMPOSED_LAYER_IDS.buildingFootprints2d,
+        type: 'fill',
+        source: baseVectorSourceId,
+        'source-layer': 'building',
+        minzoom: 13,
+        paint: {
+          'fill-color': isDark ? '#172033' : '#e2e8f0',
+          'fill-outline-color': isDark ? '#27354f' : '#cbd5e1',
+          'fill-opacity': 0.82,
+        },
+      } as LayerSpecification,
+      before3dOrLabel
+    );
+  }
+
+  // Add construction-road rendering (motorway_construction .. service_construction)
+  const beforeRoadLabelsIdx = findInsertIndex([
+    (l) => getLayerSourceLayer(l) === 'transportation_name',
+    (l) => l.type === 'symbol',
+  ]);
+  insertUniqueLayer(
+    {
+      id: COMPOSED_LAYER_IDS.roadConstruction,
+      type: 'line',
+      source: baseVectorSourceId,
+      'source-layer': 'transportation',
+      minzoom: 11,
+      filter: [
+        'all',
+        ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false],
+        ['match', ['get', 'class'], [...CONSTRUCTION_ROAD_CLASSES], true, false],
+      ],
+      layout: {
+        'line-cap': 'butt',
+        'line-join': 'round',
+      },
+      paint: {
+        'line-color': isDark ? '#f59e0b' : '#d97706',
+        'line-opacity': isDark ? 0.72 : 0.78,
+        'line-dasharray': [2.2, 1.8],
+        'line-width': ['interpolate', ['linear'], ['zoom'], 11, 1.1, 14, 2.4, 18, 5.5],
+      },
+    } as LayerSpecification,
+    beforeRoadLabelsIdx
+  );
+
+  // Add named motorway / expressway text labels (for corridors lacking shields/refs)
+  const firstPlaceOrPoiIdx = findInsertIndex([
+    (l) => getLayerSourceLayer(l) === 'poi',
+    (l) => getLayerSourceLayer(l) === 'place',
+  ]);
+  insertUniqueLayer(
+    {
+      id: COMPOSED_LAYER_IDS.motorwayName,
+      type: 'symbol',
+      source: baseVectorSourceId,
+      'source-layer': 'transportation_name',
+      minzoom: 11.5,
+      filter: [
+        'all',
+        ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false],
+        ['==', ['get', 'class'], 'motorway'],
+        ['has', 'name'],
+      ],
+      layout: {
+        'symbol-placement': 'line',
+        'symbol-spacing': 320,
+        'text-field': [
+          'coalesce',
+          ['get', 'name:en'],
+          ['get', 'name_en'],
+          ['get', 'name'],
+        ],
+        'text-font': ['Noto Sans Regular'],
+        'text-size': ['interpolate', ['linear'], ['zoom'], 11.5, 10.5, 15, 12.5],
+        'text-padding': 4,
+      },
+      paint: {
+        'text-color': isDark ? '#fcd34d' : '#78350f',
+        'text-halo-color': isDark ? '#0b1220' : '#ffffff',
+        'text-halo-width': 1.5,
+      },
+    } as LayerSpecification,
+    firstPlaceOrPoiIdx
+  );
+
+  // Ensure LGA (admin_level=6) & FCT Area Council (admin_level=7) & local (5,8) boundaries render
+  if (!hasBoundaryLevel7) {
+    const beforeLabelsIdx = findInsertIndex([(l) => l.type === 'symbol']);
+    insertUniqueLayer(
+      {
+        id: COMPOSED_LAYER_IDS.boundaryLocal,
+        type: 'line',
+        source: baseVectorSourceId,
+        'source-layer': 'boundary',
+        minzoom: 9,
+        filter: [
+          'all',
+          ['==', ['typeof', ['get', 'admin_level']], 'number'],
+          ['>=', ['get', 'admin_level'], 5],
+          ['<=', ['get', 'admin_level'], 8],
+          ['!=', ['get', 'maritime'], 1],
+          ['!=', ['get', 'disputed'], 1],
+          ['!', ['has', 'claimed_by']],
+        ],
+        paint: {
+          'line-color': isDark ? '#64748b' : '#94a3b8',
+          'line-opacity': isDark ? 0.55 : 0.6,
+          'line-dasharray': [2, 2],
+          'line-width': ['interpolate', ['linear'], ['zoom'], 9, 0.8, 13, 1.4],
+        },
+      } as LayerSpecification,
+      beforeLabelsIdx
+    );
+  }
+
+  // Restore POIs when missing (e.g. Night 3D `dark` / `positron` / minimal fallback)
+  if (!hasPoiLayers) {
+    const poiTextColor = isDark ? '#cbd5e1' : '#334155';
+    const poiHaloColor = isDark ? '#090f1d' : '#ffffff';
+    const poiTransitColor = isDark ? '#7dd3fc' : '#1d4ed8';
+    const beforePlaceIdx = findInsertIndex([(l) => getLayerSourceLayer(l) === 'place']);
+
+    insertUniqueLayer(
+      {
+        id: COMPOSED_LAYER_IDS.nightPoiRank20,
+        type: 'symbol',
+        source: baseVectorSourceId,
+        'source-layer': 'poi',
+        minzoom: 16,
+        filter: [
+          'all',
+          ['match', ['geometry-type'], ['MultiPoint', 'Point'], true, false],
+          ['>=', ['get', 'rank'], 20],
+        ],
+        layout: {
+          'icon-image': [
+            'match',
+            ['get', 'subclass'],
+            ['florist', 'furniture'],
+            ['get', 'subclass'],
+            ['get', 'class'],
+          ],
+          'text-anchor': 'top',
+          'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']],
+          'text-font': ['Noto Sans Italic'],
+          'text-max-width': 9,
+          'text-offset': [0, 0.6],
+          'text-size': 11.5,
+        },
+        paint: {
+          'text-color': poiTextColor,
+          'text-halo-color': poiHaloColor,
+          'text-halo-width': 1.4,
+        },
+      } as LayerSpecification,
+      beforePlaceIdx
+    );
+
+    insertUniqueLayer(
+      {
+        id: COMPOSED_LAYER_IDS.nightPoiRank7,
+        type: 'symbol',
+        source: baseVectorSourceId,
+        'source-layer': 'poi',
+        minzoom: 15,
+        filter: [
+          'all',
+          ['match', ['geometry-type'], ['MultiPoint', 'Point'], true, false],
+          ['>=', ['get', 'rank'], 7],
+          ['<', ['get', 'rank'], 20],
+        ],
+        layout: {
+          'icon-image': [
+            'match',
+            ['get', 'subclass'],
+            ['florist', 'furniture'],
+            ['get', 'subclass'],
+            ['get', 'class'],
+          ],
+          'text-anchor': 'top',
+          'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']],
+          'text-font': ['Noto Sans Italic'],
+          'text-max-width': 9,
+          'text-offset': [0, 0.6],
+          'text-size': 11.5,
+        },
+        paint: {
+          'text-color': poiTextColor,
+          'text-halo-color': poiHaloColor,
+          'text-halo-width': 1.4,
+        },
+      } as LayerSpecification,
+      beforePlaceIdx
+    );
+
+    insertUniqueLayer(
+      {
+        id: COMPOSED_LAYER_IDS.nightPoiRank1,
+        type: 'symbol',
+        source: baseVectorSourceId,
+        'source-layer': 'poi',
+        minzoom: 14,
+        filter: [
+          'all',
+          ['match', ['geometry-type'], ['MultiPoint', 'Point'], true, false],
+          ['>=', ['get', 'rank'], 1],
+          ['<', ['get', 'rank'], 7],
+        ],
+        layout: {
+          'icon-image': [
+            'match',
+            ['get', 'subclass'],
+            ['florist', 'furniture'],
+            ['get', 'subclass'],
+            ['get', 'class'],
+          ],
+          'text-anchor': 'top',
+          'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']],
+          'text-font': ['Noto Sans Italic'],
+          'text-max-width': 9,
+          'text-offset': [0, 0.6],
+          'text-size': 11.5,
+        },
+        paint: {
+          'text-color': poiTextColor,
+          'text-halo-color': poiHaloColor,
+          'text-halo-width': 1.4,
+        },
+      } as LayerSpecification,
+      beforePlaceIdx
+    );
+
+    insertUniqueLayer(
+      {
+        id: COMPOSED_LAYER_IDS.nightPoiTransit,
+        type: 'symbol',
+        source: baseVectorSourceId,
+        'source-layer': 'poi',
+        minzoom: 12,
+        filter: ['match', ['get', 'class'], ['airport', 'bus', 'rail'], true, false],
+        layout: {
+          'icon-image': ['to-string', ['get', 'class']],
+          'icon-size': 0.75,
+          'text-anchor': 'left',
+          'text-field': ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']],
+          'text-font': ['Noto Sans Regular'],
+          'text-max-width': 9,
+          'text-offset': [0.9, 0],
+          'text-size': 11.5,
+        },
+        paint: {
+          'text-color': poiTransitColor,
+          'text-halo-color': poiHaloColor,
+          'text-halo-width': 1.4,
+        },
+      } as LayerSpecification,
+      beforePlaceIdx
+    );
+  }
+
+  // Optional mountain_peak layer (already present in OpenFreeMap /planet tiles z7-14)
+  if (showMountainPeaks) {
+    insertUniqueLayer({
+      id: COMPOSED_LAYER_IDS.mountainPeaks,
+      type: 'symbol',
+      source: baseVectorSourceId,
+      'source-layer': 'mountain_peak',
+      minzoom: 11,
+      filter: ['has', 'name'],
+      layout: {
+        'text-field': [
+          'case',
+          ['has', 'ele'],
+          [
+            'concat',
+            ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']],
+            '\n',
+            ['to-string', ['get', 'ele']],
+            ' m',
+          ],
+          ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name']],
+        ],
+        'text-font': ['Noto Sans Italic'],
+        'text-size': 11,
+        'text-max-width': 8,
+        'text-optional': true,
+      },
+      paint: {
+        'text-color': isDark ? '#a7f3d0' : '#065f46',
+        'text-halo-color': isDark ? '#0b1220' : '#ffffff',
+        'text-halo-width': 1.4,
+      },
+    } as LayerSpecification);
+  }
+
+  // Optional housenumber layer (already present in OpenFreeMap /planet tiles z14, overzoomed z16.5+)
+  if (showHousenumbers) {
+    insertUniqueLayer({
+      id: COMPOSED_LAYER_IDS.housenumbers,
+      type: 'symbol',
+      source: baseVectorSourceId,
+      'source-layer': 'housenumber',
+      minzoom: 16.5,
+      filter: ['has', 'housenumber'],
+      layout: {
+        'text-field': ['to-string', ['get', 'housenumber']],
+        'text-font': ['Noto Sans Regular'],
+        'text-size': 9.5,
+        'text-allow-overlap': false,
+        'text-optional': true,
+      },
+      paint: {
+        'text-color': isDark ? '#94a3b8' : '#64748b',
+        'text-halo-color': isDark ? '#0b1220' : '#ffffff',
+        'text-halo-width': 1.2,
+      },
+    } as LayerSpecification);
+  }
+
+  return {
+    style: next,
+    baseVectorSourceId,
+  };
+}
+
+/**
  * Returns the full attribution list covering every active map layer
- * (base vector/satellite, hybrid vector overlay, and optional 3D terrain DEM).
+ * (OpenFreeMap vector map and optional AWS Terrarium 3D terrain DEM).
  */
 export function buildActiveAttributionList(params: {
   surface: MapSurfaceTheme;
   terrainEnabled: boolean;
   tier?: number;
-  satelliteAuthFailed?: boolean;
   envOverride?: MapProviderEnv;
 }): string[] {
-  const { surface, terrainEnabled, tier = 0, satelliteAuthFailed = false, envOverride } = params;
+  const { terrainEnabled, envOverride } = params;
   const credits = new Set<string>();
-  const satellite = resolveSatelliteConfig(envOverride);
   const overlay = resolveVectorOverlayConfig(envOverride);
   const terrain = resolveTerrainConfig(envOverride);
-  const canCreditSatellite = satellite.available && !satelliteAuthFailed && Boolean(satellite.attribution);
 
-  if (surface === 'satellite') {
-    if (tier === 0 && canCreditSatellite) {
-      credits.add(satellite.attribution);
-    } else {
-      credits.add(overlay.attribution);
-    }
-  } else if (surface === 'hybrid') {
-    if (tier === 0 && canCreditSatellite) {
-      credits.add(satellite.attribution);
-      credits.add(overlay.attribution);
-    } else if (tier === 1 && canCreditSatellite) {
-      credits.add(satellite.attribution);
-    } else {
-      credits.add(overlay.attribution);
-    }
-  } else {
-    credits.add(overlay.attribution);
-  }
+  credits.add(overlay.attribution);
 
   if (terrainEnabled && terrain.enabled && terrain.attribution) {
     credits.add(terrain.attribution);
@@ -919,109 +1072,69 @@ export function resolveMapStyle(params: {
   surface: MapSurfaceTheme;
   tier?: number;
   terrainEnabled?: boolean;
-  satelliteAuthFailed?: boolean;
   envOverride?: MapProviderEnv;
 }): ResolvedMapStyleResult {
-  const { surface, satelliteAuthFailed = false, envOverride } = params;
+  const { surface, envOverride } = params;
   const safeTier = Math.max(0, Math.min(2, Math.floor(params.tier ?? 0)));
   const terrainEnabled = Boolean(params.terrainEnabled);
   const streetProviderId = resolveStreetVectorProvider(envOverride);
-  const satellite = resolveSatelliteConfig(envOverride);
   const overlay = resolveVectorOverlayConfig(envOverride);
 
   let style: string | StyleSpecification;
-  let satelliteProviderId: SatelliteRasterProviderId | null = null;
-  let satelliteStatus: SatelliteAvailabilityStatus | null = null;
-  let satelliteAvailable = false;
-  let isHybridLayered = false;
-  let requiresSatelliteCommercialKey = false;
-  let notice: string | null = null;
+  let styleUrl: string | undefined;
   const maxFallbackTier = 2;
 
   if (surface === 'night3d') {
     if (safeTier === 0) {
-      style = OPENFREEMAP_STYLES.dark;
+      styleUrl = OPENFREEMAP_STYLES.dark;
+      style = styleUrl;
     } else if (safeTier === 1) {
-      style = buildMinimalVectorFallbackStyle(true, overlay);
+      style = transformOpenFreeMapStyle(
+        buildMinimalVectorFallbackStyle(true, overlay),
+        surface
+      ).style;
     } else {
-      style = OPENFREEMAP_STYLES.positron;
+      styleUrl = OPENFREEMAP_STYLES.positron;
+      style = styleUrl;
     }
   } else if (surface === 'streets') {
     if (safeTier === 0) {
-      style = OPENFREEMAP_STYLES.bright;
+      styleUrl = OPENFREEMAP_STYLES.bright;
+      style = styleUrl;
     } else if (safeTier === 1) {
-      style = OPENFREEMAP_STYLES.liberty;
+      styleUrl = OPENFREEMAP_STYLES.liberty;
+      style = styleUrl;
     } else {
-      style = buildMinimalVectorFallbackStyle(false, overlay);
-    }
-  } else if (surface === 'satellite') {
-    const usableSatellite = satellite.available && !satelliteAuthFailed;
-    satelliteStatus = satelliteAuthFailed ? 'unavailable' : satellite.status;
-    satelliteAvailable = usableSatellite;
-    if (safeTier === 0 && usableSatellite) {
-      style = buildSatelliteOnlyStyle(satellite);
-      satelliteProviderId = satellite.providerId;
-      requiresSatelliteCommercialKey = satellite.requiresCommercialKey;
-      notice = satellite.notice;
-    } else if (!usableSatellite) {
-      satelliteProviderId = satelliteAuthFailed ? 'unavailable' : satellite.providerId;
-      requiresSatelliteCommercialKey = true;
-      notice = satelliteAuthFailed ? SATELLITE_AUTH_FAILED_NOTICE : satellite.notice;
-      style =
-        safeTier === 0
-          ? OPENFREEMAP_STYLES.liberty
-          : safeTier === 1
-            ? OPENFREEMAP_STYLES.bright
-            : buildMinimalVectorFallbackStyle(false, overlay);
-    } else if (safeTier === 1) {
-      style = OPENFREEMAP_STYLES.liberty;
-    } else {
-      style = buildMinimalVectorFallbackStyle(false, overlay);
-    }
-  } else if (surface === 'hybrid') {
-    const usableSatellite = satellite.available && !satelliteAuthFailed;
-    satelliteStatus = satelliteAuthFailed ? 'unavailable' : satellite.status;
-    satelliteAvailable = usableSatellite;
-    if (safeTier === 0 && usableSatellite) {
-      style = buildHybridMapStyle(satellite, overlay);
-      satelliteProviderId = satellite.providerId;
-      isHybridLayered = true;
-      requiresSatelliteCommercialKey = satellite.requiresCommercialKey;
-      notice = satellite.notice;
-    } else if (safeTier === 1 && usableSatellite) {
-      style = buildSatelliteOnlyStyle(satellite);
-      satelliteProviderId = satellite.providerId;
-      requiresSatelliteCommercialKey = satellite.requiresCommercialKey;
-      notice = satellite.notice;
-    } else if (!usableSatellite) {
-      satelliteProviderId = satelliteAuthFailed ? 'unavailable' : satellite.providerId;
-      requiresSatelliteCommercialKey = true;
-      notice = satelliteAuthFailed ? SATELLITE_AUTH_FAILED_NOTICE : satellite.notice;
-      style =
-        safeTier === 0
-          ? OPENFREEMAP_STYLES.liberty
-          : safeTier === 1
-            ? OPENFREEMAP_STYLES.bright
-            : buildMinimalVectorFallbackStyle(false, overlay);
-    } else {
-      style = OPENFREEMAP_STYLES.liberty;
+      style = transformOpenFreeMapStyle(
+        buildMinimalVectorFallbackStyle(false, overlay),
+        surface
+      ).style;
     }
   } else {
     // city3d
     if (safeTier === 0) {
-      style = OPENFREEMAP_STYLES.liberty;
+      styleUrl = OPENFREEMAP_STYLES.liberty;
+      style = styleUrl;
     } else if (safeTier === 1) {
-      style = OPENFREEMAP_STYLES.bright;
+      styleUrl = OPENFREEMAP_STYLES.bright;
+      style = styleUrl;
     } else {
-      style = buildMinimalVectorFallbackStyle(false, overlay);
+      style = transformOpenFreeMapStyle(
+        buildMinimalVectorFallbackStyle(false, overlay),
+        surface
+      ).style;
     }
   }
+
+  const baseVectorSourceId =
+    typeof style === 'string'
+      ? BASE_VECTOR_SOURCE_ID
+      : identifyBaseVectorSourceId(style);
 
   const attributions = buildActiveAttributionList({
     surface,
     terrainEnabled,
     tier: safeTier,
-    satelliteAuthFailed,
     envOverride,
   });
 
@@ -1030,14 +1143,156 @@ export function resolveMapStyle(params: {
     tier: safeTier,
     maxFallbackTier,
     style,
+    styleUrl,
+    baseVectorSourceId,
     streetProviderId,
-    satelliteProviderId,
-    satelliteStatus,
-    satelliteAvailable,
-    isHybridLayered,
-    requiresSatelliteCommercialKey,
-    notice,
     attributions,
     attributionText: attributions.join(' · '),
+  };
+}
+
+/**
+ * Fetches, validates, transforms, and caches an OpenFreeMap style specification
+ * for the requested surface and tier, falling back cleanly down the tier chain
+ * if any remote style JSON fails to load or validate.
+ */
+export async function loadComposedMapStyle(params: {
+  surface: MapSurfaceTheme;
+  tier?: number;
+  terrainEnabled?: boolean;
+  envOverride?: MapProviderEnv;
+  transformOptions?: MapStyleTransformOptions;
+  signal?: AbortSignal;
+  fetchImpl?: typeof fetch;
+}): Promise<ComposedMapStyleResult> {
+  const { surface, terrainEnabled, envOverride, transformOptions, signal } = params;
+  const startTier = Math.max(0, Math.min(2, Math.floor(params.tier ?? 0)));
+  const fetchFn = params.fetchImpl ?? globalThis.fetch;
+  let styleFetchFailed = false;
+
+  for (let candidateTier = startTier; candidateTier <= 2; candidateTier++) {
+    if (signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+
+    const baseResolved = resolveMapStyle({
+      surface,
+      tier: candidateTier,
+      terrainEnabled,
+      envOverride,
+    });
+
+    if (typeof baseResolved.style !== 'string') {
+      const composed = transformOpenFreeMapStyle(
+        baseResolved.style,
+        surface,
+        transformOptions
+      );
+      return {
+        ...baseResolved,
+        style: composed.style,
+        baseVectorSourceId: composed.baseVectorSourceId,
+        tier: candidateTier,
+        fromCache: false,
+        usedFallbackStyle: candidateTier > startTier || candidateTier === 2 || (surface === 'night3d' && candidateTier === 1),
+        styleFetchFailed,
+      };
+    }
+
+    const styleUrl = baseResolved.style;
+    const cacheKey = `${styleUrl}::${surface}::${JSON.stringify(transformOptions ?? {})}`;
+    const cachedComposed = composedStyleCache.get(cacheKey);
+    if (cachedComposed) {
+      const cloned = cloneStyleSpec(cachedComposed);
+      return {
+        ...baseResolved,
+        style: cloned,
+        baseVectorSourceId: identifyBaseVectorSourceId(cloned),
+        tier: candidateTier,
+        fromCache: true,
+        usedFallbackStyle: candidateTier > startTier,
+        styleFetchFailed,
+      };
+    }
+
+    try {
+      let rawSpec = rawStyleCache.get(styleUrl);
+      if (!rawSpec) {
+        if (typeof fetchFn !== 'function') {
+          throw new Error('Fetch implementation unavailable for style loading.');
+        }
+        const timeoutCtrl = new AbortController();
+        const timerId = setTimeout(() => timeoutCtrl.abort(), 6500);
+        const onOuterAbort = () => timeoutCtrl.abort();
+        signal?.addEventListener('abort', onOuterAbort, { once: true });
+
+        let res: Response;
+        try {
+          res = await fetchFn(styleUrl, { signal: timeoutCtrl.signal });
+        } finally {
+          clearTimeout(timerId);
+          signal?.removeEventListener('abort', onOuterAbort);
+        }
+
+        if (!res.ok) {
+          throw new Error(`OpenFreeMap style HTTP ${res.status}`);
+        }
+        const parsed = (await res.json()) as unknown;
+        if (!isValidMapLibreStyleSpec(parsed)) {
+          throw new Error('Invalid OpenFreeMap style JSON payload.');
+        }
+        rawSpec = parsed;
+        rawStyleCache.set(styleUrl, cloneStyleSpec(rawSpec));
+      }
+
+      const composed = transformOpenFreeMapStyle(
+        rawSpec,
+        surface,
+        transformOptions
+      );
+      composedStyleCache.set(cacheKey, cloneStyleSpec(composed.style));
+
+      return {
+        ...baseResolved,
+        style: composed.style,
+        baseVectorSourceId: composed.baseVectorSourceId,
+        tier: candidateTier,
+        fromCache: false,
+        usedFallbackStyle: candidateTier > startTier,
+        styleFetchFailed,
+      };
+    } catch (err) {
+      if (signal?.aborted) {
+        throw err instanceof Error ? err : new DOMException('Aborted', 'AbortError');
+      }
+      styleFetchFailed = true;
+    }
+  }
+
+  // Defensive terminal guarantee (tier 2 minimal fallback is synchronous and always succeeds)
+  const overlay = resolveVectorOverlayConfig(envOverride);
+  const emergency = transformOpenFreeMapStyle(
+    buildMinimalVectorFallbackStyle(surface === 'night3d', overlay),
+    surface,
+    transformOptions
+  );
+  const attributions = buildActiveAttributionList({
+    surface,
+    terrainEnabled: Boolean(terrainEnabled),
+    tier: 2,
+    envOverride,
+  });
+  return {
+    surface,
+    tier: 2,
+    maxFallbackTier: 2,
+    style: emergency.style,
+    baseVectorSourceId: emergency.baseVectorSourceId,
+    streetProviderId: resolveStreetVectorProvider(envOverride),
+    attributions,
+    attributionText: attributions.join(' · '),
+    fromCache: false,
+    usedFallbackStyle: true,
+    styleFetchFailed: true,
   };
 }

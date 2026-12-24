@@ -42,14 +42,15 @@ import {
   searchOsmPlaces,
 } from '../services/openMapsService';
 import {
+  BASE_VECTOR_SOURCE_ID,
   BUILDINGS_LAYER_ID,
   buildActiveAttributionList,
+  clearMapStyleCache,
   getMapSurfaceDescriptor,
-  isSatelliteSourceError,
+  identifyBaseVectorSourceId,
+  loadComposedMapStyle,
   MAP_SURFACE_DESCRIPTORS,
   type MapSurfaceTheme,
-  resolveMapStyle,
-  resolveSatelliteConfig,
   resolveTerrainConfig,
   TERRAIN_HILLSHADE_LAYER_ID,
   TERRAIN_SOURCE_ID,
@@ -611,6 +612,7 @@ export function WorldMapsView({
   const [showAllModeColors, setShowAllModeColors] = useState(true);
   const [lamyStageColors, setLamyStageColors] = useState(true);
   const [mapNotice, setMapNotice] = useState<string | null>(null);
+  const [mapReady, setMapReady] = useState(false);
 
   const [origin, setOrigin] = useState<LatLngPoint>(() => ({
     lat:
@@ -720,7 +722,6 @@ export function WorldMapsView({
   const buildingsEnabledRef = useRef<boolean>(buildingsEnabled);
   const terrainRuntimeDisabledRef = useRef<boolean>(false);
   const terrainErrorCountRef = useRef<number>(0);
-  const satelliteAuthFailedRef = useRef<boolean>(false);
   const attributionControlRef = useRef<maplibregl.AttributionControl | null>(null);
   const autoFollowRef = useRef<boolean>(autoFollowMe);
   const pinModeRef = useRef<boolean>(pinModeActive);
@@ -729,9 +730,10 @@ export function WorldMapsView({
     city3d: 0,
     night3d: 0,
     streets: 0,
-    hybrid: 0,
-    satellite: 0,
   });
+  const baseVectorSourceIdRef = useRef<string>(BASE_VECTOR_SOURCE_ID);
+  const styleRequestSeqRef = useRef<number>(0);
+  const styleLoadAbortRef = useRef<AbortController | null>(null);
   const firstTileRenderedRef = useRef(false);
 
   const lastGpsSampleRef = useRef<{ lat: number; lng: number; ms: number } | null>(null);
@@ -924,7 +926,6 @@ export function WorldMapsView({
         surface: activeSurface,
         terrainEnabled: activeTerrain && !terrainRuntimeDisabledRef.current,
         tier,
-        satelliteAuthFailed: satelliteAuthFailedRef.current,
       });
       if (attributionControlRef.current) {
         try {
@@ -1019,7 +1020,10 @@ export function WorldMapsView({
 
       // 2) 3D Building Extrusions (kept independent from DEM elevation terrain)
       const sources = style?.sources ?? {};
-      const vectorSourceName = Object.keys(sources).find((k) => sources[k]?.type === 'vector');
+      const candidateBaseId =
+        baseVectorSourceIdRef.current || identifyBaseVectorSourceId(style);
+      const vectorSourceName =
+        sources[candidateBaseId]?.type === 'vector' ? candidateBaseId : null;
       const existingExtrusions = (map.getStyle()?.layers ?? []).filter(
         (l: maplibregl.LayerSpecification) => l.type === 'fill-extrusion'
       );
@@ -1028,7 +1032,6 @@ export function WorldMapsView({
 
       if (vectorSourceName && existingExtrusions.length === 0 && shouldShowBuildings) {
         const isNight = activeSurface === 'night3d';
-        const isHybrid = activeSurface === 'hybrid';
         try {
           map.addLayer(
             {
@@ -1043,7 +1046,7 @@ export function WorldMapsView({
                   ['linear'],
                   ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
                   0,
-                  isNight ? '#1e293b' : isHybrid ? '#e2e8f0' : '#cbd5e1',
+                  isNight ? '#1e293b' : '#cbd5e1',
                   60,
                   isNight ? '#334155' : '#94a3b8',
                   180,
@@ -1255,219 +1258,251 @@ export function WorldMapsView({
     [pushAllGeoJsonToMap, applyTerrainAndBuildings, refreshAttributionControl]
   );
 
-  // Initialize MapLibre GL JS instance once
+  // Initialize MapLibre GL JS instance once using the OpenFreeMap Style Composer
   useEffect(() => {
     const container = mapContainerRef.current;
     if (!container || !webglAvailable) return;
 
     maplibregl.setWorkerUrl(MAPLIBRE_WORKER_URL);
 
-    const initialResolved = resolveMapStyle({
-      surface: surfaceThemeRef.current,
-      tier: fallbackTierRef.current[surfaceThemeRef.current],
-      terrainEnabled: terrainEnabledRef.current,
-      satelliteAuthFailed: satelliteAuthFailedRef.current,
-    });
-    if (initialResolved.notice) {
-      setMapNotice(initialResolved.notice);
-    }
+    let disposed = false;
+    const bootAbort = new AbortController();
+    styleLoadAbortRef.current?.abort();
+    styleLoadAbortRef.current = bootAbort;
+    const bootReqSeq = ++styleRequestSeqRef.current;
 
-    let map: maplibregl.Map;
-    try {
-      map = new maplibregl.Map({
-        container,
-        style: initialResolved.style,
-        center: [origin.lng, origin.lat],
-        zoom: 15.6,
-        pitch: 58,
-        bearing: liveHeadingDeg ?? -15,
-        maxPitch: 75,
-        attributionControl: false,
-      });
-    } catch {
-      setWebglAvailable(false);
-      return;
-    }
-
-    map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
-    refreshAttributionControl(
-      map,
-      surfaceThemeRef.current,
-      fallbackTierRef.current[surfaceThemeRef.current],
-      terrainEnabledRef.current
-    );
-
-    const canvas = map.getCanvas();
+    let map: maplibregl.Map | null = null;
+    let canvas: HTMLCanvasElement | null = null;
+    let resizeObserver: ResizeObserver | null = null;
     const onContextLost = () => setWebglAvailable(false);
-    canvas.addEventListener('webglcontextlost', onContextLost);
 
-    const onUserInteract = () => {
-      setIsOrbiting(false);
-    };
-    const onUserDrag = () => {
-      setIsOrbiting(false);
-      setAutoFollowMe(false);
-    };
-    map.on('dragstart', onUserDrag);
-    map.on('wheel', onUserInteract);
-    map.on('touchstart', onUserInteract);
-
-    // Keep the live YOU pointer cone aligned whenever the user or Orbit rotates the map
-    const syncArrowToBearing = () => {
-      if (!pointerRefs.current) return;
-      const heading = liveHeadingRef.current;
-      const angle = heading !== null ? heading - (map.getBearing() || 0) : 0;
-      pointerRefs.current.arrowEl.style.transform = `rotate(${Math.round(angle)}deg)`;
-    };
-    map.on('rotate', syncArrowToBearing);
-
-    // Clicking a colored comparison route line directly switches active travel mode
-    map.on('click', 'terra-routes-compare-line', (e) => {
-      const modeProp = e.features?.[0]?.properties?.mode as LamyTravelMode | undefined;
-      if (modeProp && MODE_COLORS[modeProp]) {
-        setSelectedMode(modeProp);
-      }
-    });
-    map.on('mouseenter', 'terra-routes-compare-line', () => {
-      map.getCanvas().style.cursor = 'pointer';
-    });
-    map.on('mouseleave', 'terra-routes-compare-line', () => {
-      map.getCanvas().style.cursor = '';
-    });
-
-    map.on('click', (e: MapMouseEvent) => {
-      const lng = e.lngLat.lng;
-      const lat = e.lngLat.lat;
-      if (e.originalEvent.shiftKey || pinModeRef.current) {
-        setDestination({
-          name: `Pinned Spot (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
-          lat,
-          lng,
-        });
-        setPinModeActive(false);
-        setLamyResult(null);
-        setLamyError(null);
-      }
-    });
-
-    map.on('sourcedata', (evt) => {
-      if (evt.isSourceLoaded && !isTerrainSourceError(evt)) {
-        firstTileRenderedRef.current = true;
-        setMapNotice((prev) =>
-          prev &&
-          /VITE_ARCGIS_API_KEY|VITE_ENABLE_SATELLITE_PREVIEW|Satellite imagery requires|Satellite preview active|ArcGIS satellite authentication|3D elevation terrain/i.test(
-            prev
-          )
-            ? prev
-            : null
-        );
-      }
-    });
-
-    map.on('style.load', () => {
-      configureMapStyleLayers(map, surfaceThemeRef.current, perspectiveRef.current);
-      if (originMarkerRef.current) {
-        originMarkerRef.current.addTo(map);
-      }
-      syncArrowToBearing();
-    });
-
-    // Automatic style resilience if a tile/style CDN has network trouble.
-    // Terrain DEM tile errors are isolated so they disable elevation cleanly without reloading the base style.
-    // ArcGIS satellite auth errors (401/403/499) fall back cleanly to OpenFreeMap without retrying the bad key.
-    map.on('error', (evt) => {
-      if (isTerrainSourceError(evt)) {
-        terrainErrorCountRef.current += 1;
-        if (terrainErrorCountRef.current >= 3 && !terrainRuntimeDisabledRef.current) {
-          terrainRuntimeDisabledRef.current = true;
-          terrainEnabledRef.current = false;
-          setTerrainEnabled(false);
-          try {
-            map.setTerrain(null);
-            if (map.getLayer(TERRAIN_HILLSHADE_LAYER_ID)) {
-              map.setLayoutProperty(TERRAIN_HILLSHADE_LAYER_ID, 'visibility', 'none');
-            }
-          } catch {
-            // Ignore cleanup failure
-          }
-          refreshAttributionControl(
-            map,
-            surfaceThemeRef.current,
-            fallbackTierRef.current[surfaceThemeRef.current],
-            false
-          );
-          setMapNotice(
-            '3D elevation terrain is temporarily unavailable on your network. Base map and 3D buildings remain active.'
-          );
-        }
-        return;
-      }
-
-      const activeSurface = surfaceThemeRef.current;
-      const satCheck = isSatelliteSourceError(evt);
-      if (satCheck.isSatellite && satCheck.isAuthError) {
-        if (!satelliteAuthFailedRef.current) {
-          satelliteAuthFailedRef.current = true;
-          const fallback = resolveMapStyle({
-            surface: activeSurface,
-            tier: 0,
-            terrainEnabled: terrainEnabledRef.current,
-            satelliteAuthFailed: true,
-          });
-          map.setStyle(fallback.style);
-          refreshAttributionControl(map, activeSurface, 0, terrainEnabledRef.current);
-          setMapNotice(fallback.notice);
-        }
-        return;
-      }
-
-      const currentTier = fallbackTierRef.current[activeSurface];
-      const msg = String(evt?.error?.message || '');
-      const isStyleOrTileBootFailure =
-        satCheck.isSatellite ||
-        !firstTileRenderedRef.current ||
-        /Failed to fetch|NetworkError|style|openfreemap|pbf|tile|arcgis|imagery/i.test(msg);
-
-      if (isStyleOrTileBootFailure && currentTier < 2) {
-        const nextTier = currentTier + 1;
-        fallbackTierRef.current[activeSurface] = nextTier;
-        const fallback = resolveMapStyle({
-          surface: activeSurface,
-          tier: nextTier,
+    void (async () => {
+      let initialComposed;
+      try {
+        initialComposed = await loadComposedMapStyle({
+          surface: surfaceThemeRef.current,
+          tier: fallbackTierRef.current[surfaceThemeRef.current],
           terrainEnabled: terrainEnabledRef.current,
-          satelliteAuthFailed: satelliteAuthFailedRef.current,
+          signal: bootAbort.signal,
         });
-        map.setStyle(fallback.style);
-        refreshAttributionControl(map, activeSurface, nextTier, terrainEnabledRef.current);
-        if (fallback.notice) {
-          setMapNotice(fallback.notice);
-        }
-      } else if (currentTier >= 2 && isStyleOrTileBootFailure) {
-        setMapNotice(
-          'Map tile servers are temporarily unreachable on your network. Lamy navigation and GPS speed telemetry remain active.'
-        );
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        return;
       }
-    });
 
-    const resizeObserver =
-      typeof ResizeObserver !== 'undefined'
-        ? new ResizeObserver(() => {
-            map.resize();
+      if (disposed || bootAbort.signal.aborted || bootReqSeq !== styleRequestSeqRef.current) {
+        return;
+      }
+
+      fallbackTierRef.current[surfaceThemeRef.current] = initialComposed.tier;
+      baseVectorSourceIdRef.current = initialComposed.baseVectorSourceId;
+
+      let createdMap: maplibregl.Map;
+      try {
+        createdMap = new maplibregl.Map({
+          container,
+          style: initialComposed.style,
+          center: [origin.lng, origin.lat],
+          zoom: 15.6,
+          pitch: 58,
+          bearing: liveHeadingDeg ?? -15,
+          maxPitch: 75,
+          attributionControl: false,
+        });
+      } catch {
+        setWebglAvailable(false);
+        return;
+      }
+
+      map = createdMap;
+      createdMap.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'top-right');
+      refreshAttributionControl(
+        createdMap,
+        surfaceThemeRef.current,
+        initialComposed.tier,
+        terrainEnabledRef.current
+      );
+
+      canvas = createdMap.getCanvas();
+      canvas.addEventListener('webglcontextlost', onContextLost);
+
+      const onUserInteract = () => {
+        setIsOrbiting(false);
+      };
+      const onUserDrag = () => {
+        setIsOrbiting(false);
+        setAutoFollowMe(false);
+      };
+      createdMap.on('dragstart', onUserDrag);
+      createdMap.on('wheel', onUserInteract);
+      createdMap.on('touchstart', onUserInteract);
+
+      // Keep the live YOU pointer cone aligned whenever the user or Orbit rotates the map
+      const syncArrowToBearing = () => {
+        if (!pointerRefs.current) return;
+        const heading = liveHeadingRef.current;
+        const angle = heading !== null ? heading - (createdMap.getBearing() || 0) : 0;
+        pointerRefs.current.arrowEl.style.transform = `rotate(${Math.round(angle)}deg)`;
+      };
+      createdMap.on('rotate', syncArrowToBearing);
+
+      // Clicking a colored comparison route line directly switches active travel mode
+      createdMap.on('click', 'terra-routes-compare-line', (e) => {
+        const modeProp = e.features?.[0]?.properties?.mode as LamyTravelMode | undefined;
+        if (modeProp && MODE_COLORS[modeProp]) {
+          setSelectedMode(modeProp);
+        }
+      });
+      createdMap.on('mouseenter', 'terra-routes-compare-line', () => {
+        createdMap.getCanvas().style.cursor = 'pointer';
+      });
+      createdMap.on('mouseleave', 'terra-routes-compare-line', () => {
+        createdMap.getCanvas().style.cursor = '';
+      });
+
+      createdMap.on('click', (e: MapMouseEvent) => {
+        const lng = e.lngLat.lng;
+        const lat = e.lngLat.lat;
+        if (e.originalEvent.shiftKey || pinModeRef.current) {
+          setDestination({
+            name: `Pinned Spot (${lat.toFixed(4)}, ${lng.toFixed(4)})`,
+            lat,
+            lng,
+          });
+          setPinModeActive(false);
+          setLamyResult(null);
+          setLamyError(null);
+        }
+      });
+
+      createdMap.on('sourcedata', (evt) => {
+        if (evt.isSourceLoaded && !isTerrainSourceError(evt)) {
+          firstTileRenderedRef.current = true;
+          setMapNotice((prev) =>
+            prev && /3D elevation terrain/i.test(prev) ? prev : null
+          );
+        }
+      });
+
+      createdMap.on('style.load', () => {
+        configureMapStyleLayers(createdMap, surfaceThemeRef.current, perspectiveRef.current);
+        if (originMarkerRef.current) {
+          originMarkerRef.current.addTo(createdMap);
+        }
+        syncArrowToBearing();
+      });
+
+      // Automatic style resilience if a tile/style CDN has network trouble.
+      // Terrain DEM tile errors are isolated so they disable elevation cleanly without reloading the base style.
+      createdMap.on('error', (evt) => {
+        if (isTerrainSourceError(evt)) {
+          terrainErrorCountRef.current += 1;
+          if (terrainErrorCountRef.current >= 3 && !terrainRuntimeDisabledRef.current) {
+            terrainRuntimeDisabledRef.current = true;
+            terrainEnabledRef.current = false;
+            setTerrainEnabled(false);
+            try {
+              createdMap.setTerrain(null);
+              if (createdMap.getLayer(TERRAIN_HILLSHADE_LAYER_ID)) {
+                createdMap.setLayoutProperty(TERRAIN_HILLSHADE_LAYER_ID, 'visibility', 'none');
+              }
+            } catch {
+              // Ignore cleanup failure
+            }
+            refreshAttributionControl(
+              createdMap,
+              surfaceThemeRef.current,
+              fallbackTierRef.current[surfaceThemeRef.current],
+              false
+            );
+            setMapNotice(
+              '3D elevation terrain is temporarily unavailable on your network. Base map and 3D buildings remain active.'
+            );
+          }
+          return;
+        }
+
+        const activeSurface = surfaceThemeRef.current;
+        const currentTier = fallbackTierRef.current[activeSurface];
+        const msg = String(evt?.error?.message || '');
+        if (/aborterror|aborted/i.test(msg)) {
+          return;
+        }
+        const isStyleOrTileBootFailure =
+          !firstTileRenderedRef.current ||
+          /Failed to fetch|NetworkError|style|openfreemap|pbf|tile/i.test(msg);
+
+        if (isStyleOrTileBootFailure && currentTier < 2) {
+          const nextTier = currentTier + 1;
+          fallbackTierRef.current[activeSurface] = nextTier;
+          styleLoadAbortRef.current?.abort();
+          const fallbackAbort = new AbortController();
+          styleLoadAbortRef.current = fallbackAbort;
+          const fallbackReqSeq = ++styleRequestSeqRef.current;
+
+          void loadComposedMapStyle({
+            surface: activeSurface,
+            tier: nextTier,
+            terrainEnabled: terrainEnabledRef.current,
+            signal: fallbackAbort.signal,
           })
-        : null;
-    resizeObserver?.observe(container);
+            .then((composed) => {
+              if (
+                disposed ||
+                fallbackAbort.signal.aborted ||
+                fallbackReqSeq !== styleRequestSeqRef.current ||
+                mapRef.current !== createdMap
+              ) {
+                return;
+              }
+              fallbackTierRef.current[activeSurface] = composed.tier;
+              baseVectorSourceIdRef.current = composed.baseVectorSourceId;
+              createdMap.setStyle(composed.style);
+              refreshAttributionControl(
+                createdMap,
+                activeSurface,
+                composed.tier,
+                terrainEnabledRef.current
+              );
+            })
+            .catch(() => {
+              // Ignore aborted or redundant fallback load
+            });
+        } else if (currentTier >= 2 && isStyleOrTileBootFailure) {
+          setMapNotice(
+            'Map tile servers are temporarily unreachable on your network. Lamy navigation and GPS speed telemetry remain active.'
+          );
+        }
+      });
 
-    mapRef.current = map;
+      resizeObserver =
+        typeof ResizeObserver !== 'undefined'
+          ? new ResizeObserver(() => {
+              createdMap.resize();
+            })
+          : null;
+      resizeObserver?.observe(container);
+
+      mapRef.current = createdMap;
+      setMapReady(true);
+    })();
 
     return () => {
+      disposed = true;
+      setMapReady(false);
+      bootAbort.abort();
+      styleLoadAbortRef.current?.abort();
+      styleLoadAbortRef.current = null;
       resizeObserver?.disconnect();
-      canvas.removeEventListener('webglcontextlost', onContextLost);
+      if (canvas) {
+        canvas.removeEventListener('webglcontextlost', onContextLost);
+      }
       if (orbitFrameRef.current !== null) cancelAnimationFrame(orbitFrameRef.current);
       if (pointerAnimFrameRef.current !== null) cancelAnimationFrame(pointerAnimFrameRef.current);
       originMarkerRef.current?.remove();
       destMarkerRef.current?.remove();
       landmarkMarkersRef.current.forEach((m) => m.remove());
-      map.remove();
+      map?.remove();
       mapRef.current = null;
       originMarkerRef.current = null;
       pointerRefs.current = null;
@@ -1477,28 +1512,49 @@ export function WorldMapsView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [webglAvailable]);
 
-  // Switch map surface theme cleanly
+  // Switch map surface theme cleanly via OpenFreeMap Style Composer
   const handleSurfaceChange = useCallback(
     (nextSurface: MapSurfaceTheme) => {
       setSurfaceTheme(nextSurface);
       surfaceThemeRef.current = nextSurface;
       firstTileRenderedRef.current = false;
-      const resolved = resolveMapStyle({
+      setMapNotice(null);
+
+      const map = mapRef.current;
+      if (!map) return;
+
+      styleLoadAbortRef.current?.abort();
+      const abortCtrl = new AbortController();
+      styleLoadAbortRef.current = abortCtrl;
+      const reqSeq = ++styleRequestSeqRef.current;
+
+      void loadComposedMapStyle({
         surface: nextSurface,
         tier: fallbackTierRef.current[nextSurface],
         terrainEnabled: terrainEnabledRef.current,
-        satelliteAuthFailed: satelliteAuthFailedRef.current,
-      });
-      setMapNotice(resolved.notice);
-      const map = mapRef.current;
-      if (!map) return;
-      map.setStyle(resolved.style);
-      refreshAttributionControl(
-        map,
-        nextSurface,
-        fallbackTierRef.current[nextSurface],
-        terrainEnabledRef.current
-      );
+        signal: abortCtrl.signal,
+      })
+        .then((composed) => {
+          if (
+            abortCtrl.signal.aborted ||
+            reqSeq !== styleRequestSeqRef.current ||
+            mapRef.current !== map
+          ) {
+            return;
+          }
+          fallbackTierRef.current[nextSurface] = composed.tier;
+          baseVectorSourceIdRef.current = composed.baseVectorSourceId;
+          map.setStyle(composed.style);
+          refreshAttributionControl(
+            map,
+            nextSurface,
+            composed.tier,
+            terrainEnabledRef.current
+          );
+        })
+        .catch(() => {
+          // Ignore aborted surface transition
+        });
     },
     [refreshAttributionControl]
   );
@@ -1699,7 +1755,7 @@ export function WorldMapsView({
       }
     };
     pointerAnimFrameRef.current = requestAnimationFrame(step);
-  }, [origin, liveHeadingDeg, effectiveMovement.speedKmh]);
+  }, [origin, liveHeadingDeg, effectiveMovement.speedKmh, mapReady]);
 
   // Sync Destination Marker
   useEffect(() => {
@@ -1721,7 +1777,7 @@ export function WorldMapsView({
       destMarkerRef.current.remove();
       destMarkerRef.current = null;
     }
-  }, [destination]);
+  }, [destination, mapReady]);
 
   // Sync Lamy Grounded Landmark Pins & Suggested Focus Spot Pin on Map
   useEffect(() => {
@@ -1762,7 +1818,7 @@ export function WorldMapsView({
         .addTo(map);
       landmarkMarkersRef.current.push(marker);
     });
-  }, [lamyResult]);
+  }, [lamyResult, mapReady]);
 
   // GPS Watch Lifecycle
   const stopGpsLock = useCallback(() => {
@@ -2797,6 +2853,7 @@ export function WorldMapsView({
             <button
               type="button"
               onClick={() => {
+                clearMapStyleCache();
                 fallbackTierRef.current[surfaceTheme] = 0;
                 handleSurfaceChange(surfaceTheme);
               }}
@@ -3177,31 +3234,20 @@ export function WorldMapsView({
           {/* Bottom-Right Interactive Surface & Camera Controls Dock */}
           <div className="absolute bottom-3 right-3 z-10 flex flex-wrap items-center justify-end gap-1.5 max-w-[calc(100%-1.5rem)]">
             <div className="inline-flex items-center rounded-xl bg-slate-950/82 backdrop-blur-md border border-white/15 p-1 gap-0.5 shadow-lg">
-              {MAP_SURFACE_DESCRIPTORS.map((item) => {
-                const satUnavailable =
-                  item.usesSatelliteImagery && !resolveSatelliteConfig().available;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleSurfaceChange(item.id)}
-                    title={
-                      satUnavailable
-                        ? (resolveSatelliteConfig().notice ?? undefined)
-                        : undefined
-                    }
-                    className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
-                      surfaceTheme === item.id
-                        ? 'bg-emerald-500 text-slate-950'
-                        : satUnavailable
-                          ? 'text-slate-400 hover:bg-white/10'
-                          : 'text-slate-200 hover:bg-white/10'
-                    }`}
-                  >
-                    {item.label}
-                  </button>
-                );
-              })}
+              {MAP_SURFACE_DESCRIPTORS.map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSurfaceChange(item.id)}
+                  className={`min-h-[34px] px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    surfaceTheme === item.id
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-slate-200 hover:bg-white/10'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
             </div>
 
             <div className="inline-flex items-center rounded-xl bg-slate-950/82 backdrop-blur-md border border-white/15 p-1 gap-0.5 shadow-lg">
@@ -3737,7 +3783,7 @@ export function WorldMapsView({
           </form>
 
           <div className="flex items-center justify-between pt-1 text-[11px] text-slate-500 dark:text-slate-400">
-            <span>Map data © OpenStreetMap contributors · OpenFreeMap · CARTO · Esri</span>
+            <span>Map data © OpenStreetMap contributors · OpenFreeMap · AWS Terrain Tiles</span>
             <button
               type="button"
               onClick={onBackToSage}

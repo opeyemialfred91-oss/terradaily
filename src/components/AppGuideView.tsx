@@ -211,7 +211,7 @@ const GUIDE_SECTIONS: GuideArticle[] = [
       {
         heading: 'Live position & orientation',
         detail:
-          '3D Maps displays your live GPS position and heading pointer (YOU) as you move across 3D buildings, Night 3D, Streets, Satellite, 2D flat, or Earth Globe views. Follow mode keeps the camera locked on you while you walk, cycle, or drive.',
+          '3D Maps displays your live GPS position and heading pointer (YOU) as you move across 3D buildings, Night 3D, Streets, 2D flat, or Earth Globe views. Follow mode keeps the camera locked on you while you walk, cycle, or drive.',
       },
       {
         heading: 'Colored Route Outcomes',
