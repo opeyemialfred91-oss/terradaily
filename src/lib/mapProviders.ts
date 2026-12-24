@@ -148,6 +148,32 @@ export const SATELLITE_UNAVAILABLE_PROD_NOTICE =
   'Satellite imagery requires a configured ArcGIS API key (VITE_ARCGIS_API_KEY). Showing OpenFreeMap street map instead.';
 export const SATELLITE_UNAVAILABLE_DEV_NOTICE =
   'Satellite imagery requires VITE_ARCGIS_API_KEY (or set VITE_ENABLE_SATELLITE_PREVIEW=true for local preview only). Showing OpenFreeMap street map instead.';
+export const SATELLITE_AUTH_FAILED_NOTICE =
+  'ArcGIS satellite authentication was rejected or unavailable for this origin. Check VITE_ARCGIS_API_KEY, allowed referrers, and static basemap privileges. Showing OpenFreeMap street map instead.';
+
+export function isSatelliteSourceError(evt: unknown): {
+  isSatellite: boolean;
+  isAuthError: boolean;
+} {
+  const rec = evt as {
+    sourceId?: string;
+    tile?: { url?: string };
+    error?: { status?: number; message?: string; url?: string };
+  } | null;
+  const status = rec?.error?.status;
+  const urlAndMsg = `${rec?.tile?.url ?? ''} ${rec?.error?.url ?? ''} ${rec?.error?.message ?? ''}`;
+  const isSatellite =
+    rec?.sourceId === HYBRID_SATELLITE_SOURCE_ID ||
+    /static-map-tiles-api\.arcgis\.com|arcgisonline\.com|World_Imagery|terra-satellite-base/i.test(
+      urlAndMsg
+    );
+  const isAuthError =
+    status === 401 ||
+    status === 403 ||
+    status === 499 ||
+    /unauthorized|forbidden|token|invalid.*key|privilege|referrer/i.test(urlAndMsg);
+  return { isSatellite, isAuthError };
+}
 
 export const TERRAIN_SOURCE_ID = 'terra-dem-terrain';
 export const TERRAIN_HILLSHADE_LAYER_ID = 'terra-terrain-hillshade';
@@ -853,25 +879,27 @@ export function buildActiveAttributionList(params: {
   surface: MapSurfaceTheme;
   terrainEnabled: boolean;
   tier?: number;
+  satelliteAuthFailed?: boolean;
   envOverride?: MapProviderEnv;
 }): string[] {
-  const { surface, terrainEnabled, tier = 0, envOverride } = params;
+  const { surface, terrainEnabled, tier = 0, satelliteAuthFailed = false, envOverride } = params;
   const credits = new Set<string>();
   const satellite = resolveSatelliteConfig(envOverride);
   const overlay = resolveVectorOverlayConfig(envOverride);
   const terrain = resolveTerrainConfig(envOverride);
+  const canCreditSatellite = satellite.available && !satelliteAuthFailed && Boolean(satellite.attribution);
 
   if (surface === 'satellite') {
-    if (tier === 0 && satellite.available && satellite.attribution) {
+    if (tier === 0 && canCreditSatellite) {
       credits.add(satellite.attribution);
     } else {
       credits.add(overlay.attribution);
     }
   } else if (surface === 'hybrid') {
-    if (tier === 0 && satellite.available && satellite.attribution) {
+    if (tier === 0 && canCreditSatellite) {
       credits.add(satellite.attribution);
       credits.add(overlay.attribution);
-    } else if (tier === 1 && satellite.available && satellite.attribution) {
+    } else if (tier === 1 && canCreditSatellite) {
       credits.add(satellite.attribution);
     } else {
       credits.add(overlay.attribution);
@@ -891,9 +919,10 @@ export function resolveMapStyle(params: {
   surface: MapSurfaceTheme;
   tier?: number;
   terrainEnabled?: boolean;
+  satelliteAuthFailed?: boolean;
   envOverride?: MapProviderEnv;
 }): ResolvedMapStyleResult {
-  const { surface, envOverride } = params;
+  const { surface, satelliteAuthFailed = false, envOverride } = params;
   const safeTier = Math.max(0, Math.min(2, Math.floor(params.tier ?? 0)));
   const terrainEnabled = Boolean(params.terrainEnabled);
   const streetProviderId = resolveStreetVectorProvider(envOverride);
@@ -926,17 +955,18 @@ export function resolveMapStyle(params: {
       style = buildMinimalVectorFallbackStyle(false, overlay);
     }
   } else if (surface === 'satellite') {
-    satelliteStatus = satellite.status;
-    satelliteAvailable = satellite.available;
-    if (safeTier === 0 && satellite.available) {
+    const usableSatellite = satellite.available && !satelliteAuthFailed;
+    satelliteStatus = satelliteAuthFailed ? 'unavailable' : satellite.status;
+    satelliteAvailable = usableSatellite;
+    if (safeTier === 0 && usableSatellite) {
       style = buildSatelliteOnlyStyle(satellite);
       satelliteProviderId = satellite.providerId;
       requiresSatelliteCommercialKey = satellite.requiresCommercialKey;
       notice = satellite.notice;
-    } else if (!satellite.available) {
-      satelliteProviderId = satellite.providerId;
+    } else if (!usableSatellite) {
+      satelliteProviderId = satelliteAuthFailed ? 'unavailable' : satellite.providerId;
       requiresSatelliteCommercialKey = true;
-      notice = satellite.notice;
+      notice = satelliteAuthFailed ? SATELLITE_AUTH_FAILED_NOTICE : satellite.notice;
       style =
         safeTier === 0
           ? OPENFREEMAP_STYLES.liberty
@@ -949,23 +979,24 @@ export function resolveMapStyle(params: {
       style = buildMinimalVectorFallbackStyle(false, overlay);
     }
   } else if (surface === 'hybrid') {
-    satelliteStatus = satellite.status;
-    satelliteAvailable = satellite.available;
-    if (safeTier === 0 && satellite.available) {
+    const usableSatellite = satellite.available && !satelliteAuthFailed;
+    satelliteStatus = satelliteAuthFailed ? 'unavailable' : satellite.status;
+    satelliteAvailable = usableSatellite;
+    if (safeTier === 0 && usableSatellite) {
       style = buildHybridMapStyle(satellite, overlay);
       satelliteProviderId = satellite.providerId;
       isHybridLayered = true;
       requiresSatelliteCommercialKey = satellite.requiresCommercialKey;
       notice = satellite.notice;
-    } else if (safeTier === 1 && satellite.available) {
+    } else if (safeTier === 1 && usableSatellite) {
       style = buildSatelliteOnlyStyle(satellite);
       satelliteProviderId = satellite.providerId;
       requiresSatelliteCommercialKey = satellite.requiresCommercialKey;
       notice = satellite.notice;
-    } else if (!satellite.available) {
-      satelliteProviderId = satellite.providerId;
+    } else if (!usableSatellite) {
+      satelliteProviderId = satelliteAuthFailed ? 'unavailable' : satellite.providerId;
       requiresSatelliteCommercialKey = true;
-      notice = satellite.notice;
+      notice = satelliteAuthFailed ? SATELLITE_AUTH_FAILED_NOTICE : satellite.notice;
       style =
         safeTier === 0
           ? OPENFREEMAP_STYLES.liberty
@@ -990,6 +1021,7 @@ export function resolveMapStyle(params: {
     surface,
     terrainEnabled,
     tier: safeTier,
+    satelliteAuthFailed,
     envOverride,
   });
 

@@ -12,6 +12,7 @@ import {
   detectIsProduction,
   HYBRID_SATELLITE_SOURCE_ID,
   HYBRID_VECTOR_SOURCE_ID,
+  isSatelliteSourceError,
   MAP_SURFACE_DESCRIPTORS,
   OPENFREEMAP_ATTRIBUTION,
   OPENFREEMAP_GLYPHS_URL,
@@ -22,6 +23,7 @@ import {
   resolveStreetVectorProvider,
   resolveTerrainConfig,
   resolveVectorOverlayConfig,
+  SATELLITE_AUTH_FAILED_NOTICE,
   SATELLITE_DEV_PREVIEW_NOTICE,
   SATELLITE_UNAVAILABLE_DEV_NOTICE,
   SATELLITE_UNAVAILABLE_PROD_NOTICE,
@@ -160,6 +162,59 @@ test('Map M2A: unauthenticated Esri World Imagery is strictly blocked in product
   assert.equal(devHybrid.satelliteStatus, 'dev_preview');
   assert.equal(devHybrid.satelliteAvailable, true);
   assert.equal(devHybrid.notice, SATELLITE_DEV_PREVIEW_NOTICE);
+});
+
+test('Map M2B: ArcGIS authentication failures are detected and fall back gracefully without Esri credits', () => {
+  assert.deepEqual(
+    isSatelliteSourceError({
+      sourceId: HYBRID_SATELLITE_SOURCE_ID,
+      error: { status: 401, message: 'Unauthorized' },
+    }),
+    { isSatellite: true, isAuthError: true }
+  );
+  assert.deepEqual(
+    isSatelliteSourceError({
+      error: {
+        status: 403,
+        url: 'https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis/imagery/static/tile/14/7890/8340',
+        message: 'Forbidden',
+      },
+    }),
+    { isSatellite: true, isAuthError: true }
+  );
+  assert.deepEqual(
+    isSatelliteSourceError({
+      sourceId: 'composite',
+      error: { status: 500, message: 'Internal Server Error' },
+    }),
+    { isSatellite: false, isAuthError: false }
+  );
+
+  for (const surface of ['satellite', 'hybrid'] as const) {
+    const fallback = resolveMapStyle({
+      surface,
+      tier: 0,
+      terrainEnabled: true,
+      satelliteAuthFailed: true,
+      envOverride: { VITE_ARCGIS_API_KEY: 'invalid-or-rejected-key', isProduction: true },
+    });
+    const serialized =
+      typeof fallback.style === 'string'
+        ? fallback.style
+        : JSON.stringify(fallback.style as StyleSpecification);
+    assert.doesNotMatch(serialized, /static-map-tiles-api\.arcgis\.com/i);
+    assert.doesNotMatch(serialized, /arcgisonline\.com/i);
+    assert.equal(fallback.satelliteAvailable, false);
+    assert.equal(fallback.satelliteStatus, 'unavailable');
+    assert.equal(fallback.isHybridLayered, false);
+    assert.equal(fallback.notice, SATELLITE_AUTH_FAILED_NOTICE);
+    assert.ok(fallback.attributions.includes(OPENFREEMAP_ATTRIBUTION));
+    assert.ok(fallback.attributions.includes(AWS_TERRARIUM_ATTRIBUTION));
+    assert.equal(
+      fallback.attributions.some((c) => /Esri/i.test(c)),
+      false
+    );
+  }
 });
 
 test('Map M1: Hybrid mode is genuinely layered with satellite raster base + transparent vector overlay', () => {
@@ -314,6 +369,8 @@ test('Map M1: static invariants — no hardcoded URLs in WorldMapsView, no Esri 
   assert.match(viewSrc, /handleToggleBuildings/);
   assert.match(viewSrc, /initialResolved\.notice/);
   assert.match(viewSrc, /VITE_ENABLE_SATELLITE_PREVIEW/);
+  assert.match(viewSrc, /isSatelliteSourceError/);
+  assert.match(viewSrc, /satelliteAuthFailedRef/);
 
   // Workbox must cache only OpenFreeMap and AWS Terrarium, never Esri/ArcGIS tiles
   assert.match(viteSrc, /openfreemap-tiles-cache/);

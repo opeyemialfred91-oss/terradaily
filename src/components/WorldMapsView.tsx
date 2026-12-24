@@ -45,6 +45,7 @@ import {
   BUILDINGS_LAYER_ID,
   buildActiveAttributionList,
   getMapSurfaceDescriptor,
+  isSatelliteSourceError,
   MAP_SURFACE_DESCRIPTORS,
   type MapSurfaceTheme,
   resolveMapStyle,
@@ -719,6 +720,7 @@ export function WorldMapsView({
   const buildingsEnabledRef = useRef<boolean>(buildingsEnabled);
   const terrainRuntimeDisabledRef = useRef<boolean>(false);
   const terrainErrorCountRef = useRef<number>(0);
+  const satelliteAuthFailedRef = useRef<boolean>(false);
   const attributionControlRef = useRef<maplibregl.AttributionControl | null>(null);
   const autoFollowRef = useRef<boolean>(autoFollowMe);
   const pinModeRef = useRef<boolean>(pinModeActive);
@@ -922,6 +924,7 @@ export function WorldMapsView({
         surface: activeSurface,
         terrainEnabled: activeTerrain && !terrainRuntimeDisabledRef.current,
         tier,
+        satelliteAuthFailed: satelliteAuthFailedRef.current,
       });
       if (attributionControlRef.current) {
         try {
@@ -1263,6 +1266,7 @@ export function WorldMapsView({
       surface: surfaceThemeRef.current,
       tier: fallbackTierRef.current[surfaceThemeRef.current],
       terrainEnabled: terrainEnabledRef.current,
+      satelliteAuthFailed: satelliteAuthFailedRef.current,
     });
     if (initialResolved.notice) {
       setMapNotice(initialResolved.notice);
@@ -1351,7 +1355,7 @@ export function WorldMapsView({
         firstTileRenderedRef.current = true;
         setMapNotice((prev) =>
           prev &&
-          /VITE_ARCGIS_API_KEY|VITE_ENABLE_SATELLITE_PREVIEW|Satellite imagery requires|Satellite preview active|3D elevation terrain/i.test(
+          /VITE_ARCGIS_API_KEY|VITE_ENABLE_SATELLITE_PREVIEW|Satellite imagery requires|Satellite preview active|ArcGIS satellite authentication|3D elevation terrain/i.test(
             prev
           )
             ? prev
@@ -1370,6 +1374,7 @@ export function WorldMapsView({
 
     // Automatic style resilience if a tile/style CDN has network trouble.
     // Terrain DEM tile errors are isolated so they disable elevation cleanly without reloading the base style.
+    // ArcGIS satellite auth errors (401/403/499) fall back cleanly to OpenFreeMap without retrying the bad key.
     map.on('error', (evt) => {
       if (isTerrainSourceError(evt)) {
         terrainErrorCountRef.current += 1;
@@ -1399,9 +1404,27 @@ export function WorldMapsView({
       }
 
       const activeSurface = surfaceThemeRef.current;
+      const satCheck = isSatelliteSourceError(evt);
+      if (satCheck.isSatellite && satCheck.isAuthError) {
+        if (!satelliteAuthFailedRef.current) {
+          satelliteAuthFailedRef.current = true;
+          const fallback = resolveMapStyle({
+            surface: activeSurface,
+            tier: 0,
+            terrainEnabled: terrainEnabledRef.current,
+            satelliteAuthFailed: true,
+          });
+          map.setStyle(fallback.style);
+          refreshAttributionControl(map, activeSurface, 0, terrainEnabledRef.current);
+          setMapNotice(fallback.notice);
+        }
+        return;
+      }
+
       const currentTier = fallbackTierRef.current[activeSurface];
       const msg = String(evt?.error?.message || '');
       const isStyleOrTileBootFailure =
+        satCheck.isSatellite ||
         !firstTileRenderedRef.current ||
         /Failed to fetch|NetworkError|style|openfreemap|pbf|tile|arcgis|imagery/i.test(msg);
 
@@ -1412,6 +1435,7 @@ export function WorldMapsView({
           surface: activeSurface,
           tier: nextTier,
           terrainEnabled: terrainEnabledRef.current,
+          satelliteAuthFailed: satelliteAuthFailedRef.current,
         });
         map.setStyle(fallback.style);
         refreshAttributionControl(map, activeSurface, nextTier, terrainEnabledRef.current);
@@ -1463,6 +1487,7 @@ export function WorldMapsView({
         surface: nextSurface,
         tier: fallbackTierRef.current[nextSurface],
         terrainEnabled: terrainEnabledRef.current,
+        satelliteAuthFailed: satelliteAuthFailedRef.current,
       });
       setMapNotice(resolved.notice);
       const map = mapRef.current;
