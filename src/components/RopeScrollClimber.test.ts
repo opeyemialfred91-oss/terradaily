@@ -38,7 +38,7 @@ test('isScrollableVerticalTarget filters non-scrollable or hidden overflow eleme
   assert.equal(isScrollableVerticalTarget(420, 400, 'auto'), false);
 });
 
-test('shouldShowRopeClimber disables on maps tab, toggle off, or reduced motion', () => {
+test('shouldShowRopeClimber disables on maps tab, toggle off, or reduced motion, and allows onboarding override', () => {
   assert.equal(
     shouldShowRopeClimber({ enabled: true, isMapTab: false, prefersReducedMotion: false }),
     true
@@ -53,6 +53,24 @@ test('shouldShowRopeClimber disables on maps tab, toggle off, or reduced motion'
   );
   assert.equal(
     shouldShowRopeClimber({ enabled: true, isMapTab: false, prefersReducedMotion: true }),
+    false
+  );
+  assert.equal(
+    shouldShowRopeClimber({
+      enabled: false,
+      isMapTab: true,
+      prefersReducedMotion: false,
+      forceEnabled: true,
+    }),
+    true
+  );
+  assert.equal(
+    shouldShowRopeClimber({
+      enabled: false,
+      isMapTab: false,
+      prefersReducedMotion: true,
+      forceEnabled: true,
+    }),
     false
   );
 });

@@ -6177,6 +6177,11 @@ function DashboardShell() {
           onSignInWithEmail={handleSignInWithEmail}
           onSignUpWithEmail={handleSignUpWithEmail}
         />
+        <RopeScrollClimber
+          enabled={ropeScrollEnabled}
+          isMapTab={false}
+          forceEnabled
+        />
         <OfflineIndicator />
       </div>
     );
@@ -7159,6 +7164,7 @@ function DashboardShell() {
       <RopeScrollClimber
         enabled={ropeScrollEnabled}
         isMapTab={activeTab === 'maps'}
+        forceEnabled={isOnboardingOpen}
       />
 
       <OnboardingFlow

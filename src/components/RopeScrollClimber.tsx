@@ -78,8 +78,11 @@ export function shouldShowRopeClimber(params: {
   enabled: boolean;
   isMapTab: boolean;
   prefersReducedMotion: boolean;
+  forceEnabled?: boolean;
 }): boolean {
-  return Boolean(params.enabled && !params.isMapTab && !params.prefersReducedMotion);
+  if (params.prefersReducedMotion) return false;
+  if (params.forceEnabled) return true;
+  return Boolean(params.enabled && !params.isMapTab);
 }
 
 /**
@@ -145,6 +148,7 @@ export function computeRopeTrackBounds(
 interface RopeScrollClimberProps {
   enabled: boolean;
   isMapTab?: boolean;
+  forceEnabled?: boolean;
 }
 
 interface ActiveTrackState {
@@ -229,6 +233,7 @@ function measureActiveScrollTarget(
 export function RopeScrollClimber({
   enabled,
   isMapTab = false,
+  forceEnabled = false,
 }: RopeScrollClimberProps) {
   const [prefersReducedMotion, setPrefersReducedMotion] = useState(false);
   const [trackState, setTrackState] = useState<ActiveTrackState>({
@@ -245,6 +250,7 @@ export function RopeScrollClimber({
   const hideTimerRef = useRef<number | null>(null);
   const hopTimerRef = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
+  const peekRafRef = useRef<number | null>(null);
   const pendingEventTargetRef = useRef<EventTarget | null>(null);
 
   useEffect(() => {
@@ -264,6 +270,7 @@ export function RopeScrollClimber({
     enabled,
     isMapTab,
     prefersReducedMotion,
+    forceEnabled,
   });
 
   useEffect(() => {
@@ -281,6 +288,10 @@ export function RopeScrollClimber({
       if (rafRef.current !== null) {
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
+      }
+      if (peekRafRef.current !== null) {
+        window.cancelAnimationFrame(peekRafRef.current);
+        peekRafRef.current = null;
       }
       setTrackState((prev) => (prev.visible ? { ...prev, visible: false, hopping: false } : prev));
       return;
@@ -375,6 +386,37 @@ export function RopeScrollClimber({
     document.addEventListener('scroll', handleScroll, { capture: true, passive: true });
     window.addEventListener('resize', handleResize, { passive: true });
 
+    if (forceEnabled) {
+      peekRafRef.current = window.requestAnimationFrame(() => {
+        peekRafRef.current = null;
+        const onboardingEl = document.querySelector('[data-onboarding-scroll="true"]');
+        const measured =
+          (onboardingEl ? measureActiveScrollTarget(onboardingEl) : null) ??
+          measureActiveScrollTarget(document);
+        if (!measured) return;
+
+        activeTargetRef.current = measured.key;
+        prevScrollTopRef.current = measured.scrollTop;
+        directionRef.current = 'down';
+
+        const bounds = computeRopeTrackBounds(
+          measured.rect,
+          { width: window.innerWidth, height: window.innerHeight },
+          measured.isDocument
+        );
+        const progress = clampRopeProgress(measured.scrollTop, measured.maxScroll);
+
+        setTrackState({
+          bounds,
+          progress,
+          direction: 'down',
+          visible: true,
+          hopping: false,
+        });
+        scheduleIdleHide();
+      });
+    }
+
     return () => {
       document.removeEventListener('scroll', handleScroll, { capture: true });
       window.removeEventListener('resize', handleResize);
@@ -390,8 +432,12 @@ export function RopeScrollClimber({
         window.cancelAnimationFrame(rafRef.current);
         rafRef.current = null;
       }
+      if (peekRafRef.current !== null) {
+        window.cancelAnimationFrame(peekRafRef.current);
+        peekRafRef.current = null;
+      }
     };
-  }, [active]);
+  }, [active, forceEnabled]);
 
   if (!active || typeof document === 'undefined') {
     return null;

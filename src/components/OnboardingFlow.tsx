@@ -433,7 +433,10 @@ export function OnboardingFlow({
         </div>
 
         {/* Step Body with restrained blended background art */}
-        <div className="relative flex-1 max-h-[72vh] overflow-y-auto bg-[#F6F5EF] dark:bg-[#0D1611] overscroll-contain">
+        <div
+          data-onboarding-scroll="true"
+          className="relative flex-1 max-h-[72vh] overflow-y-auto bg-[#F6F5EF] dark:bg-[#0D1611] overscroll-contain"
+        >
           <OnboardingStepBackdrop step={step} />
 
           <div className="relative z-10 p-4 sm:p-6 space-y-5">
