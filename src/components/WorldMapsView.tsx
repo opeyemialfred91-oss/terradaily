@@ -35,8 +35,12 @@ import {
   speakLamyDirections,
 } from '../services/lamyService';
 import {
+  clearMapSearchCache,
   computeFreeOsmRoutes,
+  createLatestRequestGuard,
   findNearbyOsmPlaces,
+  isValidMapCoordinate,
+  normalizeSearchQuery,
   OsmSearchPlace,
   QuickNearbyCategory,
   searchOsmPlaces,
@@ -667,6 +671,7 @@ export function WorldMapsView({
   const [pinModeActive, setPinModeActive] = useState(false);
   const [searchLoading, setSearchLoading] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
+  const [searchEmptyQuery, setSearchEmptyQuery] = useState<string | null>(null);
   const [quickBusy, setQuickBusy] = useState<string | null>(null);
 
   // Route Options State
@@ -676,6 +681,7 @@ export function WorldMapsView({
   const [selectedMode, setSelectedMode] = useState<LamyTravelMode>('WALKING');
   const [routesLoading, setRoutesLoading] = useState(false);
   const [routesError, setRoutesError] = useState<string | null>(null);
+  const [routeRetryTick, setRouteRetryTick] = useState(0);
 
   // Lamy AI, Live Guidance & Voice State
   const [lamyResult, setLamyResult] = useState<LamyGuidanceResult | null>(null);
@@ -739,6 +745,12 @@ export function WorldMapsView({
   const lastGpsSampleRef = useRef<{ lat: number; lng: number; ms: number } | null>(null);
   const watchIdRef = useRef<number | null>(null);
   const routeRequestKeyRef = useRef<string | null>(null);
+  const routeRequestGuardRef = useRef(createLatestRequestGuard());
+  const searchRequestGuardRef = useRef(createLatestRequestGuard());
+  const searchAbortRef = useRef<AbortController | null>(null);
+  const searchDebounceTimerRef = useRef<number | null>(null);
+  const nearbyAbortRef = useRef<AbortController | null>(null);
+  const nearbyRequestGuardRef = useRef(createLatestRequestGuard());
   const originCoordsRef = useRef(origin);
   originCoordsRef.current = origin;
   const destinationCoordsRef = useRef(destination);
@@ -1973,44 +1985,98 @@ export function WorldMapsView({
     };
   }, [startGpsLock, stopGpsLock]);
 
-  // Debounced Zero-Cost OpenStreetMap Search
+  // Debounced Zero-Cost OpenStreetMap Search (abort-safe & stale-result guarded)
   useEffect(() => {
-    const trimmed = searchQuery.trim();
+    const trimmed = normalizeSearchQuery(searchQuery);
+    if (searchDebounceTimerRef.current !== null) {
+      window.clearTimeout(searchDebounceTimerRef.current);
+      searchDebounceTimerRef.current = null;
+    }
+    searchAbortRef.current?.abort();
+    searchAbortRef.current = null;
+
     if (trimmed.length < 2) {
+      searchRequestGuardRef.current.invalidate();
       setSearchResults([]);
+      setSearchEmptyQuery(null);
+      setSearchError(null);
       setSearchLoading(false);
       return;
     }
-    if (destination && trimmed === destination.name) return;
+    if (destination && trimmed === normalizeSearchQuery(destination.name)) {
+      searchRequestGuardRef.current.invalidate();
+      setSearchEmptyQuery(null);
+      setSearchLoading(false);
+      return;
+    }
 
+    const reqSeq = searchRequestGuardRef.current.next();
     const controller = new AbortController();
+    searchAbortRef.current = controller;
+
     const timer = window.setTimeout(() => {
+      searchDebounceTimerRef.current = null;
+      if (controller.signal.aborted || !searchRequestGuardRef.current.isCurrent(reqSeq)) return;
       setSearchLoading(true);
       setSearchError(null);
+      setSearchEmptyQuery(null);
       searchOsmPlaces(trimmed, origin.lat, origin.lng, controller.signal)
         .then((places) => {
+          if (controller.signal.aborted || !searchRequestGuardRef.current.isCurrent(reqSeq)) return;
           setSearchResults(places);
+          setSearchEmptyQuery(places.length === 0 ? trimmed : null);
           setSearchLoading(false);
         })
         .catch((err: unknown) => {
+          if (controller.signal.aborted || !searchRequestGuardRef.current.isCurrent(reqSeq)) return;
           if (err instanceof DOMException && err.name === 'AbortError') return;
+          setSearchResults([]);
+          setSearchEmptyQuery(null);
           setSearchError(err instanceof Error ? err.message : 'Unable to search places.');
           setSearchLoading(false);
         });
-    }, 300);
+    }, 320);
+    searchDebounceTimerRef.current = timer;
 
     return () => {
       controller.abort();
       window.clearTimeout(timer);
+      if (searchDebounceTimerRef.current === timer) {
+        searchDebounceTimerRef.current = null;
+      }
+      if (searchAbortRef.current === controller) {
+        searchAbortRef.current = null;
+      }
     };
   }, [searchQuery, origin.lat, origin.lng, destination]);
 
   const handleSelectPlace = useCallback(
     (place: { name: string; lat: number; lng: number; address?: string }) => {
+      if (!isValidMapCoordinate(place.lat, place.lng)) {
+        setSearchError('That location has invalid coordinates. Please choose another result.');
+        return;
+      }
+      if (searchDebounceTimerRef.current !== null) {
+        window.clearTimeout(searchDebounceTimerRef.current);
+        searchDebounceTimerRef.current = null;
+      }
+      searchAbortRef.current?.abort();
+      searchAbortRef.current = null;
+      searchRequestGuardRef.current.invalidate();
+
+      // Clear previous destination's route immediately so stale lines never linger
+      routeRequestKeyRef.current = null;
+      routeRequestGuardRef.current.invalidate();
+      setRoutesByMode({});
+      setRoutesError(null);
+      setRoutesLoading(true);
+
       setDestination(place);
       setSearchQuery(place.name);
       setSearchResults([]);
+      setSearchEmptyQuery(null);
       setSearchError(null);
+      setSearchLoading(false);
       setLamyResult(null);
       setLamyError(null);
       setLamyLiveActive(false);
@@ -2048,22 +2114,52 @@ export function WorldMapsView({
   );
 
   const runImmediateSearch = useCallback(
-    async (queryStr: string) => {
-      const trimmed = queryStr.trim();
-      if (trimmed.length < 2) return;
+    async (queryStr: string, options: { forceFresh?: boolean } = {}) => {
+      const trimmed = normalizeSearchQuery(queryStr);
+      if (trimmed.length < 2) {
+        setSearchEmptyQuery(null);
+        setSearchError('Enter at least 2 characters to search a street, landmark, or area.');
+        return;
+      }
+      if (searchDebounceTimerRef.current !== null) {
+        window.clearTimeout(searchDebounceTimerRef.current);
+        searchDebounceTimerRef.current = null;
+      }
+      searchAbortRef.current?.abort();
+      const controller = new AbortController();
+      searchAbortRef.current = controller;
+      const reqSeq = searchRequestGuardRef.current.next();
+
+      if (options.forceFresh) {
+        clearMapSearchCache();
+      }
+
       setSearchLoading(true);
       setSearchError(null);
+      setSearchEmptyQuery(null);
       setNearbyPlacesList(null);
       try {
-        const places = await searchOsmPlaces(trimmed, origin.lat, origin.lng);
+        const places = await searchOsmPlaces(trimmed, origin.lat, origin.lng, controller.signal, {
+          forceFresh: options.forceFresh,
+        });
+        if (controller.signal.aborted || !searchRequestGuardRef.current.isCurrent(reqSeq)) return;
         setSearchResults(places);
         if (places.length === 0) {
-          setSearchError(`No locations matched "${trimmed}". Try adding the city or state name.`);
+          setSearchEmptyQuery(trimmed);
         }
       } catch (err) {
+        if (controller.signal.aborted || !searchRequestGuardRef.current.isCurrent(reqSeq)) return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setSearchResults([]);
+        setSearchEmptyQuery(null);
         setSearchError(err instanceof Error ? err.message : 'Unable to search places.');
       } finally {
-        setSearchLoading(false);
+        if (searchRequestGuardRef.current.isCurrent(reqSeq)) {
+          setSearchLoading(false);
+        }
+        if (searchAbortRef.current === controller) {
+          searchAbortRef.current = null;
+        }
       }
     },
     [origin.lat, origin.lng]
@@ -2071,11 +2167,18 @@ export function WorldMapsView({
 
   const handleQuickLostChip = useCallback(
     async (label: string, category: QuickNearbyCategory) => {
+      nearbyAbortRef.current?.abort();
+      const controller = new AbortController();
+      nearbyAbortRef.current = controller;
+      const reqSeq = nearbyRequestGuardRef.current.next();
+
       setQuickBusy(label);
       setSearchError(null);
+      setSearchEmptyQuery(null);
       setNearbyPlacesList(null);
       try {
-        const places = await findNearbyOsmPlaces(origin.lat, origin.lng, category);
+        const places = await findNearbyOsmPlaces(origin.lat, origin.lng, category, controller.signal);
+        if (controller.signal.aborted || !nearbyRequestGuardRef.current.isCurrent(reqSeq)) return;
         const first = places[0];
         if (!first) {
           setSearchError(
@@ -2091,15 +2194,28 @@ export function WorldMapsView({
           address: first.address,
         });
       } catch (err) {
+        if (controller.signal.aborted || !nearbyRequestGuardRef.current.isCurrent(reqSeq)) return;
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         setSearchError(err instanceof Error ? err.message : 'Nearby lookup failed.');
       } finally {
-        setQuickBusy(null);
+        if (nearbyRequestGuardRef.current.isCurrent(reqSeq)) {
+          setQuickBusy(null);
+        }
+        if (nearbyAbortRef.current === controller) {
+          nearbyAbortRef.current = null;
+        }
       }
     },
     [origin.lat, origin.lng, handleSelectPlace]
   );
 
-  // Compute Free OSRM Routes whenever Origin Grid (~15m) or Destination changes
+  const handleRetryRoutes = useCallback(() => {
+    routeRequestKeyRef.current = null;
+    setRoutesError(null);
+    setRouteRetryTick((n) => n + 1);
+  }, []);
+
+  // Compute Free OSRM Routes immediately whenever a valid Destination is selected or Origin Grid (~15m) changes
   const originGridLat = Math.round(origin.lat * 6500) / 6500;
   const originGridLng = Math.round(origin.lng * 6500) / 6500;
   const destKey = destination ? `${destination.lat.toFixed(5)},${destination.lng.toFixed(5)}` : '';
@@ -2108,6 +2224,7 @@ export function WorldMapsView({
     const dest = destinationCoordsRef.current;
     if (!dest || !destKey) {
       routeRequestKeyRef.current = null;
+      routeRequestGuardRef.current.invalidate();
       setRoutesByMode((prev) => (Object.keys(prev).length === 0 ? prev : {}));
       setRoutesError((prev) => (prev === null ? prev : null));
       setRoutesLoading((prev) => (prev ? false : prev));
@@ -2122,7 +2239,9 @@ export function WorldMapsView({
     if (routeRequestKeyRef.current === reqKey) return;
     routeRequestKeyRef.current = reqKey;
 
+    const reqSeq = routeRequestGuardRef.current.next();
     const controller = new AbortController();
+    setRoutesByMode({});
     setRoutesLoading(true);
     setRoutesError(null);
 
@@ -2132,20 +2251,24 @@ export function WorldMapsView({
       controller.signal
     )
       .then((routes) => {
+        if (controller.signal.aborted || !routeRequestGuardRef.current.isCurrent(reqSeq)) return;
         setRoutesByMode(routes);
         setRoutesLoading(false);
         if (Object.keys(routes).length === 0) {
+          routeRequestKeyRef.current = null;
           setRoutesError('No continuous road or footpath route found across that stretch.');
         }
       })
       .catch((err: unknown) => {
+        if (controller.signal.aborted || !routeRequestGuardRef.current.isCurrent(reqSeq)) return;
         if (err instanceof DOMException && err.name === 'AbortError') return;
+        routeRequestKeyRef.current = null;
         setRoutesLoading(false);
         setRoutesError(err instanceof Error ? err.message : 'Route calculation could not complete.');
       });
 
     return () => controller.abort();
-  }, [originGridLat, originGridLng, destKey, lamyLiveActive]);
+  }, [originGridLat, originGridLng, destKey, lamyLiveActive, routeRetryTick]);
 
   // Auto-select first available mode
   useEffect(() => {
@@ -2246,8 +2369,12 @@ export function WorldMapsView({
 
     const map = mapRef.current;
     if (!map) return;
-    if (map.isStyleLoaded()) {
-      pushAllGeoJsonToMap(map);
+    try {
+      if (map.getSource('terra-route-legs') || map.isStyleLoaded()) {
+        pushAllGeoJsonToMap(map);
+      }
+    } catch {
+      // Style is transitioning; configureMapStyleLayers will re-push latestGeoJsonRef on style.load
     }
   }, [
     routesByMode,
@@ -2895,10 +3022,25 @@ export function WorldMapsView({
                     <button
                       type="button"
                       onClick={() => {
+                        if (searchDebounceTimerRef.current !== null) {
+                          window.clearTimeout(searchDebounceTimerRef.current);
+                          searchDebounceTimerRef.current = null;
+                        }
+                        searchAbortRef.current?.abort();
+                        searchAbortRef.current = null;
+                        searchRequestGuardRef.current.invalidate();
+                        routeRequestKeyRef.current = null;
+                        routeRequestGuardRef.current.invalidate();
                         setSearchQuery('');
                         setSearchResults([]);
+                        setSearchEmptyQuery(null);
+                        setSearchError(null);
+                        setSearchLoading(false);
                         setNearbyPlacesList(null);
                         setDestination(null);
+                        setRoutesByMode({});
+                        setRoutesError(null);
+                        setRoutesLoading(false);
                       }}
                       className="text-xs font-medium text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 px-2 py-1"
                     >
@@ -3074,9 +3216,37 @@ export function WorldMapsView({
             </div>
           )}
 
+          {searchEmptyQuery && !searchLoading && !searchError && searchResults.length === 0 && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/85 dark:bg-slate-900/70 px-3.5 py-2.5 text-xs text-slate-700 dark:text-slate-200 flex items-center justify-between gap-3">
+              <span>
+                No locations matched &ldquo;{searchEmptyQuery}&rdquo;. Try adding the city or state name (for example, &ldquo;{searchEmptyQuery}, Lagos&rdquo;).
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  void runImmediateSearch(searchEmptyQuery, { forceFresh: true });
+                }}
+                className="min-h-[30px] px-2.5 py-1 rounded-lg border border-slate-300 dark:border-slate-600 font-semibold hover:bg-slate-200/70 dark:hover:bg-slate-800 shrink-0 transition-colors"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
           {searchError && (
-            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200">
-              {searchError}
+            <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3">
+              <span>{searchError}</span>
+              {searchQuery.trim().length >= 2 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void runImmediateSearch(searchQuery, { forceFresh: true });
+                  }}
+                  className="min-h-[30px] px-2.5 py-1 rounded-lg border border-amber-500/45 font-semibold hover:bg-amber-500/15 shrink-0 transition-colors"
+                >
+                  Retry
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -3477,8 +3647,9 @@ export function WorldMapsView({
           </div>
         )}
 
-        {/* Active Live Next-Move & Traffic/Off-Route Panel (Does not dump all steps upfront) */}
-        {destination && (lamyLiveActive || liveNavUpdate || activeRouteOption) && (
+        {/* Active Route Preview, Travel Modes, Loading/Error & Live Next-Move Panel */}
+        {destination &&
+          (lamyLiveActive || liveNavUpdate || activeRouteOption || routesLoading || Boolean(routesError)) && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
               {TRAVEL_MODES.map(({ mode, label, icon: Icon }) => {
@@ -3536,8 +3707,15 @@ export function WorldMapsView({
             )}
 
             {routesError && (
-              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200">
-                {routesError}
+              <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 flex items-center justify-between gap-3">
+                <span>{routesError}</span>
+                <button
+                  type="button"
+                  onClick={handleRetryRoutes}
+                  className="min-h-[30px] px-2.5 py-1 rounded-lg border border-amber-500/45 font-semibold hover:bg-amber-500/15 shrink-0 transition-colors"
+                >
+                  Retry Route
+                </button>
               </div>
             )}
 

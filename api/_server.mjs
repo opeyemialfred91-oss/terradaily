@@ -4197,7 +4197,7 @@ ${promptList}`,
         urls.map(async (url) => {
           const res = await fetch(url, {
             headers: { "User-Agent": OSM_USER_AGENT },
-            signal: AbortSignal.timeout(4e3)
+            signal: AbortSignal.timeout(5200)
           });
           if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const json = await res.json();
@@ -4315,10 +4315,12 @@ ${promptList}`,
   }
   function dedupeAndRankPlaces(candidates, queryText, biasLat, biasLng, limitCount = 12) {
     const qLower = queryText.trim().toLowerCase();
+    const qTokens = qLower.split(/[\s,]+/).map((t) => t.trim()).filter((t) => t.length >= 2);
     const hasBias = typeof biasLat === "number" && Number.isFinite(biasLat) && typeof biasLng === "number" && Number.isFinite(biasLng);
     const deduped = [];
     for (const item of candidates) {
       if (!Number.isFinite(item.lat) || !Number.isFinite(item.lng)) continue;
+      if (item.lat < -90 || item.lat > 90 || item.lng < -180 || item.lng > 180) continue;
       const distFromBias = hasBias ? Math.round(osmHaversineMeters(biasLat, biasLng, item.lat, item.lng)) : void 0;
       const itemWithDist = {
         ...item,
@@ -4336,11 +4338,21 @@ ${promptList}`,
         continue;
       }
       const nameLower = itemWithDist.name.toLowerCase();
+      const addrLower = (itemWithDist.address || "").toLowerCase();
+      const combinedText = `${nameLower} ${addrLower}`;
       let relevance = 0;
       if (nameLower === qLower) relevance += 120;
       else if (nameLower.startsWith(qLower)) relevance += 85;
       else if (nameLower.includes(qLower)) relevance += 55;
-      else if ((itemWithDist.address || "").toLowerCase().includes(qLower)) relevance += 25;
+      else if (addrLower.includes(qLower)) relevance += 25;
+      if (qTokens.length > 1) {
+        let matchedTokens = 0;
+        for (const tok of qTokens) {
+          if (combinedText.includes(tok)) matchedTokens++;
+        }
+        if (matchedTokens === qTokens.length) relevance += 45;
+        else if (matchedTokens > 0) relevance += Math.round(matchedTokens / qTokens.length * 28);
+      }
       if (typeof itemWithDist.distanceMeters === "number") {
         if (itemWithDist.distanceMeters <= 15e3) relevance += 55;
         else if (itemWithDist.distanceMeters <= 6e4) relevance += 35;
@@ -4355,16 +4367,23 @@ ${promptList}`,
     });
     return deduped.slice(0, limitCount).map(({ score: _score, ...rest }) => rest);
   }
+  const mapSearchCache = /* @__PURE__ */ new Map();
   app.get("/api/maps/search", mapsRateLimit, async (req, res) => {
     try {
-      const q = cleanStr3(req.query.q, 140);
+      const q = cleanStr3(req.query.q, 140).replace(/\s+/g, " ").trim();
       if (q.length < 2) {
         res.json({ places: [] });
         return;
       }
       const biasLat = Number(req.query.lat);
       const biasLng = Number(req.query.lng);
-      const hasBias = Number.isFinite(biasLat) && Number.isFinite(biasLng);
+      const hasBias = Number.isFinite(biasLat) && Number.isFinite(biasLng) && biasLat >= -90 && biasLat <= 90 && biasLng >= -180 && biasLng <= 180;
+      const cacheKey = `${q.toLowerCase()}::${hasBias ? `${biasLat.toFixed(2)},${biasLng.toFixed(2)}` : "global"}`;
+      const cachedSearch = mapSearchCache.get(cacheKey);
+      if (cachedSearch && cachedSearch.expiresAt > Date.now()) {
+        res.json({ places: cachedSearch.places, cached: true });
+        return;
+      }
       const searchPhoton = async () => {
         const photonUrl = new URL("https://photon.komoot.io/api/");
         photonUrl.searchParams.set("q", q);
@@ -4378,7 +4397,7 @@ ${promptList}`,
           headers: { "User-Agent": OSM_USER_AGENT },
           signal: AbortSignal.timeout(4800)
         });
-        if (!pRes.ok) return [];
+        if (!pRes.ok) throw new Error(`Photon HTTP ${pRes.status}`);
         const pJson = await pRes.json();
         return (pJson.features ?? []).map((f, idx) => {
           const coords = f.geometry?.coordinates;
@@ -4426,7 +4445,7 @@ ${promptList}`,
           headers: { "User-Agent": OSM_USER_AGENT },
           signal: AbortSignal.timeout(5200)
         });
-        if (!nRes.ok) return [];
+        if (!nRes.ok) throw new Error(`Nominatim HTTP ${nRes.status}`);
         const nJson = await nRes.json();
         return (Array.isArray(nJson) ? nJson : []).map((item, idx) => {
           const lat = Number(item.lat);
@@ -4453,7 +4472,7 @@ ${promptList}`,
         const omRes = await fetch(omUrl.toString(), {
           signal: AbortSignal.timeout(4500)
         });
-        if (!omRes.ok) return [];
+        if (!omRes.ok) throw new Error(`OpenMeteo Geo HTTP ${omRes.status}`);
         const omJson = await omRes.json();
         return (omJson.results ?? []).map((item, idx) => {
           if (typeof item.latitude !== "number" || typeof item.longitude !== "number") return null;
@@ -4475,7 +4494,7 @@ ${promptList}`,
         const ql = `[out:json][timeout:5];nwr["name"~"${regex}",i](around:45000,${biasLat.toFixed(
           4
         )},${biasLng.toFixed(4)});out center 12;`;
-        const json = await queryOverpassJson(ql, 5200).catch(() => ({ elements: [] }));
+        const json = await queryOverpassJson(ql, 5200);
         return (json.elements ?? []).map((el, idx) => {
           const tags = el.tags ?? {};
           const pLat = typeof el.lat === "number" ? el.lat : el.center?.lat;
@@ -4510,7 +4529,7 @@ ${promptList}`,
           headers: { "User-Agent": OSM_USER_AGENT },
           signal: AbortSignal.timeout(4200)
         });
-        if (!wRes.ok) return [];
+        if (!wRes.ok) throw new Error(`Wikipedia HTTP ${wRes.status}`);
         const wJson = await wRes.json();
         const pages = Object.values(wJson.query?.pages ?? {});
         return pages.map((p) => {
@@ -4534,8 +4553,10 @@ ${promptList}`,
         searchWikipediaPlaces()
       ]);
       const combined = [];
+      let providerSuccessCount = 0;
       for (const s of settled) {
         if (s.status === "fulfilled" && Array.isArray(s.value)) {
+          providerSuccessCount++;
           combined.push(...s.value);
         }
       }
@@ -4546,6 +4567,24 @@ ${promptList}`,
         hasBias ? biasLng : void 0,
         12
       );
+      if (places.length === 0 && providerSuccessCount === 0) {
+        res.status(503).json({
+          places: [],
+          degraded: true,
+          error: "Place search providers are temporarily unreachable. Please try again in a moment."
+        });
+        return;
+      }
+      if (places.length > 0) {
+        if (mapSearchCache.size >= 80) {
+          const oldestKey = mapSearchCache.keys().next().value;
+          if (oldestKey) mapSearchCache.delete(oldestKey);
+        }
+        mapSearchCache.set(cacheKey, {
+          expiresAt: Date.now() + 6e4,
+          places
+        });
+      }
       res.json({ places });
     } catch (err) {
       const { status, message } = extractAiErrorDetails(err);
