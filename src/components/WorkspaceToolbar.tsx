@@ -69,7 +69,9 @@ export function WorkspaceToolbar({
           </div>
 
           {/* Mobile action strip aligned top-right when toolbar stacks */}
-          <div className="flex lg:hidden items-center gap-2 shrink-0">
+          <div className="flex flex-wrap lg:hidden items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+            <PWAInstallButton />
+
             <button
               type="button"
               onClick={onToggleTheme}

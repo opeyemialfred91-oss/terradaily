@@ -1002,7 +1002,7 @@ function DashboardShell() {
     if (metaTheme) {
       metaTheme.setAttribute(
         'content',
-        settings.theme === 'dark' ? '#07120C' : '#FAF8F3'
+        settings.theme === 'dark' ? '#07120C' : '#284B38'
       );
     }
   }, [settings.theme]);

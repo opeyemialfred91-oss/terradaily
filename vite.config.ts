@@ -16,9 +16,7 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
-          'assets/aistudio/terra_daily_new_logo_50c47092.png',
           'apple-touch-icon.png',
-          'favicon.ico',
           'pwa-192x192.png',
           'pwa-512x512.png',
           'pwa-maskable-512x512.png',
@@ -29,8 +27,8 @@ export default defineConfig(() => {
           short_name: 'Terra Daily',
           description:
             'Phone app screen time, mobile data telemetry, BMI/WHR & calorie tracking, daily task alarms, weather advisories, AI wellness advisor, and cloud sync.',
-          theme_color: '#FAF8F3',
-          background_color: '#FDFAF3',
+          theme_color: '#284B38',
+          background_color: '#FAF8F3',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',
@@ -54,23 +52,53 @@ export default defineConfig(() => {
               type: 'image/png',
               purpose: 'maskable',
             },
-            {
-              src: '/assets/aistudio/terra_daily_new_logo_50c47092.png',
-              sizes: '1254x1254',
-              type: 'image/png',
-              purpose: 'any',
-            },
           ],
         },
         workbox: {
           maximumFileSizeToCacheInBytes: 8 * 1024 * 1024,
+          cleanupOutdatedCaches: true,
           globPatterns: ['**/*.{js,css,html,ico,svg,woff,woff2}'],
-          navigateFallbackDenylist: [/^\/api\//, /^\/__\//, /^\/maplibre-gl-worker\.mjs$/],
+          globIgnores: ['**/icon.svg'],
+          navigateFallbackDenylist: [
+            /^\/api\//,
+            /^\/__\//,
+            /^\/maplibre-gl-worker\.mjs$/,
+            /^\/sw\.js$/,
+            /^\/manifest\.webmanifest$/,
+          ],
           runtimeCaching: [
             {
               urlPattern: ({ sameOrigin, url }) =>
                 sameOrigin && url.pathname.startsWith('/api/'),
               handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: ({ url }) =>
+                url.pathname.startsWith('/__/') ||
+                /(?:^|\.)(firestore|identitytoolkit|securetoken|firebaseinstallations|firebase)\.googleapis\.com$/i.test(
+                  url.hostname
+                ) ||
+                /(?:^|\.)(apis\.google\.com|accounts\.google\.com|appleid\.apple\.com)$/i.test(
+                  url.hostname
+                ),
+              handler: 'NetworkOnly',
+            },
+            {
+              urlPattern: ({ sameOrigin, url }) =>
+                sameOrigin &&
+                url.pathname.startsWith('/assets/') &&
+                /\.(?:png|jpe?g|webp|svg|gif)$/i.test(url.pathname),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'static-images-cache',
+                expiration: {
+                  maxEntries: 40,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [200],
+                },
+              },
             },
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,

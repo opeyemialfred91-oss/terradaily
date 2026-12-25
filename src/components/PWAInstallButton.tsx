@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Download, MonitorSmartphone, PlusSquare, Share, X } from 'lucide-react';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 
@@ -13,6 +13,17 @@ export function PWAInstallButton({
 }: PWAInstallButtonProps) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
   const [showGuideModal, setShowGuideModal] = useState(false);
+
+  useEffect(() => {
+    if (!showGuideModal) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowGuideModal(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showGuideModal]);
 
   if (isInstalled) {
     return null;
@@ -126,8 +137,9 @@ export function PWAInstallButton({
                     Android &amp; Desktop (Chrome / Edge)
                   </div>
                   <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
-                    Open Terra Daily in its own browser tab (outside an embedded preview) and click the{' '}
-                    <strong>Install App</strong> icon in the address bar or browser menu.
+                    On <strong>Android Chrome</strong>, open the browser menu (<strong>&#8942;</strong>) and tap{' '}
+                    <strong>Install app</strong> or <strong>Add to Home screen</strong>. On Desktop, click the{' '}
+                    <strong>Install App</strong> icon in the address bar.
                   </p>
                 </div>
                 <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5] dark:bg-[#0D1611] p-3.5 space-y-1">
