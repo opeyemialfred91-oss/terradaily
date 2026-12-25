@@ -4,7 +4,7 @@ import type {
   StyleSpecification,
 } from 'maplibre-gl';
 
-export type MapSurfaceTheme = 'city3d' | 'night3d' | 'streets';
+export type MapSurfaceTheme = 'city3d' | 'night3d' | 'streets' | 'satellite';
 
 export type StreetVectorProviderId = 'openfreemap' | 'tomtom' | 'here';
 export type TerrainProviderId = 'aws_terrarium' | 'custom' | 'none';
@@ -15,6 +15,8 @@ export interface MapProviderEnv {
   VITE_MAP_TERRAIN_ENABLED?: string;
   VITE_MAP_TERRAIN_URL?: string;
   VITE_MAP_TERRAIN_ENCODING?: string;
+  VITE_MAP_SATELLITE_URL?: string;
+  VITE_MAP_SATELLITE_ATTRIBUTION?: string;
   /** Reserved for future authenticated street/search providers (never used without a key). */
   VITE_TOMTOM_API_KEY?: string;
   VITE_HERE_API_KEY?: string;
@@ -111,8 +113,16 @@ export const AWS_TERRARIUM_TILE_URL =
 export const AWS_TERRARIUM_ATTRIBUTION =
   'Terrain © AWS Open Data / Tilezen (SRTM, GMTED, 3DEP, Copernicus)';
 
+// EOX Sentinel-2 Cloudless 2024 global imagery (CC BY 4.0, free, CORS-enabled, zero API key).
+export const EOX_S2_CLOUDLESS_TILE_URL =
+  'https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2024_3857/default/GoogleMapsCompatible/{z}/{y}/{x}.jpg';
+export const EOX_S2_CLOUDLESS_ATTRIBUTION =
+  'Satellite © Sentinel-2 cloudless by EOX IT Services GmbH (CC BY 4.0)';
+
 export const TERRAIN_SOURCE_ID = 'terra-dem-terrain';
 export const TERRAIN_HILLSHADE_LAYER_ID = 'terra-terrain-hillshade';
+export const SATELLITE_SOURCE_ID = 'terra-satellite-imagery';
+export const SATELLITE_LAYER_ID = 'terra-satellite-base';
 export const BASE_VECTOR_SOURCE_ID = 'openmaptiles';
 export const HYBRID_VECTOR_SOURCE_ID = BASE_VECTOR_SOURCE_ID;
 export const BUILDINGS_LAYER_ID = 'terra-3d-buildings';
@@ -164,6 +174,14 @@ export const MAP_SURFACE_DESCRIPTORS: readonly MapSurfaceDescriptor[] = [
     supportsTerrain: true,
     supportsHillshade: true,
     buildingOpacity: 0.55,
+  },
+  {
+    id: 'satellite',
+    label: 'Satellite',
+    supportsExtrudedBuildings: true,
+    supportsTerrain: true,
+    supportsHillshade: true,
+    buildingOpacity: 0.45,
   },
 ] as const;
 
@@ -240,6 +258,8 @@ export function readMapProviderEnv(override?: MapProviderEnv): MapProviderEnv {
     VITE_MAP_TERRAIN_ENABLED: str('VITE_MAP_TERRAIN_ENABLED'),
     VITE_MAP_TERRAIN_URL: str('VITE_MAP_TERRAIN_URL'),
     VITE_MAP_TERRAIN_ENCODING: str('VITE_MAP_TERRAIN_ENCODING'),
+    VITE_MAP_SATELLITE_URL: str('VITE_MAP_SATELLITE_URL'),
+    VITE_MAP_SATELLITE_ATTRIBUTION: str('VITE_MAP_SATELLITE_ATTRIBUTION'),
     VITE_TOMTOM_API_KEY: str('VITE_TOMTOM_API_KEY'),
     VITE_HERE_API_KEY: str('VITE_HERE_API_KEY'),
     isProduction: detectIsProduction(metaEnv),
@@ -349,6 +369,44 @@ export function resolveTerrainConfig(
     },
     exaggeration: 1.3,
     attribution: AWS_TERRARIUM_ATTRIBUTION,
+  };
+}
+
+export interface SatelliteProviderConfig {
+  sourceId: string;
+  layerId: string;
+  tileUrl: string;
+  tileSize: number;
+  maxzoom: number;
+  attribution: string;
+  isCustom: boolean;
+}
+
+export function resolveSatelliteConfig(
+  envOverride?: MapProviderEnv
+): SatelliteProviderConfig {
+  const env = readMapProviderEnv(envOverride);
+  const customUrl = cleanEnvValue(env.VITE_MAP_SATELLITE_URL);
+  const customAttribution = cleanEnvValue(env.VITE_MAP_SATELLITE_ATTRIBUTION);
+  if (customUrl.length > 0 && /^https?:\/\//i.test(customUrl)) {
+    return {
+      sourceId: SATELLITE_SOURCE_ID,
+      layerId: SATELLITE_LAYER_ID,
+      tileUrl: customUrl,
+      tileSize: 256,
+      maxzoom: 18,
+      attribution: customAttribution || 'Satellite Imagery (Custom Configured Source)',
+      isCustom: true,
+    };
+  }
+  return {
+    sourceId: SATELLITE_SOURCE_ID,
+    layerId: SATELLITE_LAYER_ID,
+    tileUrl: EOX_S2_CLOUDLESS_TILE_URL,
+    tileSize: 256,
+    maxzoom: 14,
+    attribution: EOX_S2_CLOUDLESS_ATTRIBUTION,
+    isCustom: false,
   };
 }
 
@@ -516,7 +574,8 @@ export function transformOpenFreeMapStyle(
 
   const next = cloneStyleSpec(rawStyle);
   const baseVectorSourceId = identifyBaseVectorSourceId(next);
-  const isDark = surface === 'night3d';
+  const isSatellite = surface === 'satellite';
+  const isDark = surface === 'night3d' || isSatellite;
 
   const minorLabelMinZoom = options.minorRoadLabelMinZoom ?? 13.2;
   const pathLabelMinZoom = options.pathLabelMinZoom ?? 14.5;
@@ -595,6 +654,23 @@ export function transformOpenFreeMapStyle(
     };
     const sl = rec['source-layer'];
 
+    if (isSatellite) {
+      if (rec.type === 'background') {
+        rec.paint = { ...(rec.paint ?? {}), 'background-color': '#0b1220' };
+      } else if (rec.type === 'fill' && sl !== 'water' && sl !== 'building') {
+        // Hide opaque landcover/landuse/park polygon fills so aerial satellite imagery shows through
+        rec.layout = { ...(rec.layout ?? {}), visibility: 'none' };
+      } else if (sl === 'water' && rec.type === 'fill') {
+        rec.paint = {
+          ...(rec.paint ?? {}),
+          'fill-color': '#0f3d5e',
+          'fill-opacity': 0.36,
+        };
+      } else if (sl === 'waterway' && rec.type === 'line') {
+        rec.paint = { ...(rec.paint ?? {}), 'line-opacity': 0.6 };
+      }
+    }
+
     if (sl === 'poi') {
       hasPoiLayers = true;
       if (rec.id === 'poi_r1') {
@@ -604,12 +680,28 @@ export function transformOpenFreeMapStyle(
       } else if (rec.id === 'poi_r20') {
         rec.minzoom = Math.min(rec.minzoom ?? 17, 16);
       }
+      if (isSatellite && rec.type === 'symbol') {
+        rec.paint = {
+          ...(rec.paint ?? {}),
+          'text-color': '#f8fafc',
+          'text-halo-color': '#090f1d',
+          'text-halo-width': 1.8,
+        };
+      }
     }
 
     if (sl === 'building' && rec.type === 'fill') {
       has2dBuildingLayer = true;
       if (typeof rec.maxzoom === 'number' && rec.maxzoom <= 15) {
         delete rec.maxzoom;
+      }
+      if (isSatellite) {
+        rec.paint = {
+          ...(rec.paint ?? {}),
+          'fill-color': '#cbd5e1',
+          'fill-outline-color': 'rgba(248, 250, 252, 0.38)',
+          'fill-opacity': 0.16,
+        };
       }
     }
 
@@ -676,6 +768,15 @@ export function transformOpenFreeMapStyle(
           'symbol-spacing': Math.min(Number(rec.layout?.['symbol-spacing'] ?? 350), 260),
         };
       }
+      if (isSatellite && rec.type === 'symbol') {
+        rec.paint = {
+          ...(rec.paint ?? {}),
+          'text-color': '#ffffff',
+          'text-halo-color': '#090f1d',
+          'text-halo-width': 2,
+          'text-halo-blur': 0.4,
+        };
+      }
     }
 
     if (sl === 'place') {
@@ -689,6 +790,15 @@ export function transformOpenFreeMapStyle(
         delete rec.maxzoom;
       } else if (rec.id === 'place_city' && typeof rec.maxzoom === 'number' && rec.maxzoom < 16) {
         rec.maxzoom = 16;
+      }
+      if (isSatellite && rec.type === 'symbol') {
+        rec.paint = {
+          ...(rec.paint ?? {}),
+          'text-color': '#ffffff',
+          'text-halo-color': '#090f1d',
+          'text-halo-width': 2.1,
+          'text-halo-blur': 0.4,
+        };
       }
     }
 
@@ -709,6 +819,33 @@ export function transformOpenFreeMapStyle(
     }
   }
 
+  // Inject free Satellite imagery layer right above background & below roads/water/labels
+  if (isSatellite) {
+    const satConfig = resolveSatelliteConfig();
+    next.sources[satConfig.sourceId] = {
+      type: 'raster',
+      tiles: [satConfig.tileUrl],
+      tileSize: satConfig.tileSize,
+      maxzoom: satConfig.maxzoom,
+      attribution: satConfig.attribution,
+    };
+    const afterBgIdx = next.layers.findIndex((l) => l.type !== 'background');
+    insertUniqueLayer(
+      {
+        id: satConfig.layerId,
+        type: 'raster',
+        source: satConfig.sourceId,
+        paint: {
+          'raster-opacity': 1,
+          'raster-contrast': 0.08,
+          'raster-saturation': 0.12,
+          'raster-brightness-max': 0.98,
+        },
+      } as LayerSpecification,
+      afterBgIdx >= 0 ? afterBgIdx : 0
+    );
+  }
+
   // Ensure 2D building footprints exist & stay visible when 3D extrusions are disabled
   if (!has2dBuildingLayer) {
     const before3dOrLabel = findInsertIndex([
@@ -725,8 +862,12 @@ export function transformOpenFreeMapStyle(
         minzoom: 13,
         paint: {
           'fill-color': isDark ? '#172033' : '#e2e8f0',
-          'fill-outline-color': isDark ? '#27354f' : '#cbd5e1',
-          'fill-opacity': 0.82,
+          'fill-outline-color': isSatellite
+            ? 'rgba(248, 250, 252, 0.38)'
+            : isDark
+            ? '#27354f'
+            : '#cbd5e1',
+          'fill-opacity': isSatellite ? 0.16 : 0.82,
         },
       } as LayerSpecification,
       before3dOrLabel
@@ -1054,10 +1195,17 @@ export function buildActiveAttributionList(params: {
   tier?: number;
   envOverride?: MapProviderEnv;
 }): string[] {
-  const { terrainEnabled, envOverride } = params;
+  const { surface, terrainEnabled, envOverride } = params;
   const credits = new Set<string>();
   const overlay = resolveVectorOverlayConfig(envOverride);
   const terrain = resolveTerrainConfig(envOverride);
+
+  if (surface === 'satellite') {
+    const satellite = resolveSatelliteConfig(envOverride);
+    if (satellite.attribution) {
+      credits.add(satellite.attribution);
+    }
+  }
 
   credits.add(overlay.attribution);
 
@@ -1107,6 +1255,19 @@ export function resolveMapStyle(params: {
     } else {
       style = transformOpenFreeMapStyle(
         buildMinimalVectorFallbackStyle(false, overlay),
+        surface
+      ).style;
+    }
+  } else if (surface === 'satellite') {
+    if (safeTier === 0) {
+      styleUrl = OPENFREEMAP_STYLES.liberty;
+      style = styleUrl;
+    } else if (safeTier === 1) {
+      styleUrl = OPENFREEMAP_STYLES.bright;
+      style = styleUrl;
+    } else {
+      style = transformOpenFreeMapStyle(
+        buildMinimalVectorFallbackStyle(true, overlay),
         surface
       ).style;
     }

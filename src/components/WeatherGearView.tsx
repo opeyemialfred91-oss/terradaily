@@ -84,7 +84,13 @@ export function WeatherGearView({
   >('All');
 
   const isLocked = Boolean(profile.weatherLocationLocked);
-  const lockedLabel = profile.lockedWeatherCity || profile.weatherCity;
+  const rawLockedLabel = profile.lockedWeatherCity || profile.weatherCity;
+  const lockedLabel =
+    rawLockedLabel &&
+    rawLockedLabel.trim().toLowerCase() !== 'current location' &&
+    rawLockedLabel.trim().toLowerCase() !== 'gps area'
+      ? rawLockedLabel
+      : 'Detecting city...';
   const activeDisplayCity = viewingCity || lockedLabel;
   const isCheckingOtherCity = Boolean(viewingCity && isLocked);
 
@@ -448,8 +454,10 @@ export function WeatherGearView({
                   </h3>
                   <p className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA]">
                     Viewing: <span className="font-medium text-[#343B35] dark:text-[#F2F0E8]">{activeDisplayCity}</span>
-                    {isLocked
+                    {isCheckingOtherCity
                       ? ` · Locked default: ${lockedLabel}`
+                      : isLocked
+                      ? ' · Locked GPS city'
                       : ''}
                   </p>
                 </div>

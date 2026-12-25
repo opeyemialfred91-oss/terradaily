@@ -4367,6 +4367,126 @@ ${promptList}`,
     });
     return deduped.slice(0, limitCount).map(({ score: _score, ...rest }) => rest);
   }
+  const weatherReverseCache = /* @__PURE__ */ new Map();
+  function formatWeatherReverseLabel(cityRaw, countryRaw, stateRaw) {
+    const cleanPart = (val, maxLen = 60) => {
+      if (typeof val !== "string") return "";
+      const cleaned = val.replace(/\s+/g, " ").trim();
+      const lower = cleaned.toLowerCase();
+      if (!cleaned || lower === "current location" || lower === "gps area" || lower === "current gps") {
+        return "";
+      }
+      return cleaned.slice(0, maxLen).trim();
+    };
+    const city = cleanPart(cityRaw, 56);
+    const state = cleanPart(stateRaw, 48);
+    const country = cleanPart(countryRaw, 36);
+    const primary = city || state;
+    if (!primary) {
+      return { city: "", country, label: "" };
+    }
+    if (country && primary.toLowerCase() === country.toLowerCase() && !city) {
+      return { city: "", country, label: "" };
+    }
+    let label = "";
+    if (country && primary.toLowerCase() !== country.toLowerCase()) {
+      const combined = `${primary}, ${country}`;
+      label = combined.length <= 80 ? combined : primary.slice(0, 80).trim();
+    } else if (city) {
+      label = city.slice(0, 80).trim();
+    }
+    return { city: primary, country, label };
+  }
+  app.get("/api/weather/reverse", mapsRateLimit, async (req, res) => {
+    try {
+      const lat = Number(req.query.lat);
+      const lonRaw = req.query.lon ?? req.query.lng;
+      const lon = Number(lonRaw);
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
+        res.status(400).json({ error: "Valid lat and lon coordinates are required." });
+        return;
+      }
+      const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+      const cached = weatherReverseCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        res.json({ ...cached.payload, cached: true });
+        return;
+      }
+      const lookupPhotonReverse = async () => {
+        const photonUrl = new URL("https://photon.komoot.io/reverse");
+        photonUrl.searchParams.set("lat", lat.toFixed(5));
+        photonUrl.searchParams.set("lon", lon.toFixed(5));
+        photonUrl.searchParams.set("lang", "en");
+        const pRes = await fetch(photonUrl.toString(), {
+          headers: { "User-Agent": OSM_USER_AGENT },
+          signal: AbortSignal.timeout(4500)
+        });
+        if (!pRes.ok) throw new Error(`Photon reverse HTTP ${pRes.status}`);
+        const pJson = await pRes.json();
+        const props = pJson.features?.[0]?.properties;
+        if (!props) return null;
+        if (props.type === "country" || props.osm_value === "country") {
+          return null;
+        }
+        const isCityFeature = props.type === "city" || props.osm_value === "city" || props.type === "town" || props.osm_value === "town";
+        const cityCandidate = isCityFeature ? props.name || props.city || props.town || props.village || props.district || props.state : props.city || props.town || props.village || props.district || props.municipality || props.county || props.state || (props.type === "locality" ? props.name : "");
+        const formatted = formatWeatherReverseLabel(cityCandidate, props.country, props.state);
+        return formatted.label ? formatted : null;
+      };
+      const lookupNominatimReverse = async () => {
+        const nomUrl = new URL("https://nominatim.openstreetmap.org/reverse");
+        nomUrl.searchParams.set("format", "jsonv2");
+        nomUrl.searchParams.set("lat", lat.toFixed(5));
+        nomUrl.searchParams.set("lon", lon.toFixed(5));
+        nomUrl.searchParams.set("zoom", "14");
+        nomUrl.searchParams.set("addressdetails", "1");
+        nomUrl.searchParams.set("accept-language", "en");
+        const nRes = await fetch(nomUrl.toString(), {
+          headers: { "User-Agent": OSM_USER_AGENT },
+          signal: AbortSignal.timeout(4500)
+        });
+        if (!nRes.ok) throw new Error(`Nominatim reverse HTTP ${nRes.status}`);
+        const nJson = await nRes.json();
+        const addr = nJson.address ?? {};
+        const nomFallbackName = addr.country && typeof nJson.name === "string" && nJson.name.trim().toLowerCase() !== String(addr.country).trim().toLowerCase() ? nJson.name : "";
+        const cityCandidate = addr.city || addr.town || addr.village || addr.suburb || addr.neighbourhood || addr.quarter || addr.municipality || addr.city_district || addr.county || addr.state_district || addr.state || addr.region || nomFallbackName;
+        const formatted = formatWeatherReverseLabel(cityCandidate, addr.country, addr.state);
+        return formatted.label ? formatted : null;
+      };
+      const [photonRes, nomRes] = await Promise.allSettled([
+        lookupPhotonReverse(),
+        lookupNominatimReverse()
+      ]);
+      const photonHit = photonRes.status === "fulfilled" ? photonRes.value : null;
+      const nomHit = nomRes.status === "fulfilled" ? nomRes.value : null;
+      const resolved = (photonHit && photonHit.city && photonHit.country ? photonHit : null) || (nomHit && nomHit.city && nomHit.country ? nomHit : null) || photonHit || nomHit;
+      if (!resolved || !resolved.label) {
+        res.status(503).json({
+          error: "Unable to determine city name for coordinates right now."
+        });
+        return;
+      }
+      const payload = {
+        city: resolved.city || resolved.label,
+        country: resolved.country,
+        label: resolved.label,
+        lat: Math.round(lat * 1e3) / 1e3,
+        lon: Math.round(lon * 1e3) / 1e3
+      };
+      if (weatherReverseCache.size >= 300) {
+        const oldestKey = weatherReverseCache.keys().next().value;
+        if (oldestKey) weatherReverseCache.delete(oldestKey);
+      }
+      weatherReverseCache.set(cacheKey, {
+        expiresAt: Date.now() + 12 * 60 * 60 * 1e3,
+        payload
+      });
+      res.json(payload);
+    } catch (err) {
+      const { status, message } = extractAiErrorDetails(err);
+      res.status(status).json({ error: message });
+    }
+  });
   const mapSearchCache = /* @__PURE__ */ new Map();
   app.get("/api/maps/search", mapsRateLimit, async (req, res) => {
     try {

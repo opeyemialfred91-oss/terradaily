@@ -1,3 +1,4 @@
+import { apiUrl } from '../lib/nativeBridge';
 import { WeatherForecast } from '../types/telemetry';
 
 export interface GeoCityResult {
@@ -139,6 +140,180 @@ async function fetchWeatherJsonWithRetry<T>(
     }
   }
   throw new Error(fallbackError);
+}
+
+export function formatResolvedWeatherCityLabel(
+  cityRaw: unknown,
+  countryRaw?: unknown,
+  stateRaw?: unknown
+): string | null {
+  const cleanPart = (val: unknown, maxLen = 60): string => {
+    if (typeof val !== 'string') return '';
+    const cleaned = val.replace(/\s+/g, ' ').trim();
+    const lower = cleaned.toLowerCase();
+    if (
+      !cleaned ||
+      lower === 'current location' ||
+      lower === 'gps area' ||
+      lower === 'current gps'
+    ) {
+      return '';
+    }
+    return cleaned.slice(0, maxLen).trim();
+  };
+
+  const city = cleanPart(cityRaw, 56);
+  const state = cleanPart(stateRaw, 48);
+  const country = cleanPart(countryRaw, 36);
+  const primary = city || state;
+
+  if (!primary) {
+    return null;
+  }
+
+  if (country && primary.toLowerCase() === country.toLowerCase() && !city) {
+    return null;
+  }
+
+  let label = '';
+  if (country && primary.toLowerCase() !== country.toLowerCase()) {
+    const combined = `${primary}, ${country}`;
+    label = combined.length <= 80 ? combined : primary.slice(0, 80).trim();
+  } else if (city) {
+    label = city.slice(0, 80).trim();
+  }
+
+  return label || null;
+}
+
+export function isPlaceholderWeatherCity(city?: string | null): boolean {
+  if (typeof city !== 'string') return true;
+  const normalized = city.trim().toLowerCase();
+  return (
+    !normalized ||
+    normalized === 'current location' ||
+    normalized === 'gps area' ||
+    normalized === 'current gps' ||
+    normalized === 'detecting city...'
+  );
+}
+
+const KNOWN_CITY_STATES = new Set(['singapore', 'monaco', 'gibraltar', 'vatican city']);
+
+export function isSpecificWeatherCityLabel(city?: string | null): boolean {
+  if (isPlaceholderWeatherCity(city)) return false;
+  const trimmed = (city as string).trim();
+  if (trimmed.includes(',')) {
+    const [first, second] = trimmed.split(',').map((s) => s.trim());
+    return Boolean(first && second);
+  }
+  return KNOWN_CITY_STATES.has(trimmed.toLowerCase());
+}
+
+export function calculateWeatherDistanceKm(
+  lat1: number,
+  lon1: number,
+  lat2: number,
+  lon2: number
+): number {
+  if (
+    !Number.isFinite(lat1) ||
+    !Number.isFinite(lon1) ||
+    !Number.isFinite(lat2) ||
+    !Number.isFinite(lon2)
+  ) {
+    return Infinity;
+  }
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const rKm = 6371;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLon / 2) *
+      Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return rKm * c;
+}
+
+const REVERSE_CITY_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
+const reverseCityCache = new Map<string, { expiresAt: number; label: string }>();
+const reverseCityInFlight = new Map<string, Promise<string | null>>();
+
+export function clearWeatherReverseCacheForTests(): void {
+  reverseCityCache.clear();
+  reverseCityInFlight.clear();
+}
+
+export async function reverseGeocodeWeatherCity(
+  lat: number,
+  lon: number,
+  fetchImpl: typeof fetch = fetch
+): Promise<string | null> {
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lon) ||
+    lat < -90 ||
+    lat > 90 ||
+    lon < -180 ||
+    lon > 180
+  ) {
+    return null;
+  }
+
+  const cacheKey = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+  const cached = reverseCityCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.label;
+  }
+
+  const pending = reverseCityInFlight.get(cacheKey);
+  if (pending) {
+    return pending;
+  }
+
+  const task = (async (): Promise<string | null> => {
+    const controller = new AbortController();
+    const timerId = globalThis.setTimeout(() => controller.abort(), 5500);
+    try {
+      const url = apiUrl(
+        `/api/weather/reverse?lat=${encodeURIComponent(lat.toFixed(5))}&lon=${encodeURIComponent(
+          lon.toFixed(5)
+        )}`
+      );
+      const res = await fetchImpl(url, { signal: controller.signal });
+      if (!res.ok) return null;
+      const data = (await res.json()) as {
+        label?: unknown;
+        city?: unknown;
+        country?: unknown;
+      };
+      const candidate =
+        formatResolvedWeatherCityLabel(data.city, data.country) ||
+        formatResolvedWeatherCityLabel(data.label);
+      const resolved = candidate && isSpecificWeatherCityLabel(candidate) ? candidate : null;
+      if (!resolved) return null;
+      if (reverseCityCache.size >= 100) {
+        const oldestKey = reverseCityCache.keys().next().value;
+        if (oldestKey) reverseCityCache.delete(oldestKey);
+      }
+      reverseCityCache.set(cacheKey, {
+        expiresAt: Date.now() + REVERSE_CITY_CACHE_TTL_MS,
+        label: resolved,
+      });
+      return resolved;
+    } catch {
+      return null;
+    } finally {
+      globalThis.clearTimeout(timerId);
+      reverseCityInFlight.delete(cacheKey);
+    }
+  })();
+
+  reverseCityInFlight.set(cacheKey, task);
+  return task;
 }
 
 export async function searchWeatherCities(queryText: string): Promise<GeoCityResult[]> {

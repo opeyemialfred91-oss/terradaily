@@ -518,10 +518,10 @@ export function SageSanctuaryView({
                 className="w-16 h-16 sm:w-20 sm:h-20 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32]"
               />
               <img
-                src="/assets/aistudio/Terra_Daily_124c8731.png"
+                src="/assets/aistudio/terra_daily_new_logo_50c47092.png"
                 alt="Terra Daily emblem"
                 referrerPolicy="no-referrer"
-                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-cover bg-[#F6F5EF] ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] -ml-4 self-end"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-contain bg-[#FDFAF3] ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] -ml-4 self-end"
               />
             </div>
 

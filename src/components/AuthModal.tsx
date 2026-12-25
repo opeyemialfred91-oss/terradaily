@@ -592,10 +592,10 @@ export function AccountGateScreen(props: AuthPanelSharedProps) {
           <div className="relative z-10 p-5 sm:p-8 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               <img
-                src="/assets/aistudio/Terra_Daily_124c8731.png"
+                src="/assets/aistudio/terra_daily_new_logo_50c47092.png"
                 alt="Terra Daily crest"
                 referrerPolicy="no-referrer"
-                className="w-12 h-12 rounded-2xl object-cover ring-1 ring-[#F2F0E8]/30 bg-[#FAF9F5] shadow-md shrink-0"
+                className="w-12 h-12 rounded-2xl object-contain ring-1 ring-[#F2F0E8]/30 bg-[#FDFAF3] shadow-md shrink-0"
               />
               <div className="min-w-0">
                 <div className="font-[family-name:var(--font-botanical)] text-lg font-medium tracking-[-0.02em] text-[#F6F5EF] truncate">

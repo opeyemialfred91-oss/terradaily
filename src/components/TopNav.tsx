@@ -68,10 +68,10 @@ export function TopNav({
             className="min-h-[44px] flex items-center gap-2.5 whitespace-nowrap shrink-0 rounded-full pr-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
           >
             <img
-              src="/assets/aistudio/Terra_Daily_124c8731.png"
+              src="/assets/aistudio/terra_daily_new_logo_50c47092.png"
               alt=""
               referrerPolicy="no-referrer"
-              className="w-8 h-8 rounded-lg object-cover shrink-0 bg-[#F6F5EF] ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32]"
+              className="w-8 h-8 rounded-lg object-contain shrink-0 bg-[#FDFAF3] ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32]"
             />
             <span className="font-[family-name:var(--font-botanical)] text-[1.125rem] sm:text-xl font-medium tracking-[-0.025em] text-[#284B38] dark:text-[#F2F0E8]">
               Terra Daily

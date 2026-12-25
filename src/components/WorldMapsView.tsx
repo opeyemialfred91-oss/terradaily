@@ -56,6 +56,7 @@ import {
   MAP_SURFACE_DESCRIPTORS,
   type MapSurfaceTheme,
   resolveTerrainConfig,
+  SATELLITE_SOURCE_ID,
   TERRAIN_HILLSHADE_LAYER_ID,
   TERRAIN_SOURCE_ID,
 } from '../lib/mapProviders';
@@ -187,6 +188,13 @@ function isTerrainSourceError(evt: unknown): boolean {
   if (rec?.sourceId === TERRAIN_SOURCE_ID) return true;
   const msg = `${rec?.tile?.url ?? ''} ${rec?.error?.message ?? ''}`;
   return /elevation-tiles-prod|terrarium|terra-dem-terrain/i.test(msg);
+}
+
+function isSatelliteSourceError(evt: unknown): boolean {
+  const rec = evt as { sourceId?: string; tile?: { url?: string }; error?: { message?: string } } | null;
+  if (rec?.sourceId === SATELLITE_SOURCE_ID) return true;
+  const msg = `${rec?.tile?.url ?? ''} ${rec?.error?.message ?? ''}`;
+  return /tiles\.maps\.eox\.at|s2cloudless|terra-satellite-imagery/i.test(msg);
 }
 
 function haversineMeters(lat1: number, lng1: number, lat2: number, lng2: number): number {
@@ -736,6 +744,7 @@ export function WorldMapsView({
     city3d: 0,
     night3d: 0,
     streets: 0,
+    satellite: 0,
   });
   const baseVectorSourceIdRef = useRef<string>(BASE_VECTOR_SOURCE_ID);
   const styleRequestSeqRef = useRef<number>(0);
@@ -1104,9 +1113,19 @@ export function WorldMapsView({
 
       try {
         map.setSky({
-          'sky-color': activeSurface === 'night3d' ? '#080e1c' : '#7dd3fc',
+          'sky-color':
+            activeSurface === 'night3d'
+              ? '#080e1c'
+              : activeSurface === 'satellite'
+              ? '#38bdf8'
+              : '#7dd3fc',
           'sky-horizon-blend': 0.55,
-          'horizon-color': activeSurface === 'night3d' ? '#1e293b' : '#e0f2fe',
+          'horizon-color':
+            activeSurface === 'night3d'
+              ? '#1e293b'
+              : activeSurface === 'satellite'
+              ? '#bae6fd'
+              : '#e0f2fe',
           'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 10, 0.4, 14, 0],
         });
       } catch {
@@ -1431,6 +1450,10 @@ export function WorldMapsView({
               '3D elevation terrain is temporarily unavailable on your network. Base map and 3D buildings remain active.'
             );
           }
+          return;
+        }
+
+        if (isSatelliteSourceError(evt)) {
           return;
         }
 

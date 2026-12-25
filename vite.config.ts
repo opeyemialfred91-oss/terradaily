@@ -16,7 +16,12 @@ export default defineConfig(() => {
       VitePWA({
         registerType: 'autoUpdate',
         includeAssets: [
-          'assets/aistudio/Terra_Daily_124c8731.png',
+          'assets/aistudio/terra_daily_new_logo_50c47092.png',
+          'apple-touch-icon.png',
+          'favicon.ico',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
         ],
         manifest: {
           id: '/',
@@ -25,17 +30,35 @@ export default defineConfig(() => {
           description:
             'Phone app screen time, mobile data telemetry, BMI/WHR & calorie tracking, daily task alarms, weather advisories, AI wellness advisor, and cloud sync.',
           theme_color: '#FAF8F3',
-          background_color: '#FAF8F3',
+          background_color: '#FDFAF3',
           display: 'standalone',
           orientation: 'portrait-primary',
           start_url: '/',
           scope: '/',
           icons: [
             {
-              src: '/assets/aistudio/Terra_Daily_124c8731.png',
+              src: '/pwa-192x192.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/pwa-maskable-512x512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+            {
+              src: '/assets/aistudio/terra_daily_new_logo_50c47092.png',
               sizes: '1254x1254',
               type: 'image/png',
-              purpose: 'any maskable',
+              purpose: 'any',
             },
           ],
         },
@@ -113,6 +136,20 @@ export default defineConfig(() => {
                 cacheName: 'terrain-dem-cache',
                 expiration: {
                   maxEntries: 120,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [200],
+                },
+              },
+            },
+            {
+              urlPattern: /^https:\/\/tiles\.maps\.eox\.at\/.*/i,
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'satellite-tiles-cache',
+                expiration: {
+                  maxEntries: 160,
                   maxAgeSeconds: 60 * 60 * 24 * 30,
                 },
                 cacheableResponse: {

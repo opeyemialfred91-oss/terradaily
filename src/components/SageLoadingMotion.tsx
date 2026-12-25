@@ -3,7 +3,7 @@ import { AlertCircle, RefreshCw } from 'lucide-react';
 
 export const SAGE_LOADING_VIDEO_SRC =
   '/assets/aistudio/terra_daily_theme_video_2_59a7c55f.mp4';
-export const TERRA_CREST_SRC = '/assets/aistudio/Terra_Daily_124c8731.png';
+export const TERRA_CREST_SRC = '/assets/aistudio/terra_daily_new_logo_50c47092.png';
 
 interface SageLoadingMotionProps {
   variant?: 'splash' | 'panel' | 'inline' | 'compact';
@@ -26,7 +26,7 @@ function CrestWithOptionalVideo({
   onVideoReady,
   sizeClass,
   roundedClass = 'rounded-full',
-  imgClass = 'object-cover',
+  imgClass = 'object-contain',
   videoClass = 'w-full h-full object-cover scale-110 sage-video-blend pointer-events-none',
 }: {
   videoRef: React.RefObject<HTMLVideoElement | null>;
@@ -42,7 +42,7 @@ function CrestWithOptionalVideo({
       <img
         src={TERRA_CREST_SRC}
         alt="Terra Daily crest"
-        className={`absolute inset-0 w-full h-full ${imgClass} bg-[#F6F5EF] transition-opacity duration-300 ${
+        className={`absolute inset-0 w-full h-full ${imgClass} bg-[#FDFAF3] transition-opacity duration-300 ${
           videoReady ? 'opacity-0' : 'opacity-100'
         }`}
       />
@@ -100,7 +100,7 @@ export function SageLoadingMotion({
         <img
           src={TERRA_CREST_SRC}
           alt=""
-          className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-200 ${
+          className={`absolute inset-0 w-full h-full object-contain bg-[#FDFAF3] transition-opacity duration-200 ${
             videoReady ? 'opacity-0' : 'opacity-100'
           }`}
         />
@@ -206,7 +206,7 @@ export function SageLoadingMotion({
           <img
             src={TERRA_CREST_SRC}
             alt="Terra Daily crest"
-            className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
+            className={`absolute inset-0 w-full h-full object-contain bg-[#FDFAF3] transition-opacity duration-500 ${
               videoReady && !error ? 'opacity-0' : 'opacity-100'
             }`}
           />

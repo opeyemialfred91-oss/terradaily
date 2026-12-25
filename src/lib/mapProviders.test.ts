@@ -12,6 +12,8 @@ import {
   COMPOSED_LAYER_IDS,
   CONSTRUCTION_ROAD_CLASSES,
   detectIsProduction,
+  EOX_S2_CLOUDLESS_ATTRIBUTION,
+  EOX_S2_CLOUDLESS_TILE_URL,
   HYBRID_VECTOR_SOURCE_ID,
   identifyBaseVectorSourceId,
   loadComposedMapStyle,
@@ -25,6 +27,8 @@ import {
   resolveStreetVectorProvider,
   resolveTerrainConfig,
   resolveVectorOverlayConfig,
+  SATELLITE_LAYER_ID,
+  SATELLITE_SOURCE_ID,
   TERRAIN_SOURCE_ID,
   transformOpenFreeMapStyle,
 } from './mapProviders';
@@ -222,7 +226,7 @@ test('Map M1/M2-Final: defaults to OpenFreeMap vector styles with zero required 
   assert.equal(city.streetProviderId, 'openfreemap');
   assert.deepEqual(
     MAP_SURFACE_DESCRIPTORS.map((d) => d.id),
-    ['city3d', 'night3d', 'streets']
+    ['city3d', 'night3d', 'streets', 'satellite']
   );
 
   const night = resolveMapStyle({ surface: 'night3d', envOverride: {} });
@@ -230,6 +234,11 @@ test('Map M1/M2-Final: defaults to OpenFreeMap vector styles with zero required 
 
   const streets = resolveMapStyle({ surface: 'streets', envOverride: {} });
   assert.equal(streets.style, OPENFREEMAP_STYLES.bright);
+
+  const satellite = resolveMapStyle({ surface: 'satellite', envOverride: {} });
+  assert.equal(satellite.style, OPENFREEMAP_STYLES.liberty);
+  assert.ok(satellite.attributions.includes(EOX_S2_CLOUDLESS_ATTRIBUTION));
+  assert.ok(satellite.attributions.includes(OPENFREEMAP_ATTRIBUTION));
 });
 
 test('Map M3-1: transforms style JSON cleanly — street thresholds, construction roads, motorway names, and 2D building fallback', () => {
@@ -538,4 +547,92 @@ test('Map M2/M3-1: fallback tiers stay OpenFreeMap-backed and preserve static in
   assert.match(viewSrc, /handleToggleBuildings/);
   assert.match(viteSrc, /openfreemap-tiles-cache/);
   assert.match(viteSrc, /terrain-dem-cache/);
+  assert.match(viteSrc, /satellite-tiles-cache/);
+});
+
+test('Map Satellite Hybrid: composites free EOX Sentinel-2 imagery under OpenFreeMap streets, white/dark-halo labels, and fallback styles', async () => {
+  const raw = createLibertyLikeStyle();
+  raw.layers.splice(1, 0, {
+    id: 'landcover_grass',
+    type: 'fill',
+    source: BASE_VECTOR_SOURCE_ID,
+    'source-layer': 'landcover',
+    paint: { 'fill-color': '#bbf7d0' },
+  } as StyleSpecification['layers'][number]);
+
+  const { style, baseVectorSourceId } = transformOpenFreeMapStyle(raw, 'satellite');
+  assert.equal(baseVectorSourceId, BASE_VECTOR_SOURCE_ID);
+
+  // Satellite raster source configured with native maxzoom 14 for smooth overzooming
+  const satSource = style.sources[SATELLITE_SOURCE_ID] as {
+    type?: string;
+    tiles?: string[];
+    maxzoom?: number;
+    attribution?: string;
+  };
+  assert.equal(satSource?.type, 'raster');
+  assert.deepEqual(satSource?.tiles, [EOX_S2_CLOUDLESS_TILE_URL]);
+  assert.equal(satSource?.maxzoom, 14);
+  assert.equal(satSource?.attribution, EOX_S2_CLOUDLESS_ATTRIBUTION);
+
+  // Satellite base layer placed immediately after background layer
+  assert.equal(style.layers[0]?.id, 'bg');
+  assert.equal(style.layers[1]?.id, SATELLITE_LAYER_ID);
+
+  // Opaque landcover fill hidden so imagery shows through, while roads/labels remain crisp
+  const landcover = style.layers.find((l) => l.id === 'landcover_grass') as {
+    layout?: Record<string, unknown>;
+  };
+  assert.equal(landcover?.layout?.visibility, 'none');
+
+  const minorRoadLabel = style.layers.find((l) => l.id === 'highway-name-minor') as {
+    paint?: Record<string, unknown>;
+  };
+  assert.equal(minorRoadLabel?.paint?.['text-color'], '#ffffff');
+  assert.equal(minorRoadLabel?.paint?.['text-halo-color'], '#090f1d');
+
+  const placeLabel = style.layers.find((l) => l.id === 'label_other') as {
+    paint?: Record<string, unknown>;
+  };
+  assert.equal(placeLabel?.paint?.['text-color'], '#ffffff');
+  assert.equal(placeLabel?.paint?.['text-halo-color'], '#090f1d');
+
+  // Vector street, construction, and boundary layers preserved over satellite
+  assert.ok(style.layers.find((l) => l.id === 'road_minor'));
+  assert.ok(style.layers.find((l) => l.id === COMPOSED_LAYER_IDS.roadConstruction));
+  assert.ok(style.layers.find((l) => l.id === 'boundary_3'));
+
+  // Attribution list includes EOX + OpenFreeMap + Terrain DEM
+  const credits = buildActiveAttributionList({
+    surface: 'satellite',
+    terrainEnabled: true,
+    envOverride: {},
+  });
+  assert.ok(credits.includes(EOX_S2_CLOUDLESS_ATTRIBUTION));
+  assert.ok(credits.includes(OPENFREEMAP_ATTRIBUTION));
+  assert.ok(credits.includes(AWS_TERRARIUM_ATTRIBUTION));
+
+  // Tier 0 & Tier 2 fallback keep satellite imagery + streets intact
+  clearMapStyleCache();
+  const tier0 = await loadComposedMapStyle({
+    surface: 'satellite',
+    terrainEnabled: true,
+    fetchImpl: async () =>
+      new Response(JSON.stringify(createLibertyLikeStyle()), { status: 200 }),
+  });
+  assert.equal(tier0.tier, 0);
+  assert.ok(tier0.style.sources[SATELLITE_SOURCE_ID]);
+  assert.ok(tier0.style.layers.some((l) => l.id === SATELLITE_LAYER_ID));
+
+  clearMapStyleCache();
+  const tier2Fallback = await loadComposedMapStyle({
+    surface: 'satellite',
+    terrainEnabled: true,
+    fetchImpl: async () => new Response('Down', { status: 503 }),
+  });
+  assert.equal(tier2Fallback.tier, 2);
+  assert.equal(tier2Fallback.usedFallbackStyle, true);
+  assert.ok(tier2Fallback.style.sources[SATELLITE_SOURCE_ID]);
+  assert.ok(tier2Fallback.style.layers.some((l) => l.id === SATELLITE_LAYER_ID));
+  assert.ok(tier2Fallback.style.layers.some((l) => l.id === 'fallback-roads'));
 });

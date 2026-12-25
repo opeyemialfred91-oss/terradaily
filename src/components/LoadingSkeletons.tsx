@@ -94,9 +94,9 @@ export function MapLoadingSkeleton() {
         <SkeletonBlock className="absolute inset-4 rounded-2xl opacity-55" />
         <div className="relative z-10 flex flex-col items-center gap-3">
           <img
-            src="/assets/aistudio/Terra_Daily_124c8731.png"
+            src="/assets/aistudio/terra_daily_new_logo_50c47092.png"
             alt="Terra Daily"
-            className="w-12 h-12 rounded-2xl object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shadow-sm"
+            className="w-12 h-12 rounded-2xl object-contain bg-[#FDFAF3] ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shadow-sm"
           />
           <p className="font-[family-name:var(--font-botanical)] text-sm font-medium text-[#284B38] dark:text-[#F2F0E8]">
             Loading 3D Maps &amp; route tools...

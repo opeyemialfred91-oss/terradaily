@@ -17,10 +17,10 @@ export function TerraLogoLiveMotion({
           className="absolute -inset-0.5 rounded-2xl border border-[#78977B]/35 dark:border-[#91AD94]/30 bg-[#78977B]/10 animate-terra-breath motion-reduce:animate-none"
         />
         <img
-          src="/assets/aistudio/Terra_Daily_124c8731.png"
+          src="/assets/aistudio/terra_daily_new_logo_50c47092.png"
           alt="Terra Daily crest"
           referrerPolicy="no-referrer"
-          className={`relative ${boxSize} rounded-2xl object-cover bg-[#FAF9F5] dark:bg-[#132018] ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shadow-xs animate-terra-badge motion-reduce:animate-none`}
+          className={`relative ${boxSize} rounded-2xl object-contain bg-[#FDFAF3] ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shadow-xs animate-terra-badge motion-reduce:animate-none`}
         />
       </div>
 

@@ -31,6 +31,7 @@ import { NotificationCenterBanner } from './components/NotificationCenterBanner'
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { OnboardingFlow } from './components/OnboardingFlow';
 import { PermissionsSyncView } from './components/PermissionsSyncView';
+import { RopeScrollClimber } from './components/RopeScrollClimber';
 import { SettingsView } from './components/SettingsView';
 import { SleepDeleteResult } from './components/SleepTrackingCard';
 import {
@@ -199,7 +200,13 @@ import {
   ensureMyFriendRegistration,
   syncMySharedMetrics,
 } from './services/friendsService';
-import { fetchLiveWeatherForecast } from './services/weatherService';
+import {
+  calculateWeatherDistanceKm,
+  fetchLiveWeatherForecast,
+  isPlaceholderWeatherCity,
+  isSpecificWeatherCityLabel,
+  reverseGeocodeWeatherCity,
+} from './services/weatherService';
 import {
   AdvisorChatMessage,
   AppCategory,
@@ -375,6 +382,7 @@ interface PersistedLocalState {
   measurementLogs?: MeasurementLog[];
   advisorMessages?: AdvisorChatMessage[];
   sageReports?: SavedSageReport[];
+  ropeScrollEnabled?: boolean;
 }
 
 const DEFAULT_FRIEND_SHARING: FriendSharingPreferences = {
@@ -520,6 +528,10 @@ function loadInitialState(): PersistedLocalState {
           sageReports: Array.isArray(parsed.sageReports)
             ? parsed.sageReports
             : [],
+          ropeScrollEnabled:
+            typeof parsed.ropeScrollEnabled === 'boolean'
+              ? parsed.ropeScrollEnabled
+              : false,
         };
       }
     }
@@ -547,12 +559,16 @@ function loadInitialState(): PersistedLocalState {
     measurementLogs: [],
     advisorMessages: [],
     sageReports: [],
+    ropeScrollEnabled: false,
   };
 }
 
 function DashboardShell() {
   const initial = useMemo(() => loadInitialState(), []);
   const [settings, setSettings] = useState<UserSettings>(initial.settings);
+  const [ropeScrollEnabled, setRopeScrollEnabled] = useState<boolean>(
+    Boolean(initial.ropeScrollEnabled)
+  );
   const [trackedApps, setTrackedApps] = useState<TrackedAppConfig[]>(
     initial.trackedApps
   );
@@ -763,14 +779,21 @@ function DashboardShell() {
       typeof wellnessProfile.lockedWeatherLat === 'number' &&
       typeof wellnessProfile.lockedWeatherLon === 'number'
     ) {
+      const resolvedCity = isSpecificWeatherCityLabel(wellnessProfile.lockedWeatherCity)
+        ? (wellnessProfile.lockedWeatherCity as string)
+        : isSpecificWeatherCityLabel(wellnessProfile.weatherCity)
+        ? wellnessProfile.weatherCity
+        : '';
       return {
-        city: wellnessProfile.lockedWeatherCity || 'Current Location',
+        city: resolvedCity,
         lat: wellnessProfile.lockedWeatherLat,
         lon: wellnessProfile.lockedWeatherLon,
       };
     }
     return {
-      city: wellnessProfile.weatherCity,
+      city: isSpecificWeatherCityLabel(wellnessProfile.weatherCity)
+        ? wellnessProfile.weatherCity
+        : '',
       lat: wellnessProfile.weatherLat,
       lon: wellnessProfile.weatherLon,
     };
@@ -1027,6 +1050,7 @@ function DashboardShell() {
         measurementLogs: measurementLogs.slice(0, 120),
         advisorMessages: advisorMessages.slice(-200),
         sageReports: sageReports.slice(-15),
+        ropeScrollEnabled,
       };
       localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(payload));
     } catch {
@@ -1045,6 +1069,7 @@ function DashboardShell() {
     measurementLogs,
     advisorMessages,
     sageReports,
+    ropeScrollEnabled,
   ]);
 
   // Persist Stage 12 records & sync metadata through saveLocalStage12Telemetry (same terra_daily_state_v3 key)
@@ -1130,7 +1155,11 @@ function DashboardShell() {
         id,
         timestamp: stampSyncTime(),
       };
-      setNotifications((prev) => [next, ...prev.slice(0, 4)]);
+      setNotifications((prev) =>
+        item.kind === 'weather'
+          ? [next, ...prev.filter((n) => n.kind !== 'weather')].slice(0, 5)
+          : [next, ...prev.slice(0, 4)]
+      );
       if (alsoBrowser) {
         sendBrowserNotification(item.title, item.message);
       }
@@ -1888,6 +1917,8 @@ function DashboardShell() {
     };
   }, []);
 
+  const weatherLoadSeqRef = useRef(0);
+
   // Weather Forecast Fetcher + Weather Notification Advisor
   const loadWeather = useCallback(
     async (
@@ -1896,29 +1927,45 @@ function DashboardShell() {
       cityName: string,
       forceNotify = false
     ) => {
+      const seq = ++weatherLoadSeqRef.current;
       setWeatherLoading(true);
       setWeatherError(null);
       try {
-        const forecast = await fetchLiveWeatherForecast(lat, lon, cityName);
+        let effectiveCity = cityName;
+        if (!isSpecificWeatherCityLabel(effectiveCity)) {
+          const resolvedCity = await reverseGeocodeWeatherCity(lat, lon);
+          if (seq !== weatherLoadSeqRef.current) return;
+          effectiveCity = resolvedCity || (isPlaceholderWeatherCity(cityName) ? '' : cityName);
+        }
+
+        const forecast = await fetchLiveWeatherForecast(lat, lon, effectiveCity);
+        if (seq !== weatherLoadSeqRef.current) return;
         setWeather(forecast);
-        const signature = `${forecast.city}:${forecast.conditionLabel}:${forecast.needsUmbrella}`;
-        if (forceNotify || weatherNotifiedRef.current !== signature) {
-          weatherNotifiedRef.current = signature;
-          if (forceNotify || forecast.needsUmbrella) {
-            playAdvisoryPing();
-            pushNotification({
-              kind: 'weather',
-              title: forecast.adviceTitle,
-              message: forecast.adviceMessage,
-            });
+
+        // Only alert once the city resolves to a specific "City, Country" label
+        if (isSpecificWeatherCityLabel(forecast.city)) {
+          const signature = `${forecast.city}:${forecast.conditionLabel}:${forecast.needsUmbrella}`;
+          if (forceNotify || weatherNotifiedRef.current !== signature) {
+            weatherNotifiedRef.current = signature;
+            if (forceNotify || forecast.needsUmbrella) {
+              playAdvisoryPing();
+              pushNotification({
+                kind: 'weather',
+                title: forecast.adviceTitle,
+                message: forecast.adviceMessage,
+              });
+            }
           }
         }
       } catch (err) {
+        if (seq !== weatherLoadSeqRef.current) return;
         setWeatherError(
           err instanceof Error ? err.message : 'Unable to load weather forecast.'
         );
       } finally {
-        setWeatherLoading(false);
+        if (seq === weatherLoadSeqRef.current) {
+          setWeatherLoading(false);
+        }
       }
     },
     [pushNotification]
@@ -1937,6 +1984,15 @@ function DashboardShell() {
     activeWeatherLocation.city,
     loadWeather,
   ]);
+
+  const gpsWeatherResolveSeqRef = useRef(0);
+  const lastAutoGpsWeatherSyncRef = useRef<{
+    lat: number;
+    lon: number;
+    atMs: number;
+  } | null>(null);
+  const upgradedPlaceholderCoordsRef = useRef<string | null>(null);
+  const bootLocationCheckedForKeyRef = useRef<string | null>(null);
 
   // Continuous Screen-Time Counter + 12-Hour Straight Rest Advisor
   useEffect(() => {
@@ -3930,6 +3986,105 @@ function DashboardShell() {
     setPhonePermissions(await getPhonePermissionStatus());
   }, []);
 
+  const applyGpsWeatherCoordinates = useCallback(
+    async (
+      latitude: number,
+      longitude: number,
+      options: { clearPreview?: boolean; refreshSameLocation?: boolean } = {}
+    ) => {
+      if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+        if (options.refreshSameLocation) setWeatherLoading(false);
+        return;
+      }
+      const seq = ++gpsWeatherResolveSeqRef.current;
+      const roundedLat = Math.round(latitude * 1000) / 1000;
+      const roundedLon = Math.round(longitude * 1000) / 1000;
+      const resolvedCity = await reverseGeocodeWeatherCity(roundedLat, roundedLon);
+      if (seq !== gpsWeatherResolveSeqRef.current) return;
+
+      const currentProfile = latestStateRef.current.wellnessProfile;
+      let fallbackCity = '';
+      if (
+        isSpecificWeatherCityLabel(currentProfile.lockedWeatherCity) &&
+        typeof currentProfile.lockedWeatherLat === 'number' &&
+        typeof currentProfile.lockedWeatherLon === 'number' &&
+        calculateWeatherDistanceKm(
+          roundedLat,
+          roundedLon,
+          currentProfile.lockedWeatherLat,
+          currentProfile.lockedWeatherLon
+        ) < 25
+      ) {
+        fallbackCity = currentProfile.lockedWeatherCity as string;
+      } else if (
+        isSpecificWeatherCityLabel(currentProfile.weatherCity) &&
+        calculateWeatherDistanceKm(
+          roundedLat,
+          roundedLon,
+          currentProfile.weatherLat,
+          currentProfile.weatherLon
+        ) < 25
+      ) {
+        fallbackCity = currentProfile.weatherCity;
+      }
+      const resolvedOrNearbyCity = resolvedCity || fallbackCity;
+
+      if (!resolvedOrNearbyCity) {
+        if (options.refreshSameLocation) {
+          void loadWeather(roundedLat, roundedLon, '', false);
+        }
+        return;
+      }
+      const cityLabel = resolvedOrNearbyCity;
+
+      const prevEffectiveLat =
+        currentProfile.weatherLocationLocked &&
+        typeof currentProfile.lockedWeatherLat === 'number'
+          ? currentProfile.lockedWeatherLat
+          : currentProfile.weatherLat;
+      const prevEffectiveLon =
+        currentProfile.weatherLocationLocked &&
+        typeof currentProfile.lockedWeatherLon === 'number'
+          ? currentProfile.lockedWeatherLon
+          : currentProfile.weatherLon;
+      const prevEffectiveCity = currentProfile.weatherLocationLocked
+        ? currentProfile.lockedWeatherCity
+        : currentProfile.weatherCity;
+      const sameLocationAsActive =
+        prevEffectiveLat === roundedLat &&
+        prevEffectiveLon === roundedLon &&
+        prevEffectiveCity === cityLabel;
+
+      const nextProfile: WellnessProfile = {
+        ...currentProfile,
+        weatherCity: cityLabel,
+        weatherLat: roundedLat,
+        weatherLon: roundedLon,
+        lockedWeatherCity: cityLabel,
+        lockedWeatherLat: roundedLat,
+        lockedWeatherLon: roundedLon,
+        weatherLocationLocked: true,
+      };
+      latestStateRef.current = {
+        ...latestStateRef.current,
+        wellnessProfile: nextProfile,
+      };
+      if (options.clearPreview) {
+        setPreviewWeatherLocation(null);
+      }
+      handleSaveProfile(nextProfile);
+      lastAutoGpsWeatherSyncRef.current = {
+        lat: roundedLat,
+        lon: roundedLon,
+        atMs: Date.now(),
+      };
+      if (options.refreshSameLocation && sameLocationAsActive) {
+        void loadWeather(roundedLat, roundedLon, cityLabel, false);
+      }
+    },
+    [handleSaveProfile, loadWeather]
+  );
+
   const handleUseGpsWeather = useCallback(() => {
     if (!('geolocation' in navigator)) {
       setWeatherError('Geolocation is not supported in this browser.');
@@ -3939,21 +4094,12 @@ function DashboardShell() {
     setWeatherLoading(true);
     navigator.geolocation.getCurrentPosition(
       (pos) => {
-        const { latitude, longitude } = pos.coords;
-        const roundedLat = Math.round(latitude * 1000) / 1000;
-        const roundedLon = Math.round(longitude * 1000) / 1000;
-        const nextProfile: WellnessProfile = {
-          ...wellnessProfile,
-          weatherCity: 'Current Location',
-          weatherLat: roundedLat,
-          weatherLon: roundedLon,
-          lockedWeatherCity: 'Current Location',
-          lockedWeatherLat: roundedLat,
-          lockedWeatherLon: roundedLon,
-          weatherLocationLocked: true,
-        };
-        setPreviewWeatherLocation(null);
-        handleSaveProfile(nextProfile);
+        void applyGpsWeatherCoordinates(
+          pos.coords.latitude,
+          pos.coords.longitude,
+          { clearPreview: true, refreshSameLocation: true }
+        );
+        void getPhonePermissionStatus().then(setPhonePermissions);
       },
       (err) => {
         setWeatherLoading(false);
@@ -3965,7 +4111,178 @@ function DashboardShell() {
       },
       { enableHighAccuracy: false, maximumAge: 60000, timeout: 10000 }
     );
-  }, [wellnessProfile, handleSaveProfile]);
+  }, [applyGpsWeatherCoordinates]);
+
+  // Keep exact city & weather synced while GPS tracking is active
+  useEffect(() => {
+    if (
+      !sensorMetrics.gpsActive ||
+      typeof sensorMetrics.gpsLat !== 'number' ||
+      typeof sensorMetrics.gpsLon !== 'number'
+    ) {
+      return;
+    }
+    const gpsLat = sensorMetrics.gpsLat;
+    const gpsLon = sensorMetrics.gpsLon;
+    const curProfile = latestStateRef.current.wellnessProfile;
+    const refLat =
+      curProfile.weatherLocationLocked &&
+      typeof curProfile.lockedWeatherLat === 'number'
+        ? curProfile.lockedWeatherLat
+        : curProfile.weatherLat;
+    const refLon =
+      curProfile.weatherLocationLocked &&
+      typeof curProfile.lockedWeatherLon === 'number'
+        ? curProfile.lockedWeatherLon
+        : curProfile.weatherLon;
+    const refCity = curProfile.weatherLocationLocked
+      ? curProfile.lockedWeatherCity
+      : curProfile.weatherCity;
+
+    const movedFromProfileKm = calculateWeatherDistanceKm(
+      gpsLat,
+      gpsLon,
+      refLat,
+      refLon
+    );
+    const needsFirstLockOrCity =
+      !curProfile.weatherLocationLocked || !isSpecificWeatherCityLabel(refCity);
+    if (!needsFirstLockOrCity && movedFromProfileKm < 1.5) {
+      return;
+    }
+
+    const lastSync = lastAutoGpsWeatherSyncRef.current;
+    if (lastSync && !needsFirstLockOrCity) {
+      const elapsedMs = Date.now() - lastSync.atMs;
+      const movedSinceSyncKm = calculateWeatherDistanceKm(
+        gpsLat,
+        gpsLon,
+        lastSync.lat,
+        lastSync.lon
+      );
+      if (elapsedMs < 5 * 60 * 1000 && movedSinceSyncKm < 1.5) {
+        return;
+      }
+    }
+
+    lastAutoGpsWeatherSyncRef.current = {
+      lat: gpsLat,
+      lon: gpsLon,
+      atMs: Date.now(),
+    };
+    void applyGpsWeatherCoordinates(gpsLat, gpsLon, { clearPreview: false });
+  }, [
+    sensorMetrics.gpsActive,
+    sensorMetrics.gpsLat,
+    sensorMetrics.gpsLon,
+    applyGpsWeatherCoordinates,
+  ]);
+
+  // Upgrade legacy placeholders or country-only saved labels into exact "City, Country" labels automatically
+  useEffect(() => {
+    const needsSpecificCity =
+      !isSpecificWeatherCityLabel(wellnessProfile.lockedWeatherCity) ||
+      !isSpecificWeatherCityLabel(wellnessProfile.weatherCity);
+    if (!needsSpecificCity) return;
+
+    const targetLat =
+      wellnessProfile.weatherLocationLocked &&
+      typeof wellnessProfile.lockedWeatherLat === 'number'
+        ? wellnessProfile.lockedWeatherLat
+        : wellnessProfile.weatherLat;
+    const targetLon =
+      wellnessProfile.weatherLocationLocked &&
+      typeof wellnessProfile.lockedWeatherLon === 'number'
+        ? wellnessProfile.lockedWeatherLon
+        : wellnessProfile.weatherLon;
+    if (!Number.isFinite(targetLat) || !Number.isFinite(targetLon)) return;
+
+    const upgradeKey = `${targetLat.toFixed(3)},${targetLon.toFixed(3)}`;
+    if (upgradedPlaceholderCoordsRef.current === upgradeKey) return;
+    upgradedPlaceholderCoordsRef.current = upgradeKey;
+
+    let cancelled = false;
+    void reverseGeocodeWeatherCity(targetLat, targetLon).then((resolvedCity) => {
+      if (cancelled || !resolvedCity || !isSpecificWeatherCityLabel(resolvedCity)) return;
+      const cur = latestStateRef.current.wellnessProfile;
+      const nextProfile: WellnessProfile = {
+        ...cur,
+        weatherCity: !isSpecificWeatherCityLabel(cur.weatherCity)
+          ? resolvedCity
+          : cur.weatherCity,
+        lockedWeatherCity: !isSpecificWeatherCityLabel(cur.lockedWeatherCity)
+          ? resolvedCity
+          : cur.lockedWeatherCity,
+      };
+      latestStateRef.current = {
+        ...latestStateRef.current,
+        wellnessProfile: nextProfile,
+      };
+      handleSaveProfile(nextProfile);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    wellnessProfile.weatherCity,
+    wellnessProfile.lockedWeatherCity,
+    wellnessProfile.weatherLat,
+    wellnessProfile.weatherLon,
+    wellnessProfile.lockedWeatherLat,
+    wellnessProfile.lockedWeatherLon,
+    wellnessProfile.weatherLocationLocked,
+    handleSaveProfile,
+  ]);
+
+  // When location permission is already granted on startup, detect the current city & weather automatically
+  useEffect(() => {
+    if (!authReady) return;
+    if (user && cloudHydratedUid !== user.uid) return;
+    const sessionKey = `${user?.uid ?? 'local'}`;
+    if (bootLocationCheckedForKeyRef.current === sessionKey) return;
+    bootLocationCheckedForKeyRef.current = sessionKey;
+
+    if (!('geolocation' in navigator)) return;
+    let cancelled = false;
+
+    const refreshCurrentCityIfGranted = async () => {
+      let granted = phonePermissions?.location === 'granted';
+      if (!granted && navigator.permissions?.query) {
+        try {
+          const perm = await navigator.permissions.query({ name: 'geolocation' });
+          granted = perm.state === 'granted';
+        } catch {
+          granted = false;
+        }
+      }
+      if (!granted || cancelled) return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (cancelled) return;
+          void applyGpsWeatherCoordinates(
+            pos.coords.latitude,
+            pos.coords.longitude,
+            { clearPreview: false }
+          );
+        },
+        () => {
+          // Silent fallback if browser cannot immediately acquire GPS on boot
+        },
+        { enableHighAccuracy: false, maximumAge: 120000, timeout: 8000 }
+      );
+    };
+
+    void refreshCurrentCityIfGranted();
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    authReady,
+    user,
+    cloudHydratedUid,
+    phonePermissions?.location,
+    applyGpsWeatherCoordinates,
+  ]);
 
   const handleUpdateAppLimits = useCallback(
     (appId: string, dailyTimeLimitMin: number, dailyDataCapMb: number) => {
@@ -4436,36 +4753,74 @@ function DashboardShell() {
         const roundedGpsLon = hasGpsUpdate
           ? Math.round(gpsCoords.lon * 1000) / 1000
           : undefined;
+        const resolvedGpsCity =
+          roundedGpsLat !== undefined && roundedGpsLon !== undefined
+            ? await reverseGeocodeWeatherCity(roundedGpsLat, roundedGpsLon)
+            : null;
+        const currentProfile = latestStateRef.current.wellnessProfile;
+        const fallbackGpsCity =
+          isSpecificWeatherCityLabel(currentProfile.lockedWeatherCity) &&
+          roundedGpsLat !== undefined &&
+          roundedGpsLon !== undefined &&
+          typeof currentProfile.lockedWeatherLat === 'number' &&
+          typeof currentProfile.lockedWeatherLon === 'number' &&
+          calculateWeatherDistanceKm(
+            roundedGpsLat,
+            roundedGpsLon,
+            currentProfile.lockedWeatherLat,
+            currentProfile.lockedWeatherLon
+          ) < 25
+            ? (currentProfile.lockedWeatherCity as string)
+            : isSpecificWeatherCityLabel(currentProfile.weatherCity) &&
+              roundedGpsLat !== undefined &&
+              roundedGpsLon !== undefined &&
+              calculateWeatherDistanceKm(
+                roundedGpsLat,
+                roundedGpsLon,
+                currentProfile.weatherLat,
+                currentProfile.weatherLon
+              ) < 25
+            ? currentProfile.weatherCity
+            : '';
+        const gpsCityLabel = resolvedGpsCity || fallbackGpsCity;
+
         const nextProfile: WellnessProfile = {
-          ...wellnessProfile,
-          ownerId: user?.uid ?? wellnessProfile.ownerId,
-          age: hasAgeUpdate ? birthdayAge : wellnessProfile.age,
-          sex: hasSexUpdate ? profileSex : wellnessProfile.sex,
-          weatherCity: hasGpsUpdate
-            ? 'Current Location'
-            : wellnessProfile.weatherCity,
+          ...currentProfile,
+          ownerId: user?.uid ?? currentProfile.ownerId,
+          age: hasAgeUpdate ? birthdayAge : currentProfile.age,
+          sex: hasSexUpdate ? profileSex : currentProfile.sex,
+          weatherCity:
+            hasGpsUpdate && gpsCityLabel
+              ? gpsCityLabel
+              : currentProfile.weatherCity,
           weatherLat:
-            roundedGpsLat !== undefined
+            hasGpsUpdate && gpsCityLabel && roundedGpsLat !== undefined
               ? roundedGpsLat
-              : wellnessProfile.weatherLat,
+              : currentProfile.weatherLat,
           weatherLon:
-            roundedGpsLon !== undefined
+            hasGpsUpdate && gpsCityLabel && roundedGpsLon !== undefined
               ? roundedGpsLon
-              : wellnessProfile.weatherLon,
-          lockedWeatherCity: hasGpsUpdate
-            ? 'Current Location'
-            : wellnessProfile.lockedWeatherCity,
+              : currentProfile.weatherLon,
+          lockedWeatherCity:
+            hasGpsUpdate && gpsCityLabel
+              ? gpsCityLabel
+              : currentProfile.lockedWeatherCity,
           lockedWeatherLat:
-            roundedGpsLat !== undefined
+            hasGpsUpdate && gpsCityLabel && roundedGpsLat !== undefined
               ? roundedGpsLat
-              : wellnessProfile.lockedWeatherLat,
+              : currentProfile.lockedWeatherLat,
           lockedWeatherLon:
-            roundedGpsLon !== undefined
+            hasGpsUpdate && gpsCityLabel && roundedGpsLon !== undefined
               ? roundedGpsLon
-              : wellnessProfile.lockedWeatherLon,
-          weatherLocationLocked: hasGpsUpdate
-            ? true
-            : wellnessProfile.weatherLocationLocked,
+              : currentProfile.lockedWeatherLon,
+          weatherLocationLocked:
+            hasGpsUpdate && gpsCityLabel
+              ? true
+              : currentProfile.weatherLocationLocked,
+        };
+        latestStateRef.current = {
+          ...latestStateRef.current,
+          wellnessProfile: nextProfile,
         };
         setWellnessProfile(nextProfile);
         await runCloudSync((uid) =>
@@ -4481,7 +4836,7 @@ function DashboardShell() {
         syncUserSettingsToCloud(uid, { ...next, uid })
       );
     },
-    [user, wellnessProfile, runCloudSync]
+    [user, runCloudSync]
   );
 
   // Automatically launch 4-page onboarding for every account until completed
@@ -5492,6 +5847,13 @@ function DashboardShell() {
     ]
   );
 
+  const homeBmrKcal = useMemo(() => {
+    const { weightKg, heightCm, age, sex } = wellnessProfile;
+    if (!(weightKg > 0 && heightCm > 0 && age > 0)) return 0;
+    const bmrSexConstant = sex === 'male' ? 5 : sex === 'non-binary' ? -78 : -161;
+    return Math.round(10 * weightKg + 6.25 * heightCm - 5 * age + bmrSexConstant);
+  }, [wellnessProfile]);
+
   const selectedDayMealCount = useMemo(
     () =>
       calorieLogs.filter(
@@ -6017,8 +6379,10 @@ function DashboardShell() {
               hydrationRangeMinL={homeHydrationBand.minL}
               hydrationRangeMaxL={homeHydrationBand.maxL}
               effectiveHydrationL={homeEffectiveHydrationL}
+              profileGender={wellnessProfile.sex}
               caloriesLoggedKcal={myTodayCaloriesTaken}
               caloriesBurntKcal={myTodayCaloriesBurnt}
+              bmrKcal={homeBmrKcal}
               mealLogCount={selectedDayMealCount}
               recentMeals={sortCalorieLogsNewestFirst(
                 calorieLogs.filter(
@@ -6394,9 +6758,8 @@ function DashboardShell() {
             onPermitLocation={() => {
               if (!sensorMetrics.gpsActive) {
                 toggleGps();
-              } else {
-                handleUseGpsWeather();
               }
+              handleUseGpsWeather();
               void getPhonePermissionStatus().then(setPhonePermissions);
             }}
             onOpenSystemAppSettings={() => {
@@ -6617,14 +6980,15 @@ function DashboardShell() {
             onPermitLocation={() => {
               if (!sensorMetrics.gpsActive) {
                 toggleGps();
-              } else {
-                handleUseGpsWeather();
               }
+              handleUseGpsWeather();
               void getPhonePermissionStatus().then(setPhonePermissions);
             }}
             onOpenSystemAppSettings={() => {
               void handleOpenSystemAppSettings();
             }}
+            ropeScrollEnabled={ropeScrollEnabled}
+            onToggleRopeScroll={setRopeScrollEnabled}
             onReopenOnboarding={() => setIsOnboardingOpen(true)}
           />
         )}
@@ -6786,9 +7150,15 @@ function DashboardShell() {
             setIsAuthModalOpen(true);
           }
         }}
+        onEditOnboarding={() => setIsOnboardingOpen(true)}
         onSignOut={() => {
           void handleSignOut();
         }}
+      />
+
+      <RopeScrollClimber
+        enabled={ropeScrollEnabled}
+        isMapTab={activeTab === 'maps'}
       />
 
       <OnboardingFlow

@@ -106,6 +106,8 @@ interface SettingsViewProps {
   onPermitLocation?: () => void;
   onOpenSystemAppSettings?: () => void;
   onReopenOnboarding?: () => void;
+  ropeScrollEnabled?: boolean;
+  onToggleRopeScroll?: (next: boolean) => void;
 }
 
 function computeAgeFromBirthday(birthday: string): number | null {
@@ -173,6 +175,8 @@ export function SettingsView({
   onPermitLocation,
   onOpenSystemAppSettings,
   onReopenOnboarding,
+  ropeScrollEnabled = false,
+  onToggleRopeScroll,
 }: SettingsViewProps) {
   // 1. Profile Name, Bio, Email & Phone
   const [accountName, setAccountName] = useState(user?.displayName ?? '');
@@ -695,6 +699,48 @@ export function SettingsView({
             {profileHeroCard}
           </section>
 
+          {onToggleRopeScroll && (
+            <section
+              aria-label="Cursor guide preference"
+              className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md px-4 py-3.5 sm:px-5 flex items-center justify-between gap-4"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <div className="w-10 h-10 rounded-xl border border-slate-200/80 dark:border-slate-700/80 bg-[#FDFAF3] dark:bg-[#132018] flex items-center justify-center shrink-0 overflow-hidden">
+                  <img
+                    src="/assets/rope_scroll_climber.png"
+                    alt=""
+                    referrerPolicy="no-referrer"
+                    className="h-9 w-auto object-contain"
+                  />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+                    Allow cursor guide
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={ropeScrollEnabled}
+                aria-label="Allow cursor guide"
+                onClick={() => onToggleRopeScroll(!ropeScrollEnabled)}
+                className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                  ropeScrollEnabled
+                    ? 'border-emerald-600 bg-emerald-600 dark:border-emerald-500 dark:bg-emerald-500'
+                    : 'border-slate-300 bg-slate-200 dark:border-slate-600 dark:bg-slate-800'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                    ropeScrollEnabled ? 'translate-x-6' : 'translate-x-1'
+                  }`}
+                />
+              </button>
+            </section>
+          )}
+
           <ToolSpaceLauncherGrid
             heading="Settings & Account Spaces"
             subheading="Choose a category below to edit your profile, daily affirmation, goals, security, or permissions."
@@ -1149,6 +1195,45 @@ export function SettingsView({
                 variant="inline"
                 message="Please wait, Sage is syncing your Terra Daily space..."
               />
+            )}
+
+            {onToggleRopeScroll && (
+              <div className="sm:col-span-2 flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-8 h-8 rounded-lg border border-slate-200/80 dark:border-slate-700/80 bg-[#FDFAF3] dark:bg-[#132018] flex items-center justify-center shrink-0 overflow-hidden">
+                    <img
+                      src="/assets/rope_scroll_climber.png"
+                      alt=""
+                      referrerPolicy="no-referrer"
+                      className="h-7 w-auto object-contain"
+                    />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                      Allow cursor guide
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={ropeScrollEnabled}
+                  aria-label="Allow cursor guide"
+                  onClick={() => onToggleRopeScroll(!ropeScrollEnabled)}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
+                    ropeScrollEnabled
+                      ? 'border-emerald-600 bg-emerald-600 dark:border-emerald-500 dark:bg-emerald-500'
+                      : 'border-slate-300 bg-slate-200 dark:border-slate-600 dark:bg-slate-800'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                      ropeScrollEnabled ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
             )}
           </div>
 

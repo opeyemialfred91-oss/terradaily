@@ -186,7 +186,7 @@ function OnboardingStepBackdrop({ step }: { step: number }) {
   const stepScene =
     step === 1
       ? {
-          src: '/assets/aistudio/Terra_Daily_124c8731.png',
+          src: '/assets/aistudio/terra_daily_new_logo_50c47092.png',
           isLogo: true,
         }
       : step === 2
@@ -335,7 +335,7 @@ export function OnboardingFlow({
   const isLocationPermitted =
     phonePermissions?.location === 'granted' ||
     gpsActive ||
-    (locationRequestedHere && wellnessProfile.weatherCity === 'Current Location');
+    (locationRequestedHere && Boolean(wellnessProfile.weatherLocationLocked));
 
   const triggerLocationPermission = () => {
     setLocationRequestedHere(true);
@@ -372,10 +372,10 @@ export function OnboardingFlow({
         <div className="px-4 sm:px-5 pt-4 pb-3 border-b border-[#DEDCCF] dark:border-[#24352B] flex items-center justify-between gap-3 bg-[#FAF9F5] dark:bg-[#132018]">
           <div className="flex items-center gap-3 min-w-0">
             <img
-              src="/assets/aistudio/Terra_Daily_124c8731.png"
+              src="/assets/aistudio/terra_daily_new_logo_50c47092.png"
               alt="Terra Daily crest"
               referrerPolicy="no-referrer"
-              className="w-9 h-9 rounded-xl object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] shrink-0"
+              className="w-9 h-9 rounded-xl object-contain ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] bg-[#FDFAF3] shrink-0"
             />
             <div className="min-w-0">
               <div className="font-[family-name:var(--font-botanical)] text-sm sm:text-base font-medium tracking-[-0.015em] text-[#343B35] dark:text-[#F2F0E8] truncate">

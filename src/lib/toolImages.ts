@@ -17,7 +17,7 @@ export const SAGE_FOREST_CANOPY_IMAGE: ToolImageAsset = {
 
 export const TOOL_IMAGES: Record<NavTab, ToolImageAsset> = {
   home: {
-    src: '/assets/aistudio/Terra_Daily_124c8731.png',
+    src: '/assets/aistudio/terra_daily_new_logo_50c47092.png',
     alt: 'Terra Daily home crest',
   },
   sage: {
@@ -65,7 +65,7 @@ export const TOOL_IMAGES: Record<NavTab, ToolImageAsset> = {
     alt: 'Gold gear and silver spanner settings icon',
   },
   guide: {
-    src: '/assets/aistudio/Terra_Daily_124c8731.png',
+    src: '/assets/aistudio/terra_daily_new_logo_50c47092.png',
     alt: 'Terra Daily guide crest',
   },
 };
