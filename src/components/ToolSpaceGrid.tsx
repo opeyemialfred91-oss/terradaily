@@ -9,6 +9,7 @@ export type ToolSpaceArtworkKind =
   | 'sleep'
   | 'sage'
   | 'body'
+  | 'medical'
   | 'sensors'
   | 'tasks'
   | 'goals'
@@ -237,6 +238,34 @@ function renderAnimatedScene(artwork: ToolSpaceArtworkKind, glassClipId: string)
             d="M19 44h6l3-4 4 8 3-4h10"
             stroke="#4ADE80"
             strokeWidth="2.2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="animate-ecg-trace"
+          />
+        </svg>
+      );
+
+    case 'medical':
+      return (
+        <svg viewBox="0 0 64 64" fill="none" className="w-full h-full">
+          {/* Clinical shield backdrop */}
+          <path
+            d="M32 10L49 17v13c0 12.2-7.3 21.3-17 24.5C22.3 51.3 15 42.2 15 30V17l17-7z"
+            fill="#ECFDF5"
+            stroke="#6EE7B7"
+            strokeWidth="2.2"
+          />
+          {/* Balanced filtration wave + medical cross */}
+          <path
+            d="M32 21v12M26 27h12"
+            stroke="#15803D"
+            strokeWidth="3.2"
+            strokeLinecap="round"
+          />
+          <path
+            d="M21 41h6l2.5-3.5 3 6.5 2.5-3h8"
+            stroke="#0EA5E9"
+            strokeWidth="2.1"
             strokeLinecap="round"
             strokeLinejoin="round"
             className="animate-ecg-trace"

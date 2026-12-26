@@ -140,6 +140,11 @@
           "type": "array",
           "description": "Selected onboarding goal identifiers used to personalize home billboard weighting, up to 8."
         },
+        "calorieGoalMode": {
+          "type": "string",
+          "enum": ["", "maintain", "reduce", "increase"],
+          "description": "User's calorie target focus selected in onboarding or settings."
+        },
         "healthCheckInFrequency": {
           "type": "string",
           "enum": ["", "hourly", "daily", "weekly", "monthly_yearly"],
@@ -178,6 +183,7 @@
         "avatarPhotoDataUrl",
         "onboardingCompleted",
         "onboardingGoals",
+        "calorieGoalMode",
         "healthCheckInFrequency",
         "updatedAt"
       ]
@@ -1482,6 +1488,52 @@
         "reminderEnabled",
         "updatedAt"
       ]
+    },
+    "MedicalRecord": {
+      "title": "MedicalRecord",
+      "description": "Owner-isolated clinical/medical inputs used to refine fluid substance clearance estimates and enforce clinician fluid limits.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "egfrMlMin": { "type": "number" },
+        "kidneyStage": {
+          "type": "string",
+          "enum": ["", "normal", "ckd_stage_1_2", "ckd_stage_3a", "ckd_stage_3b", "ckd_stage_4_5"]
+        },
+        "liverStatus": {
+          "type": "string",
+          "enum": ["", "normal", "mild_impairment", "moderate_or_severe"]
+        },
+        "glycemicStatus": {
+          "type": "string",
+          "enum": ["", "normal", "prediabetes", "diabetes"]
+        },
+        "hba1cPct": { "type": "number" },
+        "fluidRestrictionMl": { "type": "number" },
+        "heartConditionFluidCaution": { "type": "boolean" },
+        "conditionsSummary": { "type": "string", "maxLength": 160 },
+        "medicationsSummary": { "type": "string", "maxLength": 160 },
+        "clinicalNotes": { "type": "string", "maxLength": 240 },
+        "lastLabDate": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "recordId",
+        "ownerId",
+        "egfrMlMin",
+        "kidneyStage",
+        "liverStatus",
+        "glycemicStatus",
+        "hba1cPct",
+        "fluidRestrictionMl",
+        "heartConditionFluidCaution",
+        "conditionsSummary",
+        "medicationsSummary",
+        "clinicalNotes",
+        "lastLabDate",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -1512,6 +1564,10 @@
     "/users/{userId}/mealTimetable/{entryId}": {
       "schema": { "$ref": "#/entities/MealTimetableEntry" },
       "description": "Owner-isolated recurring weekly meal timetable entries and reminder schedules."
+    },
+    "/users/{userId}/medicalRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/MedicalRecord" },
+      "description": "Owner-isolated clinical/medical inputs (eGFR, liver/glycemic status, clinician fluid cap)."
     },
     "/users/{userId}/calorieLogs/{logId}": {
       "schema": { "$ref": "#/entities/CalorieLog" },

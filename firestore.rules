@@ -249,6 +249,7 @@ service cloud.firestore {
           'avatarPhotoDataUrl',
           'onboardingCompleted',
           'onboardingGoals',
+          'calorieGoalMode',
           'healthCheckInFrequency',
           'updatedAt'
         ])
@@ -279,6 +280,7 @@ service cloud.firestore {
           'avatarPhotoDataUrl',
           'onboardingCompleted',
           'onboardingGoals',
+          'calorieGoalMode',
           'healthCheckInFrequency',
           'updatedAt'
         ])
@@ -340,6 +342,8 @@ service cloud.firestore {
         && (data.avatarPhotoDataUrl.size() == 0 || data.avatarPhotoDataUrl.matches('^data:image/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=]+$'))
         && data.onboardingCompleted is bool
         && isValidBoundedStringList(data.onboardingGoals, 8)
+        && data.calorieGoalMode is string
+        && data.calorieGoalMode in ['', 'maintain', 'reduce', 'increase']
         && data.healthCheckInFrequency is string
         && data.healthCheckInFrequency in ['', 'hourly', 'daily', 'weekly', 'monthly_yearly']
         && data.updatedAt is timestamp;
@@ -715,6 +719,78 @@ service cloud.firestore {
         && data.goalMode is string
         && data.goalMode in ['maintain', 'reduce', 'increase']
         && data.reminderEnabled is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMedicalRecord(data, userId, recordId) {
+      return data.keys().hasAll([
+          'recordId',
+          'ownerId',
+          'egfrMlMin',
+          'kidneyStage',
+          'liverStatus',
+          'glycemicStatus',
+          'hba1cPct',
+          'fluidRestrictionMl',
+          'heartConditionFluidCaution',
+          'conditionsSummary',
+          'medicationsSummary',
+          'clinicalNotes',
+          'lastLabDate',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'recordId',
+          'ownerId',
+          'egfrMlMin',
+          'kidneyStage',
+          'liverStatus',
+          'glycemicStatus',
+          'hba1cPct',
+          'fluidRestrictionMl',
+          'heartConditionFluidCaution',
+          'conditionsSummary',
+          'medicationsSummary',
+          'clinicalNotes',
+          'lastLabDate',
+          'updatedAt'
+        ])
+        && data.recordId is string
+        && data.recordId == recordId
+        && data.recordId.size() >= 1
+        && data.recordId.size() <= 64
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.ownerId == request.auth.uid
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.egfrMlMin is number
+        && data.egfrMlMin >= 0
+        && data.egfrMlMin <= 180
+        && (data.egfrMlMin == 0 || data.egfrMlMin >= 5)
+        && data.kidneyStage is string
+        && data.kidneyStage in ['', 'normal', 'ckd_stage_1_2', 'ckd_stage_3a', 'ckd_stage_3b', 'ckd_stage_4_5']
+        && data.liverStatus is string
+        && data.liverStatus in ['', 'normal', 'mild_impairment', 'moderate_or_severe']
+        && data.glycemicStatus is string
+        && data.glycemicStatus in ['', 'normal', 'prediabetes', 'diabetes']
+        && data.hba1cPct is number
+        && data.hba1cPct >= 0
+        && data.hba1cPct <= 18
+        && (data.hba1cPct == 0 || data.hba1cPct >= 3.5)
+        && data.fluidRestrictionMl is number
+        && data.fluidRestrictionMl >= 0
+        && data.fluidRestrictionMl <= 4000
+        && (data.fluidRestrictionMl == 0 || data.fluidRestrictionMl >= 500)
+        && data.heartConditionFluidCaution is bool
+        && data.conditionsSummary is string
+        && data.conditionsSummary.size() <= 160
+        && data.medicationsSummary is string
+        && data.medicationsSummary.size() <= 160
+        && data.clinicalNotes is string
+        && data.clinicalNotes.size() <= 240
+        && data.lastLabDate is string
+        && (data.lastLabDate == '' || isValidDateKey(data.lastLabDate))
         && data.updatedAt is timestamp;
     }
 
@@ -1446,6 +1522,7 @@ service cloud.firestore {
           'avatarPhotoDataUrl',
           'onboardingCompleted',
           'onboardingGoals',
+          'calorieGoalMode',
           'healthCheckInFrequency',
           'updatedAt'
         ])
@@ -1475,6 +1552,7 @@ service cloud.firestore {
           'avatarPhotoDataUrl',
           'onboardingCompleted',
           'onboardingGoals',
+          'calorieGoalMode',
           'healthCheckInFrequency',
           'updatedAt'
         ]);
@@ -1748,6 +1826,42 @@ service cloud.firestore {
             'updatedAt'
           ]);
         allow delete: if isOwner(userId) && isValidId(userId) && isValidId(entryId);
+      }
+
+      match /medicalRecords/{recordId} {
+        allow get: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+        allow create: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidMedicalRecord(incoming(), userId, recordId)
+          && incoming().updatedAt == request.time
+          && (exists(/databases/$(database)/documents/users/$(userId)) || existsAfter(/databases/$(database)/documents/users/$(userId)));
+        allow update: if isOwner(userId)
+          && isValidId(userId)
+          && isValidId(recordId)
+          && isValidMedicalRecord(incoming(), userId, recordId)
+          && (!('ownerId' in existing()) || incoming().ownerId == existing().ownerId)
+          && (!('recordId' in existing()) || incoming().recordId == existing().recordId)
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'egfrMlMin',
+            'kidneyStage',
+            'liverStatus',
+            'glycemicStatus',
+            'hba1cPct',
+            'fluidRestrictionMl',
+            'heartConditionFluidCaution',
+            'conditionsSummary',
+            'medicationsSummary',
+            'clinicalNotes',
+            'lastLabDate',
+            'updatedAt'
+          ]);
+        allow delete: if isOwner(userId) && isValidId(userId) && isValidId(recordId);
       }
 
       match /longTermGoals/{goalId} {

@@ -29,13 +29,16 @@ import welcomeBgImg from '../assets/images/onboarding_bg_welcome_1797415362406.j
 import { compressProfilePhotoFile } from '../lib/imageUpload';
 import { PhonePermissionsReport } from '../lib/nativeBridge';
 import {
+  CalorieGoalMode,
   OnboardingGoalId,
   UserSettings,
   WellnessProfile,
 } from '../types/telemetry';
+import { CALORIE_GOAL_OPTIONS, CalorieGoalStep } from './CalorieGoalStep';
 
 interface OnboardingFlowProps {
   open: boolean;
+  initialStep?: number;
   settings: UserSettings;
   wellnessProfile: WellnessProfile;
   phonePermissions: PhonePermissionsReport | null;
@@ -49,6 +52,7 @@ interface OnboardingFlowProps {
   onToggleLockScreenAffirmation: (allowed: boolean) => void;
   onCompleteOnboarding: (payload: {
     onboardingGoals: string[];
+    calorieGoalMode: CalorieGoalMode;
     birthday: string;
     sex: 'male' | 'female' | 'non-binary';
     nickname: string;
@@ -106,6 +110,8 @@ const GOAL_OPTIONS: {
     icon: Smartphone,
   },
 ];
+
+const TOTAL_ONBOARDING_STEPS = 5;
 
 function calcAge(birthday: string): number | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(birthday)) return null;
@@ -170,17 +176,22 @@ function OnboardingNatureStage({ step }: { step: number }) {
       tagline: 'Every choice shapes your daily wellness summary',
     },
     2: {
-      stepTag: 'Step 2 · Profile',
+      stepTag: 'Step 2 · Energy Target',
+      label: 'Set Your Calorie Focus',
+      tagline: 'Helps calibrate whether daily net calories are on target or low',
+    },
+    3: {
+      stepTag: 'Step 3 · Profile',
       label: 'Personalize Your Roots',
       tagline: 'Tune your name, birthday, and metrics calmly',
     },
-    3: {
-      stepTag: 'Step 3 · Connections',
+    4: {
+      stepTag: 'Step 4 · Connections',
       label: 'Connect Nature & GPS',
       tagline: 'Set location and sensors once for smooth daily sync',
     },
-    4: {
-      stepTag: 'Step 4 · Sanctuary',
+    5: {
+      stepTag: 'Step 5 · Sanctuary',
       label: 'Ready to Flourish',
       tagline: 'Live healthy · Live better · Live longer',
     },
@@ -195,12 +206,15 @@ function OnboardingNatureStage({ step }: { step: number }) {
             <Sprout className="w-5 h-5 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
           )}
           {step === 2 && (
-            <Trees className="w-5 h-5 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
+            <Flame className="w-5 h-5 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
           )}
           {step === 3 && (
-            <Compass className="w-5 h-5 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
+            <Trees className="w-5 h-5 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
           )}
           {step === 4 && (
+            <Compass className="w-5 h-5 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
+          )}
+          {step === 5 && (
             <Sun className="w-5 h-5 text-[#7E622B] dark:text-[#DBC189]" aria-hidden="true" />
           )}
         </div>
@@ -233,12 +247,12 @@ function OnboardingStepBackdrop({ step }: { step: number }) {
           src: '/assets/aistudio/terra_daily_new_logo_50c47092.png',
           isLogo: true,
         }
-      : step === 2
+      : step === 2 || step === 3
       ? {
           src: setupBgImg,
           isLogo: false,
         }
-      : step === 3
+      : step === 4
       ? {
           src: permissionsBgImg,
           isLogo: false,
@@ -271,6 +285,7 @@ function OnboardingStepBackdrop({ step }: { step: number }) {
 
 export function OnboardingFlow({
   open,
+  initialStep = 1,
   settings,
   wellnessProfile,
   phonePermissions,
@@ -287,9 +302,16 @@ export function OnboardingFlow({
   requireCompletion = false,
   needsEmailVerification = false,
 }: OnboardingFlowProps) {
-  const [step, setStep] = useState<number>(1);
+  const safeInitialStep = Math.min(
+    TOTAL_ONBOARDING_STEPS,
+    Math.max(1, Math.round(initialStep))
+  );
+  const [step, setStep] = useState<number>(safeInitialStep);
   const [selectedGoals, setSelectedGoals] = useState<string[]>(
     settings.onboardingGoals ?? []
+  );
+  const [calorieGoalMode, setCalorieGoalMode] = useState<CalorieGoalMode>(
+    settings.calorieGoalMode ?? ''
   );
   const [birthday, setBirthday] = useState(settings.birthday ?? '');
   const [sex, setSex] = useState<'male' | 'female' | 'non-binary'>(
@@ -330,8 +352,9 @@ export function OnboardingFlow({
     if (wasOpenRef.current) return;
     wasOpenRef.current = true;
 
-    setStep(1);
+    setStep(safeInitialStep);
     setSelectedGoals(settings.onboardingGoals ?? []);
+    setCalorieGoalMode(settings.calorieGoalMode ?? '');
     setBirthday(settings.birthday ?? '');
     setSex(
       wellnessProfile.sex === 'female'
@@ -351,7 +374,9 @@ export function OnboardingFlow({
     setLocationRequestedHere(false);
   }, [
     open,
+    safeInitialStep,
     settings.onboardingGoals,
+    settings.calorieGoalMode,
     settings.birthday,
     settings.nickname,
     settings.avatarPhotoDataUrl,
@@ -441,6 +466,7 @@ export function OnboardingFlow({
   const handleFinish = () => {
     onCompleteOnboarding({
       onboardingGoals: selectedGoals,
+      calorieGoalMode,
       birthday: /^\d{4}-\d{2}-\d{2}$/.test(birthday) ? birthday : '',
       sex,
       nickname: nickname.trim().slice(0, 40),
@@ -481,7 +507,7 @@ export function OnboardingFlow({
 
           <div className="flex items-center gap-2.5 shrink-0">
             <div className="hidden sm:flex items-center gap-1.5" aria-hidden="true">
-              {[1, 2, 3, 4].map((dot) => (
+              {[1, 2, 3, 4, 5].map((dot) => (
                 <span
                   key={dot}
                   className={`h-1.5 rounded-full transition-all duration-300 ${
@@ -495,9 +521,9 @@ export function OnboardingFlow({
               ))}
             </div>
             <span className="text-xs font-mono font-medium tabular-nums text-[#284B38] dark:text-[#A8C2AA]">
-              {step} / 4
+              {step} / {TOTAL_ONBOARDING_STEPS}
             </span>
-            {step < 4 && !requireCompletion && (
+            {step < TOTAL_ONBOARDING_STEPS && !requireCompletion && (
               <button
                 type="button"
                 onClick={onSkipOnboarding}
@@ -514,12 +540,12 @@ export function OnboardingFlow({
           role="progressbar"
           aria-label="Onboarding progress"
           aria-valuemin={1}
-          aria-valuemax={4}
+          aria-valuemax={TOTAL_ONBOARDING_STEPS}
           aria-valuenow={step}
           className="h-1.5 w-full bg-[#ECEAE0] dark:bg-[#1E2C23]"
         >
           <div
-            style={{ width: `${(step / 4) * 100}%` }}
+            style={{ width: `${(step / TOTAL_ONBOARDING_STEPS) * 100}%` }}
             className="h-full bg-[#284B38] dark:bg-[#78977B] transition-all duration-300"
           />
         </div>
@@ -594,9 +620,19 @@ export function OnboardingFlow({
               </div>
             )}
 
-            {/* PAGE 2: Customize your settings (Birthday, Gender, Nickname + optional Photo) */}
+            {/* PAGE 2: Calorie Goal Focus */}
             {step === 2 && (
-              <div key="step-2" className="space-y-4 animate-terra-fade-in motion-reduce:animate-none">
+              <div key="step-2" className="animate-terra-fade-in motion-reduce:animate-none">
+                <CalorieGoalStep
+                  value={calorieGoalMode}
+                  onChange={setCalorieGoalMode}
+                />
+              </div>
+            )}
+
+            {/* PAGE 3: Customize your settings (Birthday, Gender, Nickname + optional Photo) */}
+            {step === 3 && (
+              <div key="step-3" className="space-y-4 animate-terra-fade-in motion-reduce:animate-none">
                 <h2 className="font-[family-name:var(--font-botanical)] text-xl sm:text-2xl font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]">
                   Customize your settings
                 </h2>
@@ -854,9 +890,9 @@ export function OnboardingFlow({
               </div>
             )}
 
-            {/* PAGE 3: Apps permission (Location & GPS prioritized for Maps & Weather) */}
-            {step === 3 && (
-              <div key="step-3" className="space-y-4 animate-terra-fade-in motion-reduce:animate-none">
+            {/* PAGE 4: Apps permission (Location & GPS prioritized for Maps & Weather) */}
+            {step === 4 && (
+              <div key="step-4" className="space-y-4 animate-terra-fade-in motion-reduce:animate-none">
                 <div>
                   <h2 className="font-[family-name:var(--font-botanical)] text-xl sm:text-2xl font-medium tracking-[-0.02em] text-[#343B35] dark:text-[#F2F0E8]">
                     Apps permission
@@ -1005,9 +1041,9 @@ export function OnboardingFlow({
               </div>
             )}
 
-            {/* PAGE 4: Welcome */}
-            {step === 4 && (
-              <div key="step-4" className="space-y-4 animate-terra-fade-in motion-reduce:animate-none">
+            {/* PAGE 5: Welcome */}
+            {step === 5 && (
+              <div key="step-5" className="space-y-4 animate-terra-fade-in motion-reduce:animate-none">
                 <div className="relative rounded-2xl overflow-hidden border border-[#DEDCCF] dark:border-[#24352B] h-60 sm:h-64 shadow-md bg-[#132018]">
                   <img
                     src={welcomeBgImg}
@@ -1067,6 +1103,12 @@ export function OnboardingFlow({
                     {isLocationPermitted
                       ? ' · GPS & local weather locked in'
                       : ''}
+                    {calorieGoalMode
+                      ? ` · Calorie focus: ${
+                          CALORIE_GOAL_OPTIONS.find((o) => o.id === calorieGoalMode)
+                            ?.title ?? calorieGoalMode
+                        }`
+                      : ''}
                     {previewBmi !== null ? ` · BMI ${previewBmi.toFixed(1)} ready.` : '.'}
                   </p>
                   {needsEmailVerification && (
@@ -1095,10 +1137,10 @@ export function OnboardingFlow({
             <div />
           )}
 
-          {step < 4 ? (
+          {step < TOTAL_ONBOARDING_STEPS ? (
             <button
               type="button"
-              onClick={() => setStep((s) => Math.min(4, s + 1))}
+              onClick={() => setStep((s) => Math.min(TOTAL_ONBOARDING_STEPS, s + 1))}
               className="min-h-[44px] px-5 py-2.5 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs sm:text-sm font-semibold inline-flex items-center gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
             >
               <span>Next</span>

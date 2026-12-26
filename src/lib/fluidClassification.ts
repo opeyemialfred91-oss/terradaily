@@ -1,5 +1,6 @@
-import { WaterLog } from '../types/telemetry';
+import { MedicalRecord, WaterLog } from '../types/telemetry';
 import { getAgeAudienceTier, getAgeSimpleHydrationEmptyNote } from './ageTone';
+import { computeMedicalFluidModifiers } from './medicalRecords';
 
 export type FluidCategoryId =
   | 'plain_water'
@@ -714,6 +715,7 @@ export function summarizeDailyHydrationHomeostasis(params: {
   weather?: HydrationEnvironmentInputs | null;
   currentHour?: number;
   age?: number;
+  medicalRecord?: MedicalRecord | null;
 }): DailyHydrationHomeostasisSummary {
   const {
     logs,
@@ -724,8 +726,10 @@ export function summarizeDailyHydrationHomeostasis(params: {
     weather = null,
     currentHour = new Date().getHours(),
     age,
+    medicalRecord = null,
   } = params;
   const audienceTier = getAgeAudienceTier(age);
+  const medicalModifiers = computeMedicalFluidModifiers(medicalRecord);
 
   const sorted = [...logs].sort((a, b) =>
     a.timeHHMM.localeCompare(b.timeHHMM)
@@ -817,7 +821,13 @@ export function summarizeDailyHydrationHomeostasis(params: {
     workoutCaloriesBurnt,
     weather,
   });
-  const safeGoal = Math.min(5200, Math.max(500, baseGoal + Math.max(0, demandDeltaMl)));
+  const uncappedGoal = Math.min(5200, Math.max(500, baseGoal + Math.max(0, demandDeltaMl)));
+  const hasStrictMedicalCap = medicalModifiers.dailyFluidCeilingMl !== null;
+  const safeGoal = hasStrictMedicalCap
+    ? Math.min(uncappedGoal, medicalModifiers.dailyFluidCeilingMl!)
+    : medicalModifiers.hasFluidCaution
+    ? Math.min(uncappedGoal, Math.max(1500, baseGoal))
+    : uncappedGoal;
   const thermalC =
     weather && Number.isFinite(weather.temperatureC)
       ? Math.max(
@@ -831,19 +841,42 @@ export function summarizeDailyHydrationHomeostasis(params: {
   const riskReasons: string[] = [];
   let severityScore = 0;
 
-  if (estimatedFluidSugarG >= 45) {
+  if (
+    medicalModifiers.dailyFluidCeilingMl !== null &&
+    totalRawMl > medicalModifiers.dailyFluidCeilingMl
+  ) {
+    severityScore += 2;
+    riskReasons.push(
+      `Your logged fluids (${totalRawL.toFixed(2)} L) are above your saved clinician daily limit of ${(medicalModifiers.dailyFluidCeilingMl / 1000).toFixed(2)} L—pause extra drinks and follow your care plan.`
+    );
+  } else if (
+    medicalModifiers.hasFluidCaution &&
+    medicalModifiers.dailyFluidCeilingMl === null &&
+    totalRawMl >= 2600
+  ) {
+    severityScore += 1;
+    riskReasons.push(
+      'You have logged higher fluid volume today with fluid-retention caution enabled—pace sips carefully and check with your clinician on your daily target.'
+    );
+  }
+
+  const sugarHighThreshold = medicalModifiers.sugarLoadMultiplier >= 1.2 ? 30 : 45;
+  const sugarWatchThreshold = medicalModifiers.sugarLoadMultiplier >= 1.2 ? 18 : 25;
+  if (estimatedFluidSugarG >= sugarHighThreshold) {
     severityScore += 2;
     riskReasons.push(
       audienceTier === 'child'
         ? 'You have had quite a few sweet drinks today—try switching to plain water so your body stays happy and refreshed.'
+        : medicalModifiers.sugarLoadMultiplier >= 1.2
+        ? 'Liquid sugar is elevated relative to your saved glycemic sensitivity—prefer plain unsweetened water over sweet drinks.'
         : 'You have had plenty of sweet drinks today—switching to plain water for your next glass will help avoid an energy crash.'
     );
-  } else if (estimatedFluidSugarG >= 25) {
+  } else if (estimatedFluidSugarG >= sugarWatchThreshold) {
     severityScore += 1;
     riskReasons.push(
       audienceTier === 'child'
         ? 'Try having plain water next instead of sweet juice or soda so your energy stays steady.'
-        : 'Balancing sweet drinks with a glass of plain water keeps your thirst and energy steadier.'
+        : 'Balancing sweet drinks with plain water keeps your thirst and energy steadier.'
     );
   }
 
@@ -851,25 +884,33 @@ export function summarizeDailyHydrationHomeostasis(params: {
     severityScore += isWarmWeather ? 3 : 2;
     riskReasons.push(
       isWarmWeather
-        ? 'Warm weather plus alcohol drains body fluids rapidly—drink a tall glass or two of plain water or electrolytes alongside it.'
-        : 'Alcohol makes your body lose water quickly—please drink a tall glass or two of plain water alongside it.'
+        ? 'Warm weather plus alcohol drains body fluids rapidly—choose plain water or check your fluid plan.'
+        : medicalModifiers.alcoholClearanceFactor < 0.85
+        ? 'Based on your saved filtration/liver settings, alcohol clears more slowly—pause alcohol and stick to calm plain water.'
+        : 'Alcohol makes your body lose water quickly—please follow with plain water.'
     );
   } else if (alcoholMl > 0 && totalAlcoholGrams > 0) {
     severityScore += 1;
     riskReasons.push(
-      'Remember to follow each alcoholic drink with plain water so you do not wake up dehydrated.'
+      'Remember to follow alcoholic drinks with plain water within your safe daily fluid limit.'
     );
   }
 
-  if (totalCaffeineMg >= 350 || (caffeineMl >= 600 && pureAndCleanMl < caffeineMl)) {
+  const caffeineHighThreshold = medicalModifiers.caffeineClearanceFactor < 0.8 ? 220 : 350;
+  if (totalCaffeineMg >= caffeineHighThreshold || (caffeineMl >= 600 && pureAndCleanMl < caffeineMl)) {
     severityScore += 1;
     riskReasons.push(
-      'You have had a fair amount of coffee or caffeine today—a glass of plain water next will help keep you comfortable.'
+      medicalModifiers.caffeineClearanceFactor < 0.8
+        ? 'Caffeine clears more slowly with your saved medical profile—switch to plain water or caffeine-free drinks.'
+        : 'You have had a fair amount of coffee or caffeine today—a glass of plain water next will help keep you comfortable.'
     );
   }
 
   const activityLoad = totalSteps >= 4000 || workoutCaloriesBurnt >= 200;
-  if (totalRawMl === 0 && currentHour >= 11) {
+  const nearMedicalCeiling =
+    medicalModifiers.dailyFluidCeilingMl !== null &&
+    totalRawMl >= medicalModifiers.dailyFluidCeilingMl * 0.85;
+  if (!hasStrictMedicalCap && totalRawMl === 0 && currentHour >= 11) {
     severityScore += activityLoad || isWarmWeather ? 2 : 1;
     riskReasons.push(
       audienceTier === 'child'
@@ -881,10 +922,12 @@ export function summarizeDailyHydrationHomeostasis(params: {
         : 'You have not logged any fluids yet today—grab a glass of water so your body stays ahead of thirst.'
     );
   } else if (
-    (currentHour >= 15 &&
+    !nearMedicalCeiling &&
+    !hasStrictMedicalCap &&
+    ((currentHour >= 15 &&
       netEffectiveHydrationMl < safeGoal * 0.45 &&
       (activityLoad || totalRawMl > 0)) ||
-    (isWarmWeather && activityLoad && netEffectiveHydrationMl < safeGoal * 0.55)
+      (isWarmWeather && activityLoad && netEffectiveHydrationMl < safeGoal * 0.55))
   ) {
     severityScore += 2;
     riskReasons.push(
@@ -894,14 +937,18 @@ export function summarizeDailyHydrationHomeostasis(params: {
         ? 'Warm weather and your movement today are using extra fluids—sip a glass or two of water or electrolytes soon.'
         : 'You are running a little low on fluids this afternoon—sipping a glass or two of water soon will help you feel refreshed.'
     );
-  } else if (longestDryGapMin >= 300) {
+  } else if (!nearMedicalCeiling && longestDryGapMin >= 300) {
     severityScore += 1;
     riskReasons.push(
       'It has been a while between drinks today—smaller sips every hour or two feel much better on your body than catching up all at once.'
     );
   }
 
-  if (totalRawMl > 4500 && netEffectiveHydrationMl > Math.max(4500, safeGoal + 900)) {
+  if (
+    !hasStrictMedicalCap &&
+    totalRawMl > 4500 &&
+    netEffectiveHydrationMl > Math.max(4500, safeGoal + 900)
+  ) {
     severityScore += 1;
     riskReasons.push(
       'You have had a lot of fluid today—slow down a little and listen to your thirst so your body stays comfortable.'
@@ -981,6 +1028,7 @@ export function computeBmiWhrFluidTargetBand(params: {
   totalSteps?: number;
   workoutCaloriesBurnt?: number;
   weather?: HydrationEnvironmentInputs | null;
+  medicalRecord?: MedicalRecord | null;
 }): BmiWhrFluidBand {
   const {
     totalRawL,
@@ -994,7 +1042,10 @@ export function computeBmiWhrFluidTargetBand(params: {
     totalSteps = 0,
     workoutCaloriesBurnt = 0,
     weather = null,
+    medicalRecord = null,
   } = params;
+
+  const medicalModifiers = computeMedicalFluidModifiers(medicalRecord);
 
   const bmi =
     weightKg > 0 && heightCm > 0 ? weightKg / ((heightCm / 100) * (heightCm / 100)) : 0;
@@ -1014,24 +1065,37 @@ export function computeBmiWhrFluidTargetBand(params: {
     baseMidL += 0.12;
   }
 
-  const envActivityDeltaL =
-    computeAdjustedFluidDemandDeltaMl({
-      bmrKcal,
-      totalSteps,
-      workoutCaloriesBurnt,
-      weather,
-    }) / 1000;
+  const envActivityDeltaL = medicalModifiers.hasFluidCaution
+    ? 0
+    : computeAdjustedFluidDemandDeltaMl({
+        bmrKcal,
+        totalSteps,
+        workoutCaloriesBurnt,
+        weather,
+      }) / 1000;
   baseMidL += envActivityDeltaL;
 
   const clampedMid = Math.min(4.4, Math.max(2.05, baseMidL));
-  const minL = Math.max(1.7, Math.round((clampedMid - 0.35) * 20) / 20);
-  const maxL = Math.min(4.95, Math.round((clampedMid + 0.45) * 20) / 20);
+  let minL = Math.max(1.7, Math.round((clampedMid - 0.35) * 20) / 20);
+  let maxL = Math.min(4.95, Math.round((clampedMid + 0.45) * 20) / 20);
+
+  if (medicalModifiers.dailyFluidCeilingMl !== null) {
+    const capL = Math.round((medicalModifiers.dailyFluidCeilingMl / 1000) * 100) / 100;
+    maxL = capL;
+    minL = Math.max(0.4, Math.round(Math.min(minL, Math.max(0.4, capL * 0.72)) * 20) / 20);
+  } else if (medicalModifiers.hasFluidCaution) {
+    maxL = Math.min(maxL, 2.2);
+    minL = Math.min(minL, 1.5);
+  }
+
   const scaleMaxL = Math.round((maxL + 0.9) * 10) / 10;
 
   const evaluatedHydrationL =
-    typeof netEffectiveHydrationL === 'number' &&
-    Number.isFinite(netEffectiveHydrationL) &&
-    totalRawL > 0
+    medicalModifiers.dailyFluidCeilingMl !== null
+      ? Math.max(0, totalRawL)
+      : typeof netEffectiveHydrationL === 'number' &&
+        Number.isFinite(netEffectiveHydrationL) &&
+        totalRawL > 0
       ? Math.max(0, netEffectiveHydrationL)
       : totalRawL;
 
@@ -1046,7 +1110,11 @@ export function computeBmiWhrFluidTargetBand(params: {
     status === 'too_small'
       ? 'Too small'
       : status === 'too_much'
-      ? 'Too much'
+      ? medicalModifiers.dailyFluidCeilingMl !== null
+        ? 'Above doctor limit'
+        : 'Too much'
+      : medicalModifiers.dailyFluidCeilingMl !== null
+      ? 'Within limit'
       : 'Optimal range';
 
   return { minL, maxL, scaleMaxL, status, statusLabel };

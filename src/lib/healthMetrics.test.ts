@@ -3,7 +3,9 @@ import test from 'node:test';
 import {
   filterBannerEligibleRiskFlags,
   formatProactiveAlertSignature,
+  pruneExpiredNotifications,
   reconcileProactiveHealthAlerts,
+  SAGE_ANNOUNCEMENT_TTL_MS,
 } from './healthMetrics';
 
 const DEFICIT_FLAG =
@@ -184,4 +186,26 @@ test('excludes meal, calorie, and hydration flags from the large notification ba
   ]);
 
   assert.deepEqual(filtered, [heartFlag, screenFlag]);
+});
+
+test('prunes expired 5-minute Sage announcements while keeping active alarms and unexpired notices', () => {
+  assert.equal(SAGE_ANNOUNCEMENT_TTL_MS, 5 * 60 * 1000);
+  const startMs = 1_700_000_000_000;
+  const items = [
+    { id: 'sage_health_1', autoDismissAtMs: startMs + SAGE_ANNOUNCEMENT_TTL_MS },
+    { id: 'sage_goal_2', autoDismissAtMs: startMs + SAGE_ANNOUNCEMENT_TTL_MS + 60_000 },
+    { id: 'alarm_1' },
+  ];
+
+  const atFourMinutes = pruneExpiredNotifications(items, startMs + 4 * 60 * 1000);
+  assert.deepEqual(
+    atFourMinutes.map((i) => i.id),
+    ['sage_health_1', 'sage_goal_2', 'alarm_1']
+  );
+
+  const atFiveMinutes = pruneExpiredNotifications(items, startMs + SAGE_ANNOUNCEMENT_TTL_MS);
+  assert.deepEqual(
+    atFiveMinutes.map((i) => i.id),
+    ['sage_goal_2', 'alarm_1']
+  );
 });

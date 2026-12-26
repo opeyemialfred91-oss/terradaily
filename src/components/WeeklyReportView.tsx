@@ -74,8 +74,10 @@ export function WeeklyReportView({
   sleepLogs = [],
   longitudinalSummary,
 }: WeeklyReportViewProps) {
+  const uniqueDateKeys = useMemo(() => Array.from(new Set(dateKeys)), [dateKeys]);
+
   const weeklyData = useMemo(() => {
-    const days = dateKeys.map((dk) => snapshots[dk]).filter(Boolean);
+    const days = uniqueDateKeys.map((dk) => snapshots[dk]).filter(Boolean);
     const totalSteps = days.reduce((s, d) => s + d.totalSteps, 0);
     const totalDistanceKm = days.reduce((s, d) => s + d.distanceKm, 0);
     const totalCalories = days.reduce((s, d) => s + d.caloriesKcal, 0);
@@ -124,7 +126,7 @@ export function WeeklyReportView({
       }
     >();
 
-    for (const dk of dateKeys) {
+    for (const dk of uniqueDateKeys) {
       const list = appUsagesByDate[dk] ?? [];
       for (const app of list) {
         const cur = appTotals.get(app.appId) ?? {
@@ -168,7 +170,7 @@ export function WeeklyReportView({
       topAppsByTime: sortedByTime.slice(0, 5),
       topAppByData: sortedByData[0] ?? null,
     };
-  }, [dateKeys, snapshots, appUsagesByDate, settings.dailyStepGoal]);
+  }, [uniqueDateKeys, snapshots, appUsagesByDate, settings.dailyStepGoal]);
 
   const maxDailySteps = Math.max(
     settings.dailyStepGoal,
@@ -216,7 +218,7 @@ export function WeeklyReportView({
     const sleep7 = longitudinalSummary?.sleep?.windows.d7;
     const recoveryStatus = longitudinalSummary?.recovery?.status ?? 'insufficient_data';
 
-    return dateKeys.map((dk) => {
+    return uniqueDateKeys.map((dk) => {
       const sLogs = validSleepByDate.get(dk) ?? [];
       const overnight = sLogs.filter((l) => !l.isNap);
       const naps = sLogs.filter((l) => l.isNap);
@@ -268,7 +270,7 @@ export function WeeklyReportView({
         recoveryStatus,
       };
     });
-  }, [dateKeys, sleepLogs, calorieLogs, waterLogs, longitudinalSummary]);
+  }, [uniqueDateKeys, sleepLogs, calorieLogs, waterLogs, longitudinalSummary]);
 
   const lifestyleByDate = useMemo(
     () => new Map(dailyLifestyle.map((row) => [row.dateKey, row])),

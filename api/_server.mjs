@@ -1992,7 +1992,8 @@ function buildTelemetrySlice(telemetry, section) {
         restingHeartRate: telemetry.restingHeartRate,
         liveHeartRate: telemetry.liveHeartRate,
         flaggedMetrics: telemetry.flaggedMetrics,
-        measurementHistory: telemetry.measurementHistory ?? []
+        measurementHistory: telemetry.measurementHistory ?? [],
+        medicalContext: telemetry.medicalContext ?? null
       };
     case "nutrition_calories_hydration":
       return {
@@ -2001,9 +2002,11 @@ function buildTelemetrySlice(telemetry, section) {
         workoutCaloriesBurnt: telemetry.workoutCaloriesBurnt,
         totalCaloriesBurnt: telemetry.totalCaloriesBurnt,
         netCalories: telemetry.netCalories,
+        calorieGoalMode: telemetry.calorieGoalMode ?? "",
         waterIntakeMl: telemetry.waterIntakeMl ?? 0,
         dailyWaterGoalMl: telemetry.dailyWaterGoalMl ?? 2500,
         hydrationBreakdown: telemetry.hydrationBreakdown ?? null,
+        medicalContext: telemetry.medicalContext ?? null,
         mealLogs: telemetry.mealLogs ?? [],
         workoutLogs: telemetry.workoutLogs ?? [],
         recentCalorieHistory: telemetry.recentCalorieHistory ?? []
@@ -2219,7 +2222,7 @@ function formatTelemetrySummary(t) {
       2
     )} (${t.whrRisk}), Weight ${t.weightKg} kg, Height ${t.heightCm} cm, Waist ${t.waistCm} cm, Hip ${t.hipCm} cm, Age ${t.age}, Sex ${t.sex}, Resting BMR ${t.bmrKcal} kcal/day.`,
     `12-Month Measurement History: ${measurementHistoryText}`,
-    `Calorie Balance: Intake ${t.caloriesTaken} kcal, Step Burn ${t.stepCaloriesBurnt} kcal, Workout Burn ${t.workoutCaloriesBurnt} kcal, Total Burnt (with BMR) ${t.totalCaloriesBurnt} kcal, Net Balance ${t.netCalories} kcal.`,
+    `Calorie Balance: Intake ${t.caloriesTaken} kcal, Step Burn ${t.stepCaloriesBurnt} kcal, Workout Burn ${t.workoutCaloriesBurnt} kcal, Total Burnt (with BMR) ${t.totalCaloriesBurnt} kcal, Net Balance ${t.netCalories} kcal${t.calorieGoalMode ? `, Target Focus: ${t.calorieGoalMode === "reduce" ? "Reduce daily net surplus" : t.calorieGoalMode === "increase" ? "Increase daily net surplus" : "Maintain current balance"}` : ""}.`,
     `Foods & Portions Eaten Today: ${mealsList}.`,
     `Workouts Logged Today: ${workoutsList}.`,
     `Multi-Day Calorie History: ${calorieTrend}.`,
@@ -2244,6 +2247,9 @@ function formatTelemetrySummary(t) {
     cloudText,
     prevAdviceText,
     `Automated Pre-Flags: ${t.flaggedMetrics.length > 0 ? t.flaggedMetrics.join("; ") : "None detected"}.`,
+    t.medicalContext ? `User-Entered Medical Records (respect strictly \u2014 NEVER override clinician limits): ${t.medicalContext.effectiveEgfrMlMin > 0 ? `eGFR ${t.medicalContext.effectiveEgfrMlMin} mL/min/1.73m\xB2 (${Math.round(
+      t.medicalContext.renalClearanceFactor * 100
+    )}% filtration pace)` : ""}${t.medicalContext.fluidRestrictionMl > 0 ? ` | Clinician Daily Fluid Limit: ${t.medicalContext.fluidRestrictionMl} ml` : ""}${t.medicalContext.heartConditionFluidCaution ? " | Heart/fluid-overload caution enabled" : ""}${t.medicalContext.liverStatus && t.medicalContext.liverStatus !== "normal" ? ` | Liver status: ${t.medicalContext.liverStatus}` : ""}${t.medicalContext.glycemicStatus && t.medicalContext.glycemicStatus !== "normal" ? ` | Glycemic profile: ${t.medicalContext.glycemicStatus}` : ""}${t.medicalContext.hba1cPct > 0 ? ` (HbA1c ${t.medicalContext.hba1cPct}%)` : ""}${t.medicalContext.conditionsSummary ? ` | Conditions: ${t.medicalContext.conditionsSummary}` : ""}${t.medicalContext.medicationsSummary ? ` | Medications: ${t.medicalContext.medicationsSummary}` : ""}${t.medicalContext.clinicalNotes ? ` | Notes: ${t.medicalContext.clinicalNotes}` : ""}` : "",
     t.clientLocalTime ? `User Local Clock Time: ${t.clientLocalTime}` : "",
     formatLongitudinalSummaryText(t.longitudinalSummary),
     Array.isArray(t.silentMealTimingNotes) && t.silentMealTimingNotes.length > 0 ? `SILENT TIMING CONTEXT (internal \u2014 do NOT reveal raw system log syntax): ${t.silentMealTimingNotes.join(" | ")}` : ""
@@ -3059,6 +3065,7 @@ function sanitizeTelemetryPayload(raw) {
     workoutCaloriesBurnt: Math.round(clampNum(r.workoutCaloriesBurnt, 0, 25e3, 0)),
     totalCaloriesBurnt: Math.round(clampNum(r.totalCaloriesBurnt, 0, 5e4, 0)),
     netCalories: Math.round(clampNum(r.netCalories, -5e4, 5e4, 0)),
+    calorieGoalMode: r.calorieGoalMode === "maintain" || r.calorieGoalMode === "reduce" || r.calorieGoalMode === "increase" ? r.calorieGoalMode : "",
     totalSteps: Math.round(clampNum(r.totalSteps, 0, 25e4, 0)),
     dailyStepGoal: Math.round(clampNum(r.dailyStepGoal, 1e3, 1e5, 1e4)),
     waterIntakeMl: Math.round(clampNum(r.waterIntakeMl, 0, 2e4, 0)),
@@ -3099,7 +3106,30 @@ function sanitizeTelemetryPayload(raw) {
     clientLocalTime: cleanStr3(r.clientLocalTime, 32, ""),
     silentMealTimingNotes,
     ...sleepSummary ? { sleepSummary } : {},
-    longitudinalSummary: sanitizeLongitudinalSummary(r.longitudinalSummary)
+    longitudinalSummary: sanitizeLongitudinalSummary(r.longitudinalSummary),
+    ...r.medicalContext && typeof r.medicalContext === "object" && !Array.isArray(r.medicalContext) ? (() => {
+      const mc = r.medicalContext;
+      return {
+        medicalContext: {
+          egfrMlMin: Math.round(clampNum(mc.egfrMlMin, 0, 180, 0)),
+          effectiveEgfrMlMin: Math.round(clampNum(mc.effectiveEgfrMlMin, 0, 180, 0)),
+          kidneyStage: cleanStr3(mc.kidneyStage, 24, ""),
+          liverStatus: cleanStr3(mc.liverStatus, 24, ""),
+          glycemicStatus: cleanStr3(mc.glycemicStatus, 24, ""),
+          hba1cPct: Math.round(clampNum(mc.hba1cPct, 0, 18, 0) * 10) / 10,
+          fluidRestrictionMl: Math.round(clampNum(mc.fluidRestrictionMl, 0, 4e3, 0)),
+          heartConditionFluidCaution: Boolean(mc.heartConditionFluidCaution),
+          renalClearanceFactor: Math.round(clampNum(mc.renalClearanceFactor, 0.35, 1, 1) * 1e3) / 1e3,
+          alcoholClearanceFactor: Math.round(clampNum(mc.alcoholClearanceFactor, 0.35, 1, 1) * 1e3) / 1e3,
+          caffeineClearanceFactor: Math.round(clampNum(mc.caffeineClearanceFactor, 0.4, 1, 1) * 1e3) / 1e3,
+          sugarLoadMultiplier: Math.round(clampNum(mc.sugarLoadMultiplier, 1, 1.65, 1) * 1e3) / 1e3,
+          conditionsSummary: cleanStr3(mc.conditionsSummary, 160, ""),
+          medicationsSummary: cleanStr3(mc.medicationsSummary, 160, ""),
+          clinicalNotes: cleanStr3(mc.clinicalNotes, 240, ""),
+          lastLabDate: cleanStr3(mc.lastLabDate, 10, "")
+        }
+      };
+    })() : {}
   };
 }
 function createRequireVerifiedFirebaseAuth(overrides) {

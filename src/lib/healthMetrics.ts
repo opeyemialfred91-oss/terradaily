@@ -10,12 +10,18 @@ import { buildLongitudinalLifestyleSummary } from './longitudinalProfile';
 import { validateCalorieLogNutrition } from './foodNutritionUtils';
 import { computeSleepEfficiencyPct, validateSleepLog } from './sleepUtils';
 import {
+  computeMedicalFluidModifiers,
+  hasMedicalRecordData,
+  sanitizeMedicalRecordFields,
+} from './medicalRecords';
+import {
   AppDailyUsage,
   CalorieLog,
   DailySnapshot,
   HealthAdvisorTelemetry,
   LongTermGoal,
   MeasurementLog,
+  MedicalRecord,
   PlannerTask,
   SavedSageReport,
   SensorLiveMetrics,
@@ -157,6 +163,7 @@ export function computeHealthAdvisorTelemetry(params: {
   syncStatus?: SyncStatusState;
   isSignedIn?: boolean;
   isEmailVerified?: boolean;
+  medicalRecord?: MedicalRecord | null;
 }): HealthAdvisorTelemetry {
   const {
     preferredName,
@@ -180,6 +187,7 @@ export function computeHealthAdvisorTelemetry(params: {
     syncStatus,
     isSignedIn = false,
     isEmailVerified = false,
+    medicalRecord = null,
   } = params;
 
   const hasBodyBmiInputs = profile.weightKg > 0 && profile.heightCm > 0;
@@ -244,17 +252,24 @@ export function computeHealthAdvisorTelemetry(params: {
     .filter((w) => w.dateKey === snapshot.dateKey)
     .sort((a, b) => a.timeHHMM.localeCompare(b.timeHHMM));
   const waterIntakeMl = dayWaterLogs.reduce((sum, w) => sum + w.amountMl, 0);
+  const medicalModifiers = computeMedicalFluidModifiers(medicalRecord);
   const baseWaterGoalMl = settings.dailyWaterGoalMl || 2500;
-  const adaptiveFluidDeltaMl = computeAdjustedFluidDemandDeltaMl({
-    bmrKcal,
-    totalSteps: snapshot.totalSteps,
-    workoutCaloriesBurnt,
-    weather,
-  });
-  const dailyWaterGoalMl = Math.min(
+  const adaptiveFluidDeltaMl = medicalModifiers.hasFluidCaution
+    ? 0
+    : computeAdjustedFluidDemandDeltaMl({
+        bmrKcal,
+        totalSteps: snapshot.totalSteps,
+        workoutCaloriesBurnt,
+        weather,
+      });
+  const uncappedWaterGoalMl = Math.min(
     5200,
     Math.max(500, baseWaterGoalMl + Math.max(0, adaptiveFluidDeltaMl))
   );
+  const dailyWaterGoalMl =
+    medicalModifiers.dailyFluidCeilingMl !== null
+      ? Math.min(uncappedWaterGoalMl, medicalModifiers.dailyFluidCeilingMl)
+      : uncappedWaterGoalMl;
   const hydrationSummary = summarizeDailyHydrationHomeostasis({
     logs: dayWaterLogs,
     dailyGoalMl: baseWaterGoalMl,
@@ -263,6 +278,7 @@ export function computeHealthAdvisorTelemetry(params: {
     bmrKcal,
     weather,
     age: profile.age,
+    medicalRecord,
   });
   const adaptiveFluidBand = computeBmiWhrFluidTargetBand({
     totalRawL: hydrationSummary.totalRawL,
@@ -276,6 +292,7 @@ export function computeHealthAdvisorTelemetry(params: {
     totalSteps: snapshot.totalSteps,
     workoutCaloriesBurnt,
     weather,
+    medicalRecord,
   });
   const hydrationBreakdown: HealthAdvisorTelemetry['hydrationBreakdown'] = {
     totalRawL: hydrationSummary.totalRawL,
@@ -359,8 +376,23 @@ export function computeHealthAdvisorTelemetry(params: {
     flaggedMetrics.push('Waist balance could use gentle attention');
   }
 
+  const calorieGoalMode = settings.calorieGoalMode ?? '';
   if (caloriesTaken > 0 && caloriesTaken < 1100) {
     flaggedMetrics.push('Very light food intake logged today');
+  } else if (calorieGoalMode === 'reduce') {
+    if (caloriesTaken > 0 && netCalories > 150) {
+      flaggedMetrics.push('Above your reduce-surplus calorie target today');
+    } else if (caloriesTaken > 0 && netCalories < -1100) {
+      flaggedMetrics.push('Big energy gap — keep your deficit gentle and steady');
+    }
+  } else if (calorieGoalMode === 'increase') {
+    if (caloriesTaken > 0 && netCalories > 900) {
+      flaggedMetrics.push('Very high calorie surplus today — aim for a steady gain pace');
+    } else if (caloriesTaken > 0 && netCalories < -1100) {
+      flaggedMetrics.push('Big energy gap — your body needs extra fuel for your surplus goal');
+    } else if (caloriesTaken > 0 && netCalories < 0) {
+      flaggedMetrics.push('Below your daily calorie surplus target — add a nourishing snack or meal');
+    }
   } else if (caloriesTaken > 0 && caloriesTaken > totalCaloriesBurnt + 750) {
     flaggedMetrics.push('Much heavier meals than movement today');
   } else if (caloriesTaken > 0 && netCalories < -1100) {
@@ -389,11 +421,20 @@ export function computeHealthAdvisorTelemetry(params: {
 
   const currentHour = new Date().getHours();
   const isWarmAmbient = metabolic.thermalC !== null && metabolic.thermalC >= 27;
+  const hasStrictCap = medicalModifiers.dailyFluidCeilingMl !== null;
   const effectiveTargetMl = Math.max(
     dailyWaterGoalMl,
     Math.round(adaptiveFluidBand.minL * 1000)
   );
   if (
+    medicalModifiers.dailyFluidCeilingMl !== null &&
+    hydrationSummary.totalRawMl > medicalModifiers.dailyFluidCeilingMl
+  ) {
+    flaggedMetrics.push(
+      `Fluid intake (${hydrationSummary.totalRawL.toFixed(2)} L) exceeds your saved clinician limit (${(medicalModifiers.dailyFluidCeilingMl / 1000).toFixed(2)} L)`
+    );
+  } else if (
+    !hasStrictCap &&
     isWarmAmbient &&
     (snapshot.totalSteps >= 4500 || workoutCaloriesBurnt >= 180) &&
     hydrationSummary.netEffectiveHydrationMl < effectiveTargetMl * 0.55
@@ -402,6 +443,7 @@ export function computeHealthAdvisorTelemetry(params: {
       'Warm weather and activity today are raising fluid needs — add plain water or electrolytes'
     );
   } else if (
+    !hasStrictCap &&
     currentHour >= 15 &&
     hydrationSummary.netEffectiveHydrationMl < dailyWaterGoalMl * 0.45 &&
     (snapshot.totalSteps >= 2500 || workoutCaloriesBurnt > 0 || waterIntakeMl > 0)
@@ -425,7 +467,7 @@ export function computeHealthAdvisorTelemetry(params: {
       'Large energy deficit paired with heat or low hydration — refuel with food and water'
     );
   }
-  if (hydrationSummary.estimatedFluidSugarG >= 45) {
+  if (hydrationSummary.estimatedFluidSugarG >= (medicalModifiers.sugarLoadMultiplier >= 1.2 ? 30 : 45)) {
     flaggedMetrics.push('Several sugary drinks today — water would help');
   }
   if (
@@ -434,7 +476,7 @@ export function computeHealthAdvisorTelemetry(params: {
   ) {
     flaggedMetrics.push('Alcohol without extra water can dry your body out');
   }
-  if (hydrationSummary.totalCaffeineMg >= 350) {
+  if (hydrationSummary.totalCaffeineMg >= (medicalModifiers.caffeineClearanceFactor < 0.8 ? 220 : 350)) {
     flaggedMetrics.push('A high amount of caffeine today — pair with water');
   }
 
@@ -721,6 +763,7 @@ export function computeHealthAdvisorTelemetry(params: {
     workoutCaloriesBurnt,
     totalCaloriesBurnt,
     netCalories,
+    calorieGoalMode,
     totalSteps: snapshot.totalSteps,
     dailyStepGoal: settings.dailyStepGoal,
     waterIntakeMl,
@@ -784,6 +827,30 @@ export function computeHealthAdvisorTelemetry(params: {
       minute: '2-digit',
       hour12: true,
     }),
+    medicalContext:
+      medicalRecord && hasMedicalRecordData(medicalRecord)
+        ? (() => {
+            const cleanMed = sanitizeMedicalRecordFields(medicalRecord, medicalRecord.ownerId);
+            return {
+              egfrMlMin: cleanMed.egfrMlMin,
+              effectiveEgfrMlMin: medicalModifiers.effectiveEgfrMlMin,
+              kidneyStage: cleanMed.kidneyStage,
+              liverStatus: cleanMed.liverStatus,
+              glycemicStatus: cleanMed.glycemicStatus,
+              hba1cPct: cleanMed.hba1cPct,
+              fluidRestrictionMl: cleanMed.fluidRestrictionMl,
+              heartConditionFluidCaution: cleanMed.heartConditionFluidCaution,
+              renalClearanceFactor: medicalModifiers.renalClearanceFactor,
+              alcoholClearanceFactor: medicalModifiers.alcoholClearanceFactor,
+              caffeineClearanceFactor: medicalModifiers.caffeineClearanceFactor,
+              sugarLoadMultiplier: medicalModifiers.sugarLoadMultiplier,
+              conditionsSummary: cleanMed.conditionsSummary,
+              medicationsSummary: cleanMed.medicationsSummary,
+              clinicalNotes: cleanMed.clinicalNotes,
+              lastLabDate: cleanMed.lastLabDate,
+            };
+          })()
+        : undefined,
     silentMealTimingNotes: getSilentMealTimingNotes(snapshot.dateKey),
     ...(sleepSummary ? { sleepSummary } : {}),
     longitudinalSummary,
@@ -982,5 +1049,17 @@ export function isTickerCoveredHealthFlag(flag: string): boolean {
 export function filterBannerEligibleRiskFlags(flags: string[]): string[] {
   return flags.filter((flag) => !isTickerCoveredHealthFlag(flag));
 }
+
+export const SAGE_ANNOUNCEMENT_TTL_MS = 5 * 60 * 1000;
+
+export function pruneExpiredNotifications<T extends { autoDismissAtMs?: number }>(
+  items: T[],
+  nowMs = Date.now()
+): T[] {
+  return items.filter(
+    (item) => typeof item.autoDismissAtMs !== 'number' || item.autoDismissAtMs > nowMs
+  );
+}
+
 
 

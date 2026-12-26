@@ -3,13 +3,21 @@ import { ArrowUpRight, Droplets, Plus, X } from 'lucide-react';
 import { formatDateShort } from '../lib/formatters';
 import { buildStatusTickerQueue, StatusTickerTarget } from '../lib/statusTicker';
 import { TOOL_IMAGES } from '../lib/toolImages';
-import { CalorieLog, NavTab, WeatherForecast } from '../types/telemetry';
+import {
+  CalorieGoalMode,
+  CalorieLog,
+  NavTab,
+  WeatherForecast,
+} from '../types/telemetry';
 import {
   CalorieEnergyVessel,
   formatNetCaloriesValue,
   resolveCalorieEnergyState,
 } from './CalorieEnergyVessel';
-import { HydrationVessel } from './HydrationVessel';
+import {
+  HydrationFluidComposition,
+  HydrationVessel,
+} from './HydrationVessel';
 
 export interface ToolDirectoryEntry {
   id: Exclude<NavTab, 'home'>;
@@ -125,11 +133,13 @@ interface HomeHubViewProps {
   hydrationRangeMinL?: number;
   hydrationRangeMaxL?: number;
   effectiveHydrationL?: number;
+  fluidComposition?: HydrationFluidComposition | null;
   profileGender?: string | null;
   hasBodyMeasurements?: boolean;
   caloriesLoggedKcal: number;
   caloriesBurntKcal: number;
   bmrKcal?: number;
+  calorieGoalMode?: CalorieGoalMode;
   mealLogCount: number;
   recentMeals?: CalorieLog[];
   steps?: number;
@@ -158,11 +168,13 @@ export function HomeHubView({
   hydrationRangeMinL,
   hydrationRangeMaxL,
   effectiveHydrationL,
+  fluidComposition = null,
   profileGender,
   hasBodyMeasurements = true,
   caloriesLoggedKcal,
   caloriesBurntKcal,
   bmrKcal = 0,
+  calorieGoalMode = '',
   mealLogCount,
   recentMeals = [],
   steps = 0,
@@ -181,6 +193,8 @@ export function HomeHubView({
   const quickWaterSeqRef = useRef(0);
   const [weatherDismissed, setWeatherDismissed] = useState(false);
   const [tickerIndex, setTickerIndex] = useState(0);
+  const [tickerFading, setTickerFading] = useState(false);
+  const tickerSwapTimerRef = useRef<number | null>(null);
   const [mealPhotoFailed, setMealPhotoFailed] = useState(false);
 
   useEffect(() => {
@@ -254,7 +268,8 @@ export function HomeHubView({
   const netCaloriesDisplay = formatNetCaloriesValue(netCaloriesKcal);
   const calorieEnergyState = resolveCalorieEnergyState(
     netCaloriesKcal,
-    hasCalorieEnergyData
+    hasCalorieEnergyData,
+    calorieGoalMode
   );
 
   const weatherText = weather
@@ -271,10 +286,19 @@ export function HomeHubView({
             callName,
             hasBodyMeasurements,
             calorieBand: calorieEnergyState.band,
+            calorieGoalMode,
             hydrationStatus,
           })
         : [],
-    [isToday, weatherText, callName, hasBodyMeasurements, calorieEnergyState.band, hydrationStatus]
+    [
+      isToday,
+      weatherText,
+      callName,
+      hasBodyMeasurements,
+      calorieEnergyState.band,
+      calorieGoalMode,
+      hydrationStatus,
+    ]
   );
 
   const tickerSignature = useMemo(
@@ -284,18 +308,46 @@ export function HomeHubView({
 
   useEffect(() => {
     setTickerIndex(0);
+    setTickerFading(false);
   }, [tickerSignature]);
 
+  const tickerCount = tickerQueue.length;
   const activeTickerItem =
-    tickerQueue.length > 0 ? tickerQueue[tickerIndex % tickerQueue.length] : null;
+    tickerCount > 0 ? tickerQueue[tickerIndex % tickerCount] : null;
+  const activeTickerId = activeTickerItem?.id ?? '';
+  const activeTickerDurationMs = activeTickerItem?.durationMs ?? 0;
 
   useEffect(() => {
-    if (weatherDismissed || tickerQueue.length <= 1 || !activeTickerItem) return;
-    const timer = window.setTimeout(() => {
-      setTickerIndex((prev) => (prev + 1) % tickerQueue.length);
-    }, activeTickerItem.durationMs);
-    return () => window.clearTimeout(timer);
-  }, [weatherDismissed, tickerQueue.length, activeTickerItem, tickerIndex]);
+    if (
+      weatherDismissed ||
+      tickerCount <= 1 ||
+      !activeTickerId ||
+      activeTickerDurationMs <= 0
+    ) {
+      return;
+    }
+    const holdTimer = window.setTimeout(() => {
+      setTickerFading(true);
+      tickerSwapTimerRef.current = window.setTimeout(() => {
+        setTickerIndex((prev) => (prev + 1) % tickerCount);
+        setTickerFading(false);
+        tickerSwapTimerRef.current = null;
+      }, 500);
+    }, activeTickerDurationMs);
+    return () => {
+      window.clearTimeout(holdTimer);
+      if (tickerSwapTimerRef.current !== null) {
+        window.clearTimeout(tickerSwapTimerRef.current);
+        tickerSwapTimerRef.current = null;
+      }
+    };
+  }, [
+    weatherDismissed,
+    tickerCount,
+    activeTickerId,
+    activeTickerDurationMs,
+    tickerIndex,
+  ]);
 
   const handleTickerClick = (target: StatusTickerTarget) => {
     if (target === 'weather') {
@@ -369,11 +421,14 @@ export function HomeHubView({
                   ·
                 </span>
                 <button
-                  key={activeTickerItem.id}
                   type="button"
                   onClick={() => handleTickerClick(activeTickerItem.target)}
                   aria-live="polite"
-                  className="min-h-[44px] -my-2 inline-flex items-center text-left font-sans hover:text-[#284B38] dark:hover:text-[#E5EBE3] transition-opacity duration-300 motion-reduce:transition-none leading-snug focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-xs"
+                  className={`min-h-[44px] -my-2 inline-flex items-center text-left font-sans hover:text-[#284B38] dark:hover:text-[#E5EBE3] transition-[opacity,transform,color] duration-500 ease-in-out motion-reduce:transition-none motion-reduce:transform-none leading-snug focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-xs ${
+                    tickerFading
+                      ? 'opacity-0 -translate-y-0.5'
+                      : 'opacity-100 translate-y-0'
+                  }`}
                 >
                   {activeTickerItem.text}
                 </button>
@@ -449,6 +504,7 @@ export function HomeHubView({
               waterRatio={waterRatio}
               waterPct={waterPct}
               gender={profileGender}
+              fluidComposition={fluidComposition}
             />
           </div>
 
@@ -548,6 +604,7 @@ export function HomeHubView({
               netCalories={netCaloriesKcal}
               hasData={hasCalorieEnergyData}
               gender={profileGender}
+              goalMode={calorieGoalMode}
             />
           </div>
 

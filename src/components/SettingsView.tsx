@@ -36,6 +36,7 @@ import { compressProfilePhotoFile } from '../lib/imageUpload';
 import { PhonePermissionsReport } from '../lib/nativeBridge';
 import { formatDateKey } from '../lib/seedData';
 import {
+  CalorieGoalMode,
   SavedAccountSummary,
   SyncStatusState,
   UserSettings,
@@ -219,6 +220,9 @@ export function SettingsView({
   const [waterGoal, setWaterGoal] = useState(String(settings.dailyWaterGoalMl ?? 2500));
   const [screenLimit, setScreenLimit] = useState(String(settings.dailyScreenLimitMin));
   const [dataCap, setDataCap] = useState(String(settings.dailyDataCapMb));
+  const [calorieGoalMode, setCalorieGoalMode] = useState<CalorieGoalMode>(
+    settings.calorieGoalMode ?? ''
+  );
   const [sensorAutoSync, setSensorAutoSync] = useState(settings.sensorAutoSync);
 
   const [saving, setSaving] = useState(false);
@@ -260,6 +264,7 @@ export function SettingsView({
     setWaterGoal(String(settings.dailyWaterGoalMl ?? 2500));
     setScreenLimit(String(settings.dailyScreenLimitMin));
     setDataCap(String(settings.dailyDataCapMb));
+    setCalorieGoalMode(settings.calorieGoalMode ?? '');
     setSensorAutoSync(settings.sensorAutoSync);
   }, [settings]);
 
@@ -334,6 +339,7 @@ export function SettingsView({
           Math.max(15, Number(screenLimit) || 270)
         ),
         dailyDataCapMb: Math.min(500000, Math.max(50, Number(dataCap) || 2048)),
+        calorieGoalMode,
         sensorAutoSync,
       };
       await onSaveProfileAndSettings(
@@ -1129,6 +1135,39 @@ export function SettingsView({
                 className="w-full min-h-[40px] px-3 py-1.5 text-xs font-mono tabular-nums rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
               />
             </label>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="text-[11px] font-medium text-slate-600 dark:text-slate-400">
+              Daily Calorie Focus
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2" role="radiogroup" aria-label="Daily calorie focus">
+              {(
+                [
+                  { id: 'maintain', label: 'Maintain Balance' },
+                  { id: 'reduce', label: 'Reduce Net Surplus' },
+                  { id: 'increase', label: 'Increase Net Surplus' },
+                ] as const
+              ).map((opt) => {
+                const active = calorieGoalMode === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setCalorieGoalMode(opt.id)}
+                    className={`min-h-[40px] px-3 py-2 rounded-lg border text-xs font-semibold transition-colors ${
+                      active
+                        ? 'border-emerald-600 bg-emerald-600/12 text-emerald-700 dark:border-emerald-400 dark:bg-emerald-500/15 dark:text-emerald-300'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:border-emerald-500/50'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">

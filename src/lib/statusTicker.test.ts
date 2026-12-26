@@ -103,3 +103,59 @@ test('works cleanly without weather text by cycling only health announcements', 
   assert.equal(queue.length, 1);
   assert.equal(queue[0].id, 'optimal-all');
 });
+
+test('high calories with optimal hydration still rotates after 60s weather instead of getting stuck', () => {
+  const queue = buildStatusTickerQueue({
+    weatherText: '28°C Partly Cloudy in Mile 12, Nigeria',
+    callName: 'Fortee06',
+    hasBodyMeasurements: true,
+    calorieBand: 'high',
+    hydrationStatus: 'optimal',
+  });
+
+  assert.deepEqual(
+    queue.map((q) => q.id),
+    ['weather-0', 'high-calories']
+  );
+  assert.equal(queue[0].durationMs, WEATHER_TICKER_DURATION_MS);
+  assert.equal(queue[1].durationMs, ANNOUNCEMENT_TICKER_DURATION_MS);
+  assert.match(queue[1].text, /running a bit high.*Fortee06/i);
+});
+
+test('high hydration above target range adds a calm easing-up note', () => {
+  const queue = buildStatusTickerQueue({
+    weatherText: '28°C Partly Cloudy',
+    callName: 'Fortee06',
+    hasBodyMeasurements: true,
+    calorieBand: 'balanced',
+    hydrationStatus: 'too_much',
+  });
+
+  assert.deepEqual(
+    queue.map((q) => q.id),
+    ['weather-0', 'high-water']
+  );
+  assert.match(queue[1].text, /above your target range.*Fortee06/i);
+});
+
+test('tailors calorie ticker messaging for reduce and increase calorieGoalMode', () => {
+  const reduceHigh = buildStatusTickerQueue({
+    weatherText: null,
+    callName: 'Fortee06',
+    hasBodyMeasurements: true,
+    calorieBand: 'high',
+    calorieGoalMode: 'reduce',
+    hydrationStatus: 'optimal',
+  });
+  assert.match(reduceHigh[0].text, /trim goal.*deficit/i);
+
+  const increaseLow = buildStatusTickerQueue({
+    weatherText: null,
+    callName: 'Fortee06',
+    hasBodyMeasurements: true,
+    calorieBand: 'low',
+    calorieGoalMode: 'increase',
+    hydrationStatus: 'optimal',
+  });
+  assert.match(increaseLow[0].text, /calorie surplus goal/i);
+});

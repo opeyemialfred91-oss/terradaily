@@ -1,4 +1,5 @@
 import type { CalorieEnergyBand } from '../components/CalorieEnergyVessel';
+import type { CalorieGoalMode } from '../types/telemetry';
 
 export type StatusTickerTarget = 'weather' | 'body' | 'hydration' | 'meal' | 'health';
 export type StatusTickerTone = 'weather' | 'gentle' | 'positive';
@@ -19,6 +20,7 @@ export interface StatusTickerInput {
   callName: string;
   hasBodyMeasurements: boolean;
   calorieBand: CalorieEnergyBand;
+  calorieGoalMode?: CalorieGoalMode;
   hydrationStatus: 'too_small' | 'optimal' | 'too_much' | null;
 }
 
@@ -29,17 +31,25 @@ function cleanName(raw: string): string {
 
 /**
  * Builds the calm Home header rotation queue pairing live weather (~60s)
- * with concise, data-driven wellness notes (~20s each).
+ * with concise, data-driven wellness notes (~30s each).
  */
 export function buildStatusTickerQueue(input: StatusTickerInput): StatusTickerItem[] {
   const name = cleanName(input.callName);
-  const { weatherText, hasBodyMeasurements, calorieBand, hydrationStatus } = input;
+  const {
+    weatherText,
+    hasBodyMeasurements,
+    calorieBand,
+    calorieGoalMode = '',
+    hydrationStatus,
+  } = input;
 
   const isLowCalories = calorieBand === 'low';
+  const isHighCalories = calorieBand === 'high';
   const isBalancedCalories = calorieBand === 'balanced';
   const isGoodCalories = calorieBand === 'balanced' || calorieBand === 'high';
   const isLowWater = hydrationStatus === 'too_small';
   const isOptimalWater = hydrationStatus === 'optimal';
+  const isHighWater = hydrationStatus === 'too_much';
 
   // Group items into beats so the meal-timetable follow-up plays right after the low-calorie note.
   const beats: StatusTickerItem[][] = [];
@@ -59,14 +69,20 @@ export function buildStatusTickerQueue(input: StatusTickerInput): StatusTickerIt
       const leadItem: StatusTickerItem = isOptimalWater
         ? {
             id: 'fluid-good-low-energy',
-            text: 'Fluid level is looking good, but you need to eat to boost your energy.',
+            text:
+              calorieGoalMode === 'increase'
+                ? 'Fluid level is looking good, and adding a nourishing meal will help reach your calorie surplus goal.'
+                : 'Fluid level is looking good, but you need to eat to boost your energy.',
             durationMs: ANNOUNCEMENT_TICKER_DURATION_MS,
             target: 'meal',
             tone: 'gentle',
           }
         : {
             id: 'low-calories',
-            text: 'You can do better with your meals — you need more energy.',
+            text:
+              calorieGoalMode === 'increase'
+                ? 'Add a nutrient-dense meal or snack to support your surplus goal.'
+                : 'You can do better with your meals — you need more energy.',
             durationMs: ANNOUNCEMENT_TICKER_DURATION_MS,
             target: 'meal',
             tone: 'gentle',
@@ -77,6 +93,19 @@ export function buildStatusTickerQueue(input: StatusTickerInput): StatusTickerIt
         {
           id: 'check-meal-timetable',
           text: `Check your meal timetable to see what to eat — take it easy, ${name}.`,
+          durationMs: ANNOUNCEMENT_TICKER_DURATION_MS,
+          target: 'meal',
+          tone: 'gentle',
+        },
+      ]);
+    } else if (isHighCalories && !isLowWater) {
+      beats.push([
+        {
+          id: 'high-calories',
+          text:
+            calorieGoalMode === 'reduce'
+              ? `Net calories are above your trim goal, ${name} — a light walk or lighter next meal can bring back your deficit.`
+              : `Energy is running a bit high today, ${name} — a light walk or balanced next meal can help.`,
           durationMs: ANNOUNCEMENT_TICKER_DURATION_MS,
           target: 'meal',
           tone: 'gentle',
@@ -101,6 +130,16 @@ export function buildStatusTickerQueue(input: StatusTickerInput): StatusTickerIt
               target: 'hydration',
               tone: 'gentle',
             },
+      ]);
+    } else if (isHighWater && !isLowCalories) {
+      beats.push([
+        {
+          id: 'high-water',
+          text: `Hydration is above your target range today, ${name} — ease up on extra fluids for now.`,
+          durationMs: ANNOUNCEMENT_TICKER_DURATION_MS,
+          target: 'hydration',
+          tone: 'gentle',
+        },
       ]);
     }
   }

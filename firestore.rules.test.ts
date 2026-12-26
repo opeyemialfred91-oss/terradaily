@@ -389,10 +389,73 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     violatesInvariant: 'incoming().updatedAt == request.time',
     payload: { updatedAt: '2020-01-01T00:00:00Z' },
   },
+  {
+    id: 42,
+    name: 'Medical Record Cross-Tenant List Access',
+    targetPath: '/users/userA/medicalRecords',
+    operation: 'list',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant: 'isOwner(userId) && resource.data.ownerId == request.auth.uid',
+  },
+  {
+    id: 43,
+    name: 'Medical Record Owner Spoofing on Create',
+    targetPath: '/users/userA/medicalRecords/primary',
+    operation: 'create',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant: 'data.ownerId == userId && data.ownerId == request.auth.uid',
+    payload: { ownerId: 'userB', egfrMlMin: 60 },
+  },
+  {
+    id: 44,
+    name: 'Medical Record Shadow Field Injection',
+    targetPath: '/users/userA/medicalRecords/primary',
+    operation: 'create',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant: 'isValidMedicalRecord hasOnly([...])',
+    payload: { clinicianVerified: true },
+  },
+  {
+    id: 45,
+    name: 'Medical Record Out-of-Range eGFR',
+    targetPath: '/users/userA/medicalRecords/primary',
+    operation: 'create',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant: 'data.egfrMlMin >= 0 && data.egfrMlMin <= 180 && (data.egfrMlMin == 0 || data.egfrMlMin >= 5)',
+    payload: { egfrMlMin: 400 },
+  },
+  {
+    id: 46,
+    name: 'Medical Record Fluid Restriction Below Clinical Floor',
+    targetPath: '/users/userA/medicalRecords/primary',
+    operation: 'create',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant: 'data.fluidRestrictionMl == 0 || data.fluidRestrictionMl >= 500',
+    payload: { fluidRestrictionMl: 100 },
+  },
+  {
+    id: 47,
+    name: 'Medical Record Immutable Owner/RecordId Update',
+    targetPath: '/users/userA/medicalRecords/primary',
+    operation: 'update',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant: 'incoming().ownerId == existing().ownerId && incoming().recordId == existing().recordId',
+    payload: { ownerId: 'userB', recordId: 'secondary' },
+  },
+  {
+    id: 48,
+    name: 'User Settings Invalid Calorie Goal Mode Enum',
+    targetPath: '/users/userA',
+    operation: 'update',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant: "data.calorieGoalMode in ['', 'maintain', 'reduce', 'increase']",
+    payload: { calorieGoalMode: 'extreme_fast' },
+  },
 ];
 
 assert.ok(
-  DIRTY_DOZEN_CASES.length >= 41,
-  'Must cover all Dirty Dozen, social/goal/water, measurement/affirmation, Sage archive, Stage 12 food/sleep, and mealTimetable cases'
+  DIRTY_DOZEN_CASES.length >= 48,
+  'Must cover all Dirty Dozen, social/goal/water, measurement/affirmation, Sage archive, Stage 12 food/sleep, mealTimetable, medicalRecords, and calorieGoalMode cases'
 );
+
 

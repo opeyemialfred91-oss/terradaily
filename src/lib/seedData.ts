@@ -37,6 +37,7 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   avatarPhotoDataUrl: '',
   onboardingCompleted: false,
   onboardingGoals: [],
+  calorieGoalMode: '',
   healthCheckInFrequency: '',
 };
 

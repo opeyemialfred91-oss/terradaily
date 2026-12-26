@@ -70,12 +70,41 @@ test('CalorieEnergyVessel reuses gender-adaptive silhouettes and falls back to b
   assert.match(beakerBalanced, />Balanced</);
 });
 
-test('HomeHubView and App.tsx wire net calories and homeBmrKcal without touching HydrationVessel', () => {
+test('resolveCalorieEnergyState calibrates low/on-target/high bands for reduce and increase goals', () => {
+  // Reduce net surplus: gentle deficit is On Target; deep crash is Too Low; surplus is Surplus
+  const reduceTarget = resolveCalorieEnergyState(-350, true, 'reduce');
+  assert.equal(reduceTarget.band, 'balanced');
+  assert.equal(reduceTarget.shortLabel, 'On Target');
+
+  const reduceTooLow = resolveCalorieEnergyState(-950, true, 'reduce');
+  assert.equal(reduceTooLow.band, 'low');
+  assert.equal(reduceTooLow.shortLabel, 'Too Low');
+
+  const reduceSurplus = resolveCalorieEnergyState(250, true, 'reduce');
+  assert.equal(reduceSurplus.band, 'high');
+  assert.equal(reduceSurplus.shortLabel, 'Surplus');
+
+  // Increase net surplus: healthy surplus is On Target; deficit/zero is Too Low; extreme >750 is Very High
+  const increaseTarget = resolveCalorieEnergyState(400, true, 'increase');
+  assert.equal(increaseTarget.band, 'balanced');
+  assert.equal(increaseTarget.shortLabel, 'On Target');
+
+  const increaseTooLow = resolveCalorieEnergyState(-50, true, 'increase');
+  assert.equal(increaseTooLow.band, 'low');
+  assert.equal(increaseTooLow.shortLabel, 'Too Low');
+
+  const increaseTooHigh = resolveCalorieEnergyState(950, true, 'increase');
+  assert.equal(increaseTooHigh.band, 'high');
+  assert.equal(increaseTooHigh.shortLabel, 'Very High');
+});
+
+test('HomeHubView and App.tsx wire net calories, calorieGoalMode, and homeBmrKcal without touching HydrationVessel', () => {
   const appSource = fs.readFileSync(path.resolve(process.cwd(), 'src/App.tsx'), 'utf8');
   const homeSource = fs.readFileSync(path.resolve(process.cwd(), 'src/components/HomeHubView.tsx'), 'utf8');
 
   assert.match(appSource, /const homeBmrKcal = useMemo/);
-  assert.match(appSource, /<HomeHubView[\s\S]{0,950}bmrKcal=\{homeBmrKcal\}/);
+  assert.match(appSource, /<HomeHubView[\s\S]{0,1500}bmrKcal=\{homeBmrKcal\}/);
+  assert.match(appSource, /calorieGoalMode=\{settings\.calorieGoalMode\}/);
   assert.match(homeSource, /net kcal/);
   assert.match(homeSource, /<CalorieEnergyVessel/);
   assert.match(homeSource, /<HydrationVessel/);

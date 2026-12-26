@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import type { CalorieGoalMode } from '../types/telemetry';
 import {
   HYDRATION_VESSEL_PATHS,
   resolveHydrationVesselShape,
@@ -27,11 +28,12 @@ export interface CalorieEnergyVisualState {
 
 /**
  * Maps net calories (intake minus total burn) onto a warm energy scale
- * inside the shared vessel silhouette (red for low, amber for balanced, orange for high).
+ * calibrated by the user's calorie target focus (maintain, reduce, or increase).
  */
 export function resolveCalorieEnergyState(
   netCalories: number,
-  hasData: boolean
+  hasData: boolean,
+  goalMode: CalorieGoalMode = ''
 ): CalorieEnergyVisualState {
   if (!hasData || !Number.isFinite(netCalories)) {
     return {
@@ -58,17 +60,96 @@ export function resolveCalorieEnergyState(
     )
   );
 
+  const lowStyle = {
+    fillClass:
+      'bg-red-600/65 dark:bg-red-500/60 fill-red-600/65 dark:fill-red-500/60',
+    crestClass:
+      'bg-red-800/55 dark:bg-red-200/70 stroke-red-800/55 dark:stroke-red-200/70',
+    textClass: 'text-red-700 dark:text-red-300',
+  };
+
+  const highStyle = {
+    fillClass:
+      'bg-orange-600/70 dark:bg-orange-500/60 fill-orange-600/70 dark:fill-orange-500/60',
+    crestClass:
+      'bg-orange-800/55 dark:bg-orange-200/70 stroke-orange-800/55 dark:stroke-orange-200/70',
+    textClass: 'text-orange-700 dark:text-orange-300',
+  };
+
+  const balancedStyle = {
+    fillClass:
+      'bg-amber-500/70 dark:bg-amber-400/60 fill-amber-500/70 dark:fill-amber-400/60',
+    crestClass:
+      'bg-amber-700/55 dark:bg-amber-200/70 stroke-amber-700/55 dark:stroke-amber-200/70',
+    textClass: 'text-amber-700 dark:text-amber-300',
+  };
+
+  if (goalMode === 'reduce') {
+    if (netCalories < -800) {
+      return {
+        band: 'low',
+        label: 'Deep deficit (too low)',
+        shortLabel: 'Too Low',
+        fillRatio,
+        ...lowStyle,
+      };
+    }
+    if (netCalories > 100) {
+      return {
+        band: 'high',
+        label: 'Above cut goal (surplus)',
+        shortLabel: 'Surplus',
+        fillRatio,
+        ...highStyle,
+      };
+    }
+    return {
+      band: 'balanced',
+      label:
+        netCalories <= -100
+          ? 'On target (steady deficit)'
+          : 'Near cut target',
+      shortLabel: 'On Target',
+      fillRatio,
+      ...balancedStyle,
+    };
+  }
+
+  if (goalMode === 'increase') {
+    if (netCalories < 50) {
+      return {
+        band: 'low',
+        label: 'Below surplus goal',
+        shortLabel: 'Too Low',
+        fillRatio,
+        ...lowStyle,
+      };
+    }
+    if (netCalories > 750) {
+      return {
+        band: 'high',
+        label: 'Very high surplus',
+        shortLabel: 'Very High',
+        fillRatio,
+        ...highStyle,
+      };
+    }
+    return {
+      band: 'balanced',
+      label: 'On target (healthy surplus)',
+      shortLabel: 'On Target',
+      fillRatio,
+      ...balancedStyle,
+    };
+  }
+
   if (netCalories < -300) {
     return {
       band: 'low',
       label: 'Low energy (deficit)',
       shortLabel: 'Low',
       fillRatio,
-      fillClass:
-        'bg-red-600/65 dark:bg-red-500/60 fill-red-600/65 dark:fill-red-500/60',
-      crestClass:
-        'bg-red-800/55 dark:bg-red-200/70 stroke-red-800/55 dark:stroke-red-200/70',
-      textClass: 'text-red-700 dark:text-red-300',
+      ...lowStyle,
     };
   }
 
@@ -78,11 +159,7 @@ export function resolveCalorieEnergyState(
       label: 'High energy (surplus)',
       shortLabel: 'High',
       fillRatio,
-      fillClass:
-        'bg-orange-600/70 dark:bg-orange-500/60 fill-orange-600/70 dark:fill-orange-500/60',
-      crestClass:
-        'bg-orange-800/55 dark:bg-orange-200/70 stroke-orange-800/55 dark:stroke-orange-200/70',
-      textClass: 'text-orange-700 dark:text-orange-300',
+      ...highStyle,
     };
   }
 
@@ -91,11 +168,7 @@ export function resolveCalorieEnergyState(
     label: 'Balanced energy',
     shortLabel: 'Balanced',
     fillRatio,
-    fillClass:
-      'bg-amber-500/70 dark:bg-amber-400/60 fill-amber-500/70 dark:fill-amber-400/60',
-    crestClass:
-      'bg-amber-700/55 dark:bg-amber-200/70 stroke-amber-700/55 dark:stroke-amber-200/70',
-    textClass: 'text-amber-700 dark:text-amber-300',
+    ...balancedStyle,
   };
 }
 
@@ -109,17 +182,19 @@ interface CalorieEnergyVesselProps {
   netCalories: number;
   hasData: boolean;
   gender?: string | null;
+  goalMode?: CalorieGoalMode;
 }
 
 export function CalorieEnergyVessel({
   netCalories,
   hasData,
   gender,
+  goalMode = '',
 }: CalorieEnergyVesselProps) {
   const rawId = useId();
   const clipId = `calorie-vessel-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const shape = resolveHydrationVesselShape(gender);
-  const state = resolveCalorieEnergyState(netCalories, hasData);
+  const state = resolveCalorieEnergyState(netCalories, hasData, goalMode);
   const fillPercent = Math.round(state.fillRatio * 100);
   const crestY =
     Math.round((FIGURE_BOTTOM_Y - FIGURE_HEIGHT * (fillPercent / 100)) * 100) /

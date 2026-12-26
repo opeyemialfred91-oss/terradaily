@@ -105,16 +105,24 @@ export function MeasurementHistoryCard({
   );
 
   const chartSeries = useMemo(() => {
+    const seen = new Map<string, number>();
     return filteredLogs
-      .map((log) => ({
-        dateKey: log.dateKey,
-        value:
-          chartMetric === 'weightKg'
-            ? log.weightKg
-            : chartMetric === 'bmi'
-            ? log.bmi
-            : log.whr,
-      }))
+      .map((log) => {
+        const baseKey = log.logId || log.dateKey;
+        const count = seen.get(baseKey) ?? 0;
+        seen.set(baseKey, count + 1);
+        const pointKey = count === 0 ? baseKey : `${baseKey}#${count}`;
+        return {
+          pointKey,
+          dateKey: log.dateKey,
+          value:
+            chartMetric === 'weightKg'
+              ? log.weightKg
+              : chartMetric === 'bmi'
+              ? log.bmi
+              : log.whr,
+        };
+      })
       .filter((p) => p.value > 0);
   }, [filteredLogs, chartMetric]);
 
@@ -236,7 +244,7 @@ export function MeasurementHistoryCard({
 
   const activePoint = useMemo(() => {
     if (!selectedPointKey) return null;
-    return chartSeries.find((p) => p.dateKey === selectedPointKey) ?? null;
+    return chartSeries.find((p) => p.pointKey === selectedPointKey) ?? null;
   }, [chartSeries, selectedPointKey]);
 
   const handleSaveEntry = (e: React.FormEvent) => {
@@ -656,9 +664,9 @@ export function MeasurementHistoryCard({
               )}
 
               {/* X-axis date labels */}
-              {svgGeometry.xLabels.map((lbl) => (
+              {svgGeometry.xLabels.map((lbl, idx) => (
                 <text
-                  key={`${lbl.dateKey}-${lbl.anchor}`}
+                  key={`${lbl.dateKey}-${lbl.anchor}-${idx}`}
                   x={lbl.x}
                   y={svgGeometry.height - 8}
                   textAnchor={lbl.anchor}
@@ -670,23 +678,23 @@ export function MeasurementHistoryCard({
 
               {/* Data point markers (tappable / focusable) */}
               {svgGeometry.coords.map((pt) => {
-                const isSelected = selectedPointKey === pt.dateKey;
+                const isSelected = selectedPointKey === pt.pointKey;
                 return (
                   <g
-                    key={pt.dateKey}
+                    key={pt.pointKey}
                     role="button"
                     tabIndex={0}
                     aria-label={`${formatRowDate(pt.dateKey)}: ${formatMetricValue(chartMetric, pt.value)}${metricUnit}`}
                     onClick={() =>
                       setSelectedPointKey((prev) =>
-                        prev === pt.dateKey ? null : pt.dateKey
+                        prev === pt.pointKey ? null : pt.pointKey
                       )
                     }
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
                         setSelectedPointKey((prev) =>
-                          prev === pt.dateKey ? null : pt.dateKey
+                          prev === pt.pointKey ? null : pt.pointKey
                         );
                       }
                     }}
@@ -758,9 +766,9 @@ export function MeasurementHistoryCard({
             role="list"
             className="divide-y divide-[#DEDCCF] dark:divide-[#24352B] border-y border-[#DEDCCF] dark:border-[#24352B]"
           >
-            {newestFirstLogs.map((log) => (
+            {newestFirstLogs.map((log, idx) => (
               <li
-                key={log.logId}
+                key={log.logId || `${log.dateKey}-${idx}`}
                 className="py-3.5 flex items-start sm:items-center justify-between gap-3"
               >
                 <div className="min-w-0 flex-1 grid grid-cols-1 sm:grid-cols-12 gap-1.5 sm:gap-3 sm:items-center">

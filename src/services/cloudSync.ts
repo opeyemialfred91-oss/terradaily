@@ -78,6 +78,12 @@ import {
   readMealTimetableFromDoc,
   syncMealTimetableChangesWithDeps,
 } from './mealTimetableSyncCore';
+import {
+  buildSanitizedMedicalRecordData,
+  MEDICAL_RECORDS_COLLECTION,
+  readMedicalRecordFromDoc,
+} from './medicalRecordSyncCore';
+import { hasMedicalRecordData, PRIMARY_MEDICAL_RECORD_ID } from '../lib/medicalRecords';
 import { sortMealTimetableEntries } from '../lib/mealTimetable';
 import {
   AdvisorChatMessage,
@@ -91,6 +97,7 @@ import {
   LongTermGoalCategory,
   MealTimetableEntry,
   MeasurementLog,
+  MedicalRecord,
   PlannerTask,
   SavedSageReport,
   SleepLog,
@@ -260,6 +267,12 @@ export function sanitizeUserSettings(
           .filter(Boolean)
           .slice(0, 8)
       : [],
+    calorieGoalMode:
+      settings.calorieGoalMode === 'maintain' ||
+      settings.calorieGoalMode === 'reduce' ||
+      settings.calorieGoalMode === 'increase'
+        ? settings.calorieGoalMode
+        : '',
     healthCheckInFrequency:
       settings.healthCheckInFrequency === 'hourly' ||
       settings.healthCheckInFrequency === 'daily' ||
@@ -888,6 +901,7 @@ export async function fetchUserCloudBundle(
   snapshots: Record<string, DailySnapshot>;
   appUsagesByDate: Record<string, AppDailyUsage[]>;
   wellnessProfile: WellnessProfile | null;
+  medicalRecord: MedicalRecord | null;
   plannerTasks: PlannerTask[];
   mealTimetable: MealTimetableEntry[];
   longTermGoals: LongTermGoal[];
@@ -961,6 +975,12 @@ export async function fetchUserCloudBundle(
               .filter((g): g is string => typeof g === 'string')
               .slice(0, 8)
           : [],
+        calorieGoalMode:
+          data.calorieGoalMode === 'maintain' ||
+          data.calorieGoalMode === 'reduce' ||
+          data.calorieGoalMode === 'increase'
+            ? data.calorieGoalMode
+            : '',
         healthCheckInFrequency:
           data.healthCheckInFrequency === 'hourly' ||
           data.healthCheckInFrequency === 'daily' ||
@@ -1194,6 +1214,31 @@ export async function fetchUserCloudBundle(
     handleFirestoreError(error, OperationType.LIST, mealTimetablePath);
   }
 
+  let medicalRecord: MedicalRecord | null = null;
+  const medicalPath = `users/${uid}/${MEDICAL_RECORDS_COLLECTION}`;
+  try {
+    const mrQ = query(
+      collection(db, medicalPath),
+      where('ownerId', '==', uid),
+      limit(5)
+    );
+    const mrSnap = await getDocs(mrQ);
+    if (!mrSnap.empty) {
+      const primaryDoc =
+        mrSnap.docs.find((d) => d.id === PRIMARY_MEDICAL_RECORD_ID) ?? mrSnap.docs[0];
+      const parsed = readMedicalRecordFromDoc(
+        primaryDoc.data() as Record<string, unknown>,
+        primaryDoc.id,
+        uid
+      );
+      if (parsed) {
+        medicalRecord = parsed;
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, medicalPath);
+  }
+
   const longTermGoals: LongTermGoal[] = [];
   const goalsPath = `users/${uid}/longTermGoals`;
   try {
@@ -1379,6 +1424,7 @@ export async function fetchUserCloudBundle(
     snapshots,
     appUsagesByDate,
     wellnessProfile,
+    medicalRecord,
     plannerTasks,
     mealTimetable,
     longTermGoals,
@@ -1415,7 +1461,7 @@ export async function syncAllToCloud(
   waterLogs?: WaterLog[],
   measurementLogs?: MeasurementLog[],
   sleepLogs?: SleepLog[],
-  options?: { skipSnapshotOverwrite?: boolean }
+  options?: { skipSnapshotOverwrite?: boolean; medicalRecord?: MedicalRecord | null }
 ): Promise<void> {
   // 1. Always write the root user settings document first cleanly (no merge) so
   // legacy fields are stripped and exists(/users/{uid}) is guaranteed for all subcollections.
@@ -1492,6 +1538,16 @@ export async function syncAllToCloud(
     const cleanProf = sanitizeWellnessProfile(wellnessProfile, uid);
     const p = `users/${uid}/wellnessProfile/${cleanProf.profileId}`;
     queueSet(p, doc(db, p), cleanProf);
+  }
+
+  if (options?.medicalRecord && hasMedicalRecordData(options.medicalRecord)) {
+    const cleanMed = buildSanitizedMedicalRecordData(
+      options.medicalRecord,
+      uid,
+      serverTimestamp()
+    );
+    const p = `users/${uid}/${MEDICAL_RECORDS_COLLECTION}/${cleanMed.recordId}`;
+    queueSet(p, doc(db, p), cleanMed as unknown as Record<string, unknown>);
   }
 
   if (plannerTasks) {
@@ -1633,6 +1689,37 @@ export async function syncWellnessProfileToCloud(
     await setDoc(doc(db, path), clean);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function syncMedicalRecordToCloud(
+  uid: string,
+  record: MedicalRecord,
+  fallbackSettings?: UserSettings
+): Promise<MedicalRecord> {
+  await ensureFreshVerifiedToken().catch(() => false);
+  await ensureUserRootExists(uid, fallbackSettings);
+  const clean = buildSanitizedMedicalRecordData(record, uid, serverTimestamp());
+  const path = `users/${uid}/${MEDICAL_RECORDS_COLLECTION}/${clean.recordId}`;
+  try {
+    await setDoc(doc(db, path), clean);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+  const { updatedAt: _serverTs, ...saved } = clean;
+  return saved;
+}
+
+export async function deleteMedicalRecordFromCloud(
+  uid: string,
+  recordId: string = PRIMARY_MEDICAL_RECORD_ID
+): Promise<void> {
+  await ensureFreshVerifiedToken().catch(() => false);
+  const path = `users/${uid}/${MEDICAL_RECORDS_COLLECTION}/${recordId}`;
+  try {
+    await deleteDoc(doc(db, path));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 

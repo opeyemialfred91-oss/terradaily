@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bell,
   BellOff,
@@ -12,13 +12,13 @@ import {
   X,
 } from 'lucide-react';
 import {
-  DEFAULT_SLOT_TIMES,
-  evaluateMealNutritionalSafeguards,
+  buildMealGoalPlanningGuidance,
   generateMealTimetableEntryId,
   MEAL_DAY_FULL_LABELS,
   MEAL_DAY_LABELS,
   MEAL_TIMETABLE_LIMITS,
   MEAL_TIMETABLE_SLOTS,
+  resolveMealGoalFromCalorieGoal,
   sortMealTimetableEntries,
   validateMealTimetableInput,
   WEEK_DISPLAY_ORDER,
@@ -29,6 +29,7 @@ import {
   type SageMealTimetableResponse,
 } from '../services/advisorService';
 import type {
+  CalorieGoalMode,
   MealGoalMode,
   MealTimetableEntry,
   MealTimetableSlot,
@@ -46,6 +47,11 @@ interface MealTimetableCardProps {
   entries: MealTimetableEntry[];
   preferredName?: string;
   authState?: 'verified' | 'signin' | 'unverified';
+  defaultGoalMode?: CalorieGoalMode;
+  onboardingGoals?: string[];
+  dailyStepGoal?: number;
+  recentCaloriesBurnt?: number;
+  onGoalModeChange?: (goalMode: MealGoalMode) => void;
   onRequireSignIn?: () => void;
   onRequireEmailVerification?: () => void;
   onSaveEntry: (entry: MealTimetableEntry) => Promise<MealTimetableActionResult>;
@@ -69,6 +75,11 @@ export function MealTimetableCard({
   entries,
   preferredName = 'friend',
   authState = 'verified',
+  defaultGoalMode,
+  onboardingGoals,
+  dailyStepGoal,
+  recentCaloriesBurnt,
+  onGoalModeChange,
   onRequireSignIn,
   onRequireEmailVerification,
   onSaveEntry,
@@ -79,11 +90,48 @@ export function MealTimetableCard({
   const [selectedDay, setSelectedDay] = useState<number>(todayDayOfWeek);
   const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
 
-  const [goalMode, setGoalMode] = useState<MealGoalMode>('maintain');
+  const [goalMode, setGoalMode] = useState<MealGoalMode>(() =>
+    resolveMealGoalFromCalorieGoal(defaultGoalMode)
+  );
+  useEffect(() => {
+    if (
+      defaultGoalMode === 'maintain' ||
+      defaultGoalMode === 'reduce' ||
+      defaultGoalMode === 'increase'
+    ) {
+      setGoalMode(defaultGoalMode);
+    }
+  }, [defaultGoalMode]);
+
+  const planningGuidance = useMemo(
+    () =>
+      buildMealGoalPlanningGuidance({
+        requestedGoal: goalMode,
+        age: profile.age > 0 ? profile.age : null,
+        sex: profile.sex,
+        bmrKcal: bmrKcal > 0 ? bmrKcal : null,
+        dailyStepGoal,
+        recentCaloriesBurnt,
+        onboardingGoals,
+      }),
+    [
+      goalMode,
+      profile.age,
+      profile.sex,
+      bmrKcal,
+      dailyStepGoal,
+      recentCaloriesBurnt,
+      onboardingGoals,
+    ]
+  );
+  const safeguard = planningGuidance.safeguard;
+
   const [showForm, setShowForm] = useState(false);
   const [editingEntryId, setEditingEntryId] = useState<string | null>(null);
   const [formSlot, setFormSlot] = useState<MealTimetableSlot>('Breakfast');
-  const [formTime, setFormTime] = useState<string>(DEFAULT_SLOT_TIMES.Breakfast);
+  const [formTime, setFormTime] = useState<string>(
+    planningGuidance.recommendedSlotTimes.Breakfast
+  );
   const [formTitle, setFormTitle] = useState('');
   const [formPortion, setFormPortion] = useState('');
   const [formCalories, setFormCalories] = useState('');
@@ -103,17 +151,6 @@ export function MealTimetableCard({
   const [sageError, setSageError] = useState<string | null>(null);
   const [sageDraft, setSageDraft] = useState<SageMealTimetableResponse | null>(null);
   const [applyingDraft, setApplyingDraft] = useState(false);
-
-  const safeguard = useMemo(
-    () =>
-      evaluateMealNutritionalSafeguards({
-        age: profile.age > 0 ? profile.age : null,
-        sex: profile.sex,
-        bmrKcal: bmrKcal > 0 ? bmrKcal : null,
-        requestedGoal: goalMode,
-      }),
-    [profile.age, profile.sex, bmrKcal, goalMode]
-  );
 
   const sortedEntries = useMemo(
     () => sortMealTimetableEntries(entries),
@@ -145,7 +182,7 @@ export function MealTimetableCard({
   const resetForm = (slot: MealTimetableSlot = 'Breakfast') => {
     setEditingEntryId(null);
     setFormSlot(slot);
-    setFormTime(DEFAULT_SLOT_TIMES[slot]);
+    setFormTime(planningGuidance.recommendedSlotTimes[slot]);
     setFormTitle('');
     setFormPortion('');
     setFormCalories('');
@@ -183,6 +220,8 @@ export function MealTimetableCard({
       return;
     }
     setGoalMode(nextGoal);
+    setSageDraft(null);
+    onGoalModeChange?.(nextGoal);
   };
 
   const handleSubmitForm = async (e: React.FormEvent) => {
@@ -268,6 +307,9 @@ export function MealTimetableCard({
         dayOfWeek: selectedDay,
         goalMode: safeguard.effectiveGoal,
         preferences: sagePreferences.trim(),
+        onboardingGoals,
+        dailyStepGoal,
+        recentCaloriesBurnt,
         profile: {
           weightKg: profile.weightKg,
           heightCm: profile.heightCm,
@@ -418,6 +460,15 @@ export function MealTimetableCard({
           <div className="space-y-0.5">
             <div className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#525F54] dark:text-[#A9B7AA]">
               Daily Energy Reference
+              {(defaultGoalMode === 'maintain' ||
+                defaultGoalMode === 'reduce' ||
+                defaultGoalMode === 'increase') &&
+                defaultGoalMode === safeguard.effectiveGoal && (
+                  <span className="font-normal normal-case tracking-normal text-[#284B38] dark:text-[#A8C2AA]">
+                    {' '}
+                    · Synced with your goal
+                  </span>
+                )}
             </div>
             <div className="text-sm font-medium text-[#343B35] dark:text-[#F2F0E8] tabular-nums">
               {bmrKcal > 0
@@ -502,7 +553,14 @@ export function MealTimetableCard({
                 Generate with Sage
               </h4>
               <p className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA]">
-                Drafts practical meals based on your BMR, measurements, and goal. You can review before saving.
+                Drafts best available everyday meals and eating times for your{' '}
+                <span className="font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                  {(
+                    GOAL_OPTIONS.find((o) => o.value === safeguard.effectiveGoal)
+                      ?.label ?? 'calorie'
+                  ).toLowerCase()}
+                </span>{' '}
+                goal. Review before saving.
               </p>
             </div>
             <button
@@ -632,18 +690,25 @@ export function MealTimetableCard({
                           key={entry.entryId}
                           className="flex items-baseline justify-between gap-3 text-xs"
                         >
-                          <div className="min-w-0">
-                            <span className="font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA] mr-2">
-                              {entry.timeHHMM}
-                            </span>
-                            <span className="font-medium text-[#343B35] dark:text-[#F2F0E8]">
-                              {entry.title}
-                            </span>
-                            {entry.portion && (
-                              <span className="text-[#525F54] dark:text-[#A9B7AA]">
-                                {' '}
-                                · {entry.portion}
+                          <div className="min-w-0 space-y-0.5">
+                            <div>
+                              <span className="font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA] mr-2">
+                                {entry.timeHHMM}
                               </span>
+                              <span className="font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                                {entry.title}
+                              </span>
+                              {entry.portion && (
+                                <span className="text-[#525F54] dark:text-[#A9B7AA]">
+                                  {' '}
+                                  · {entry.portion}
+                                </span>
+                              )}
+                            </div>
+                            {entry.notes && (
+                              <p className="text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
+                                {entry.notes}
+                              </p>
                             )}
                           </div>
                           <span className="font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA] shrink-0">
@@ -747,7 +812,7 @@ export function MealTimetableCard({
                   const nextSlot = e.target.value as MealTimetableSlot;
                   setFormSlot(nextSlot);
                   if (!editingEntryId) {
-                    setFormTime(DEFAULT_SLOT_TIMES[nextSlot]);
+                    setFormTime(planningGuidance.recommendedSlotTimes[nextSlot]);
                   }
                 }}
                 className="w-full min-h-[44px] px-3 rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-sm text-[#343B35] dark:text-[#F2F0E8]"

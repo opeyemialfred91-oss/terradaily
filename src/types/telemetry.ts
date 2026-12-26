@@ -46,6 +46,8 @@ export type HealthCheckInFrequency =
   | 'weekly'
   | 'monthly_yearly';
 
+export type CalorieGoalMode = '' | 'maintain' | 'reduce' | 'increase';
+
 export interface UserSettings {
   uid: string;
   dailyStepGoal: number;
@@ -73,6 +75,7 @@ export interface UserSettings {
   avatarPhotoDataUrl?: string;
   onboardingCompleted?: boolean;
   onboardingGoals?: string[];
+  calorieGoalMode?: CalorieGoalMode;
   healthCheckInFrequency?: HealthCheckInFrequency;
 }
 
@@ -253,6 +256,34 @@ export interface MealTimetableEntry {
   reminderEnabled: boolean;
 }
 
+export type KidneyStage =
+  | ''
+  | 'normal'
+  | 'ckd_stage_1_2'
+  | 'ckd_stage_3a'
+  | 'ckd_stage_3b'
+  | 'ckd_stage_4_5';
+
+export type LiverStatus = '' | 'normal' | 'mild_impairment' | 'moderate_or_severe';
+
+export type GlycemicStatus = '' | 'normal' | 'prediabetes' | 'diabetes';
+
+export interface MedicalRecord {
+  recordId: string;
+  ownerId: string;
+  egfrMlMin: number; // 0 = not set, or 5..180 mL/min/1.73m²
+  kidneyStage: KidneyStage;
+  liverStatus: LiverStatus;
+  glycemicStatus: GlycemicStatus;
+  hba1cPct: number; // 0 = not set, or 3.5..18%
+  fluidRestrictionMl: number; // 0 = none prescribed, or 500..4000 ml/day
+  heartConditionFluidCaution: boolean;
+  conditionsSummary: string;
+  medicationsSummary: string;
+  clinicalNotes: string;
+  lastLabDate: string; // '' or YYYY-MM-DD
+}
+
 export type SleepSource =
   | 'manual'
   | 'health_connect'
@@ -344,6 +375,7 @@ export interface AppNotificationItem {
   isProactiveHealthAlert?: boolean;
   sourceFlags?: string[];
   sourceDateKey?: string;
+  autoDismissAtMs?: number;
 }
 
 export interface HealthAdvisorTelemetry {
@@ -365,6 +397,7 @@ export interface HealthAdvisorTelemetry {
   workoutCaloriesBurnt: number;
   totalCaloriesBurnt: number;
   netCalories: number;
+  calorieGoalMode?: CalorieGoalMode;
   totalSteps: number;
   dailyStepGoal: number;
   waterIntakeMl?: number;
@@ -543,6 +576,24 @@ export interface HealthAdvisorTelemetry {
   clientLocalTime?: string;
   silentMealTimingNotes?: string[];
   longitudinalSummary?: LongitudinalLifestyleSummary;
+  medicalContext?: {
+    egfrMlMin: number;
+    effectiveEgfrMlMin: number;
+    kidneyStage: KidneyStage;
+    liverStatus: LiverStatus;
+    glycemicStatus: GlycemicStatus;
+    hba1cPct: number;
+    fluidRestrictionMl: number;
+    heartConditionFluidCaution: boolean;
+    renalClearanceFactor: number;
+    alcoholClearanceFactor: number;
+    caffeineClearanceFactor: number;
+    sugarLoadMultiplier: number;
+    conditionsSummary: string;
+    medicationsSummary: string;
+    clinicalNotes: string;
+    lastLabDate: string;
+  };
 }
 
 export interface HealthAdvisorFlag {

@@ -32,8 +32,10 @@ import {
   DailySnapshot,
   HealthAdvisorAnalysis,
   HealthAdvisorTelemetry,
+  MealGoalMode,
   MealTimetableEntry,
   MeasurementLog,
+  MedicalRecord,
   PlannerTask,
   SageProposedAction,
   SavedSageChatSession,
@@ -44,6 +46,7 @@ import {
   WeatherForecast,
   WellnessProfile,
 } from '../types/telemetry';
+import { DEFAULT_MEDICAL_RECORD, deriveEffectiveEgfr, hasMedicalRecordData } from '../lib/medicalRecords';
 import { MealTimetableActionResult } from './MealTimetableCard';
 import { BodyMetricsCalculator } from './BodyMetricsCalculator';
 import { HealthAdvisorPanel } from './HealthAdvisorPanel';
@@ -51,6 +54,7 @@ import { HomeWidgetSection } from './HomeWidgetSection';
 import { QuickWaterResult } from './HomeHubView';
 import { HydrationTrackerCard } from './HydrationTrackerCard';
 import { MeasurementHistoryCard } from './MeasurementHistoryCard';
+import { MedicalRecordActionResult, MedicalRecordsCard } from './MedicalRecordsCard';
 import { SleepDeleteResult, SleepTrackingCard } from './SleepTrackingCard';
 import {
   ToolSpaceItem,
@@ -63,6 +67,7 @@ export type HealthToolSpace =
   | 'sleep'
   | 'sage'
   | 'body'
+  | 'medical'
   | 'sensors';
 
 export type HealthCheckupSection = 'all' | 'vitals' | 'body' | 'sensors' | HealthToolSpace;
@@ -144,6 +149,13 @@ interface HealthSensorsViewProps {
   measurementLogs: MeasurementLog[];
   onAddMeasurementLog: (entry: Omit<MeasurementLog, 'logId' | 'ownerId'>) => void;
   onDeleteMeasurementLog: (logId: string) => void;
+  medicalRecord?: MedicalRecord;
+  onSaveMedicalRecord?: (
+    next: MedicalRecord
+  ) => Promise<MedicalRecordActionResult> | MedicalRecordActionResult;
+  onClearMedicalRecord?: () =>
+    | Promise<MedicalRecordActionResult>
+    | MedicalRecordActionResult;
   sageAuthState?: 'verified' | 'signin' | 'unverified';
   onRequireSignIn?: () => void;
   onRequireEmailVerification?: () => void;
@@ -159,6 +171,7 @@ interface HealthSensorsViewProps {
     dayOfWeek: number;
     entries: MealTimetableEntry[];
   }) => Promise<MealTimetableActionResult>;
+  onUpdateCalorieGoalMode?: (goalMode: MealGoalMode) => void;
   checkupFocusRequest?: {
     section: HealthCheckupSection;
     nonce: number;
@@ -181,6 +194,8 @@ function mapSectionToSpace(section: HealthCheckupSection): HealthToolSpace | nul
       return 'sage';
     case 'body':
       return 'body';
+    case 'medical':
+      return 'medical';
     case 'sensors':
       return 'sensors';
     default:
@@ -259,6 +274,9 @@ export function HealthSensorsView({
   measurementLogs,
   onAddMeasurementLog,
   onDeleteMeasurementLog,
+  medicalRecord = DEFAULT_MEDICAL_RECORD,
+  onSaveMedicalRecord,
+  onClearMedicalRecord,
   sageAuthState = 'verified',
   onRequireSignIn,
   onRequireEmailVerification,
@@ -266,6 +284,7 @@ export function HealthSensorsView({
   onSaveMealTimetableEntry,
   onDeleteMealTimetableEntry,
   onApplyMealTimetablePlan,
+  onUpdateCalorieGoalMode,
   checkupFocusRequest,
 }: HealthSensorsViewProps) {
   const [activeSpace, setActiveSpace] = useState<HealthToolSpace | null>(null);
@@ -516,6 +535,21 @@ export function HealthSensorsView({
         tone: 'indigo',
       },
       {
+        id: 'medical',
+        title: 'Medical Records',
+        description:
+          'Optional kidney filtration (eGFR), glycemic, liver & doctor fluid limits for smarter fluid balance.',
+        statText: hasMedicalRecordData(medicalRecord)
+          ? medicalRecord.fluidRestrictionMl > 0
+            ? `Cap ${(medicalRecord.fluidRestrictionMl / 1000).toFixed(1)} L`
+            : deriveEffectiveEgfr(medicalRecord) > 0
+            ? `eGFR ${deriveEffectiveEgfr(medicalRecord)}`
+            : 'Saved'
+          : 'Optional',
+        artwork: 'medical',
+        tone: 'emerald',
+      },
+      {
         id: 'sensors',
         title: 'Steps & Sensors',
         description:
@@ -534,6 +568,7 @@ export function HealthSensorsView({
       advisorMessages.length,
       savedSageSessions.length,
       advisorTelemetry.bmi,
+      medicalRecord,
       snapshot.totalSteps,
     ]
   );
@@ -582,6 +617,11 @@ export function HealthSensorsView({
               onSaveMealTimetableEntry={onSaveMealTimetableEntry}
               onDeleteMealTimetableEntry={onDeleteMealTimetableEntry}
               onApplyMealTimetablePlan={onApplyMealTimetablePlan}
+              defaultGoalMode={settings.calorieGoalMode}
+              onboardingGoals={settings.onboardingGoals}
+              dailyStepGoal={settings.dailyStepGoal}
+              recentCaloriesBurnt={advisorTelemetry.totalCaloriesBurnt}
+              onGoalModeChange={onUpdateCalorieGoalMode}
               openSavedLogsRequest={
                 checkupFocusRequest?.openSavedLogs
                   ? {
@@ -599,6 +639,7 @@ export function HealthSensorsView({
               selectedDate={snapshot.dateKey}
               dailyWaterGoalMl={settings.dailyWaterGoalMl}
               profile={profile}
+              medicalRecord={medicalRecord}
               waterLogs={waterLogs}
               totalSteps={stepsToday}
               workoutCaloriesBurnt={caloriesBurntOnly}
@@ -676,6 +717,29 @@ export function HealthSensorsView({
                 onDeleteLog={onDeleteMeasurementLog}
               />
             </div>
+          )}
+
+          {activeToolItem.id === 'medical' && (
+            <MedicalRecordsCard
+              record={medicalRecord}
+              sageAuthState={sageAuthState}
+              onSaveMedicalRecord={
+                onSaveMedicalRecord ??
+                (() => ({
+                  ok: true,
+                  message: 'Medical record saved locally.',
+                }))
+              }
+              onClearMedicalRecord={
+                onClearMedicalRecord ??
+                (() => ({
+                  ok: true,
+                  message: 'Medical record cleared.',
+                }))
+              }
+              onRequireSignIn={onRequireSignIn}
+              onRequireEmailVerification={onRequireEmailVerification}
+            />
           )}
 
           {activeToolItem.id === 'sensors' && (() => {

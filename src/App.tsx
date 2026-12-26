@@ -118,7 +118,9 @@ import {
   buildProactiveRiskNotification,
   computeHealthAdvisorTelemetry,
   filterBannerEligibleRiskFlags,
+  pruneExpiredNotifications,
   reconcileProactiveHealthAlerts,
+  SAGE_ANNOUNCEMENT_TTL_MS,
 } from './lib/healthMetrics';
 import {
   buildSageTelemetrySlides,
@@ -153,6 +155,7 @@ import {
   deleteCalorieLogFromCloud,
   deleteLongTermGoalFromCloud,
   deleteMeasurementLogFromCloud,
+  deleteMedicalRecordFromCloud,
   deletePlannerTaskFromCloud,
   deleteSleepLogFromCloud,
   deleteMealTimetableEntryFromCloud,
@@ -181,6 +184,7 @@ import {
   syncMealTimetableChangesToCloud,
   syncMealTimetableEntryToCloud,
   syncMeasurementLogToCloud,
+  syncMedicalRecordToCloud,
   syncPlannerTaskToCloud,
   syncSageMessageToCloud,
   syncSageReportToCloud,
@@ -196,7 +200,14 @@ import {
   removeMealTimetableEntry,
   upsertMealTimetableEntry,
 } from './lib/mealTimetable';
+import {
+  DEFAULT_MEDICAL_RECORD,
+  hasMedicalRecordData,
+  PRIMARY_MEDICAL_RECORD_ID,
+  sanitizeMedicalRecordFields,
+} from './lib/medicalRecords';
 import type { MealTimetableActionResult } from './components/MealTimetableCard';
+import type { MedicalRecordActionResult } from './components/MedicalRecordsCard';
 import {
   buildPriorityDateKeys,
   getPendingSnapshotDateKeys,
@@ -234,8 +245,10 @@ import {
   HealthCheckInFrequency,
   LongTermGoal,
   LongTermGoalCategory,
+  MealGoalMode,
   MealTimetableEntry,
   MeasurementLog,
+  MedicalRecord,
   NavTab,
   PlannerTask,
   SageProposedAction,
@@ -386,6 +399,7 @@ interface PersistedLocalState {
   snapshots: Record<string, DailySnapshot>;
   appUsagesByDate: Record<string, AppDailyUsage[]>;
   wellnessProfile: WellnessProfile;
+  medicalRecord?: MedicalRecord;
   plannerTasks: PlannerTask[];
   longTermGoals?: LongTermGoal[];
   friendSharing?: FriendSharingPreferences;
@@ -522,6 +536,12 @@ function loadInitialState(): PersistedLocalState {
           snapshots: hydratedSnapshots,
           appUsagesByDate: hydratedUsages,
           wellnessProfile: parsed.wellnessProfile ?? DEFAULT_WELLNESS_PROFILE,
+          medicalRecord: parsed.medicalRecord
+            ? sanitizeMedicalRecordFields(
+                parsed.medicalRecord,
+                resolvedSettings.uid || 'local-device'
+              )
+            : DEFAULT_MEDICAL_RECORD,
           plannerTasks:
             Array.isArray(parsed.plannerTasks) && parsed.plannerTasks.length > 0
               ? parsed.plannerTasks
@@ -572,6 +592,7 @@ function loadInitialState(): PersistedLocalState {
     snapshots: seed.snapshots,
     appUsagesByDate: seed.appUsagesByDate,
     wellnessProfile: DEFAULT_WELLNESS_PROFILE,
+    medicalRecord: DEFAULT_MEDICAL_RECORD,
     plannerTasks: createInitialPlannerTasks(latestKey),
     longTermGoals: [],
     friendSharing: DEFAULT_FRIEND_SHARING,
@@ -604,6 +625,9 @@ function DashboardShell() {
   >(initial.appUsagesByDate);
   const [wellnessProfile, setWellnessProfile] = useState<WellnessProfile>(
     initial.wellnessProfile
+  );
+  const [medicalRecord, setMedicalRecord] = useState<MedicalRecord>(
+    () => initial.medicalRecord ?? DEFAULT_MEDICAL_RECORD
   );
   const [plannerTasks, setPlannerTasks] = useState<PlannerTask[]>(
     initial.plannerTasks
@@ -964,6 +988,7 @@ function DashboardShell() {
     snapshots,
     appUsagesByDate,
     wellnessProfile,
+    medicalRecord,
     plannerTasks,
     longTermGoals,
     friendSharing,
@@ -986,6 +1011,7 @@ function DashboardShell() {
       snapshots,
       appUsagesByDate,
       wellnessProfile,
+      medicalRecord,
       plannerTasks,
       longTermGoals,
       friendSharing,
@@ -1070,6 +1096,7 @@ function DashboardShell() {
         snapshots,
         appUsagesByDate,
         wellnessProfile,
+        medicalRecord,
         plannerTasks,
         longTermGoals: longTermGoals.slice(0, 60),
         friendSharing,
@@ -1089,6 +1116,7 @@ function DashboardShell() {
     snapshots,
     appUsagesByDate,
     wellnessProfile,
+    medicalRecord,
     plannerTasks,
     longTermGoals,
     friendSharing,
@@ -1177,10 +1205,15 @@ function DashboardShell() {
   const pushNotification = useCallback(
     (item: Omit<AppNotificationItem, 'id' | 'timestamp'>, alsoBrowser = true) => {
       const id = `${item.kind}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+      const defaultAutoDismissMs =
+        item.kind === 'health' || item.kind === 'goal'
+          ? Date.now() + SAGE_ANNOUNCEMENT_TTL_MS
+          : undefined;
       const next: AppNotificationItem = {
         ...item,
         id,
         timestamp: stampSyncTime(),
+        autoDismissAtMs: item.autoDismissAtMs ?? defaultAutoDismissMs,
       };
       setNotifications((prev) =>
         item.kind === 'weather'
@@ -1195,6 +1228,38 @@ function DashboardShell() {
     },
     []
   );
+
+  // Automatically dismiss Sage announcements after 5 minutes (and prune expired ones on tab resume).
+  useEffect(() => {
+    const expiries = notifications
+      .map((n) => n.autoDismissAtMs)
+      .filter((t): t is number => typeof t === 'number' && Number.isFinite(t));
+    if (expiries.length === 0) return;
+
+    const pruneNow = () => {
+      const now = Date.now();
+      setNotifications((prev) => {
+        const next = pruneExpiredNotifications(prev, now);
+        return next.length === prev.length ? prev : next;
+      });
+    };
+
+    const earliest = Math.min(...expiries);
+    const delayMs = Math.max(0, earliest - Date.now());
+    const timer = window.setTimeout(pruneNow, delayMs);
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        pruneNow();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [notifications]);
 
   const runCloudSync = useCallback(
     async (task: (uid: string) => Promise<void>): Promise<boolean> => {
@@ -1562,6 +1627,7 @@ function DashboardShell() {
             setSnapshots(fresh.snapshots);
             setAppUsagesByDate(fresh.appUsagesByDate);
             setWellnessProfile(DEFAULT_WELLNESS_PROFILE);
+            setMedicalRecord(DEFAULT_MEDICAL_RECORD);
             setPlannerTasks(createInitialPlannerTasks(freshLatest, 'local-device'));
             setLongTermGoals([]);
             setMealTimetable([]);
@@ -1630,6 +1696,10 @@ function DashboardShell() {
             setAppUsagesByDate(fresh.appUsagesByDate);
             setWellnessProfile({
               ...DEFAULT_WELLNESS_PROFILE,
+              ownerId: nextUser.uid,
+            });
+            setMedicalRecord({
+              ...DEFAULT_MEDICAL_RECORD,
               ownerId: nextUser.uid,
             });
             setPlannerTasks([]);
@@ -1749,6 +1819,12 @@ function DashboardShell() {
               ownerId: nextUser.uid,
             }
           );
+          setMedicalRecord(
+            cloud.medicalRecord ?? {
+              ...DEFAULT_MEDICAL_RECORD,
+              ownerId: nextUser.uid,
+            }
+          );
           const localStage12 = loadLocalStage12Telemetry(
             localStorage,
             nextUser.uid
@@ -1857,6 +1933,9 @@ function DashboardShell() {
           const seedProfile = isForeignLocalOwner
             ? { ...DEFAULT_WELLNESS_PROFILE, ownerId: nextUser.uid }
             : { ...cur.wellnessProfile, ownerId: nextUser.uid };
+          const seedMedical = isForeignLocalOwner
+            ? { ...DEFAULT_MEDICAL_RECORD, ownerId: nextUser.uid }
+            : { ...cur.medicalRecord, ownerId: nextUser.uid };
           const seedTasks = isForeignLocalOwner
             ? []
             : cur.plannerTasks.map((t) => ({ ...t, ownerId: nextUser.uid }));
@@ -1884,6 +1963,7 @@ function DashboardShell() {
             setSnapshots(seedSnapshots);
             setAppUsagesByDate(seedAppUsages);
             setWellnessProfile(seedProfile);
+            setMedicalRecord(seedMedical);
             setPlannerTasks([]);
             setLongTermGoals([]);
             setMealTimetable([]);
@@ -1917,7 +1997,8 @@ function DashboardShell() {
             seedGoals,
             seedWaterLogs,
             seedMeasurements,
-            seedSleepLogs
+            seedSleepLogs,
+            { medicalRecord: seedMedical }
           );
           const clearedMeta = normalizeLocalSyncMetadata(null);
           syncMetaRef.current = clearedMeta;
@@ -2293,7 +2374,7 @@ function DashboardShell() {
         latest.waterLogs.map((w) => ({ ...w, ownerId: user.uid })),
         latest.measurementLogs.map((m) => ({ ...m, ownerId: user.uid })),
         syncableSleeps,
-        { skipSnapshotOverwrite: true }
+        { skipSnapshotOverwrite: true, medicalRecord: latest.medicalRecord }
       );
 
       const confirmedSleepIds = syncableSleeps
@@ -2513,6 +2594,10 @@ function DashboardShell() {
             ...DEFAULT_WELLNESS_PROFILE,
             ownerId: credential.user.uid,
           });
+          setMedicalRecord({
+            ...DEFAULT_MEDICAL_RECORD,
+            ownerId: credential.user.uid,
+          });
           setPlannerTasks([]);
           setLongTermGoals([]);
           setMealTimetable([]);
@@ -2611,6 +2696,7 @@ function DashboardShell() {
     setSnapshots(fresh.snapshots);
     setAppUsagesByDate(fresh.appUsagesByDate);
     setWellnessProfile(DEFAULT_WELLNESS_PROFILE);
+    setMedicalRecord(DEFAULT_MEDICAL_RECORD);
     setPreviewWeatherLocation(null);
     setPlannerTasks(createInitialPlannerTasks(freshLatest, 'local-device'));
     setLongTermGoals([]);
@@ -4021,6 +4107,19 @@ function DashboardShell() {
     [runCloudSync]
   );
 
+  const handleUpdateCalorieGoalMode = useCallback(
+    (nextGoal: MealGoalMode) => {
+      if (latestStateRef.current.settings.calorieGoalMode === nextGoal) return;
+      const nextSettings: UserSettings = {
+        ...latestStateRef.current.settings,
+        calorieGoalMode: nextGoal,
+      };
+      setSettings(nextSettings);
+      void runCloudSync((uid) => syncUserSettingsToCloud(uid, nextSettings));
+    },
+    [runCloudSync]
+  );
+
   const handleAddMeasurementLog = useCallback(
     (entry: Omit<MeasurementLog, 'logId' | 'ownerId'>) => {
       const created: MeasurementLog = {
@@ -4813,7 +4912,7 @@ function DashboardShell() {
           waterLogs.map((w) => ({ ...w, ownerId: uid })),
           measurementLogs.map((m) => ({ ...m, ownerId: uid })),
           sleepLogs.map((s) => ({ ...s, ownerId: uid })),
-          { skipSnapshotOverwrite: true }
+          { skipSnapshotOverwrite: true, medicalRecord }
         )
       );
       if (user && user.emailVerified) {
@@ -4836,6 +4935,7 @@ function DashboardShell() {
       trackedApps,
       user,
       wellnessProfile,
+      medicalRecord,
       runCloudSync,
       applySnapshotSyncMeta,
       flushSnapshotToCloud,
@@ -5127,6 +5227,7 @@ function DashboardShell() {
   const handleCompleteOnboarding = useCallback(
     async (payload: {
       onboardingGoals: string[];
+      calorieGoalMode?: UserSettings['calorieGoalMode'];
       birthday: string;
       sex: 'male' | 'female' | 'non-binary';
       nickname: string;
@@ -5155,6 +5256,10 @@ function DashboardShell() {
         onboardingCompleted: true,
         sensorAutoSync: true,
         onboardingGoals: payload.onboardingGoals,
+        calorieGoalMode:
+          payload.calorieGoalMode ??
+          latestStateRef.current.settings.calorieGoalMode ??
+          '',
         birthday: payload.birthday,
         nickname: payload.nickname || latestStateRef.current.settings.nickname,
         avatarPhotoDataUrl: payload.avatarPhotoDataUrl,
@@ -5432,6 +5537,7 @@ function DashboardShell() {
     setSnapshots(fresh.snapshots);
     setAppUsagesByDate(fresh.appUsagesByDate);
     setWellnessProfile(DEFAULT_WELLNESS_PROFILE);
+    setMedicalRecord(DEFAULT_MEDICAL_RECORD);
     setPreviewWeatherLocation(null);
     setPlannerTasks([]);
     setLongTermGoals([]);
@@ -5454,6 +5560,92 @@ function DashboardShell() {
     setSelectedDate(freshLatest);
     setSyncStatus({ syncing: false, lastSyncedAt: null, error: null });
     setActiveTab('health');
+  }, [user]);
+
+  const handleSaveMedicalRecord = useCallback(
+    async (nextRecord: MedicalRecord): Promise<MedicalRecordActionResult> => {
+      const ownerId = user?.uid ?? latestStateRef.current.settings.uid ?? 'local-device';
+      const clean = sanitizeMedicalRecordFields(nextRecord, ownerId);
+      setMedicalRecord(clean);
+      latestStateRef.current = {
+        ...latestStateRef.current,
+        medicalRecord: clean,
+      };
+      if (!user) {
+        return {
+          ok: true,
+          message: 'Saved on this device. Sign in and verify your email for cloud sync.',
+        };
+      }
+      if (!user.emailVerified) {
+        return {
+          ok: true,
+          message: 'Saved on this device. Verify your email in Settings to sync to the cloud.',
+        };
+      }
+      if (!hasMedicalRecordData(clean)) {
+        try {
+          await deleteMedicalRecordFromCloud(user.uid, clean.recordId || PRIMARY_MEDICAL_RECORD_ID);
+          return {
+            ok: true,
+            message: 'Empty medical record cleared cleanly.',
+          };
+        } catch (err) {
+          return {
+            ok: false,
+            message: formatFriendlySyncError(err, 'Could not update cloud medical record right now.'),
+          };
+        }
+      }
+      try {
+        const saved = await syncMedicalRecordToCloud(
+          user.uid,
+          clean,
+          latestStateRef.current.settings
+        );
+        setMedicalRecord(saved);
+        return {
+          ok: true,
+          message: 'Medical record saved and integrated into your fluid predictions.',
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          message: formatFriendlySyncError(
+            err,
+            'Saved locally on this device, but cloud sync could not complete right now.'
+          ),
+        };
+      }
+    },
+    [user]
+  );
+
+  const handleClearMedicalRecord = useCallback(async (): Promise<MedicalRecordActionResult> => {
+    const ownerId = user?.uid ?? latestStateRef.current.settings.uid ?? 'local-device';
+    const cleared = { ...DEFAULT_MEDICAL_RECORD, ownerId };
+    setMedicalRecord(cleared);
+    latestStateRef.current = {
+      ...latestStateRef.current,
+      medicalRecord: cleared,
+    };
+    if (user && user.emailVerified) {
+      try {
+        await deleteMedicalRecordFromCloud(user.uid, PRIMARY_MEDICAL_RECORD_ID);
+      } catch (err) {
+        return {
+          ok: false,
+          message: formatFriendlySyncError(
+            err,
+            'Cleared locally, but could not remove cloud medical record right now.'
+          ),
+        };
+      }
+    }
+    return {
+      ok: true,
+      message: 'Medical record cleared — fluid targets returned to standard defaults.',
+    };
   }, [user]);
 
   const advisorTelemetry = useMemo(() => {
@@ -5496,6 +5688,7 @@ function DashboardShell() {
       syncStatus,
       isSignedIn: Boolean(user),
       isEmailVerified: Boolean(user?.emailVerified),
+      medicalRecord,
     });
   }, [
     callName,
@@ -5503,6 +5696,7 @@ function DashboardShell() {
     selectedDate,
     user,
     wellnessProfile,
+    medicalRecord,
     snapshots,
     activeApps,
     calorieLogs,
@@ -6031,6 +6225,7 @@ function DashboardShell() {
           isProactiveHealthAlert: true,
           sourceFlags: [...flags],
           sourceDateKey: dateKey,
+          autoDismissAtMs: Date.now() + SAGE_ANNOUNCEMENT_TTL_MS,
         };
         return [replacement, ...remaining.filter((n) => !n.isProactiveHealthAlert)].slice(0, 5);
       }
@@ -6211,19 +6406,23 @@ function DashboardShell() {
     () =>
       computeBmiWhrFluidTargetBand({
         totalRawL: homeTotalRawL,
+        netEffectiveHydrationL: homeEffectiveHydrationL,
         weightKg: wellnessProfile.weightKg,
         heightCm: wellnessProfile.heightCm,
         waistCm: wellnessProfile.waistCm,
         hipCm: wellnessProfile.hipCm,
         sex: wellnessProfile.sex,
+        medicalRecord,
       }),
     [
       homeTotalRawL,
+      homeEffectiveHydrationL,
       wellnessProfile.weightKg,
       wellnessProfile.heightCm,
       wellnessProfile.waistCm,
       wellnessProfile.hipCm,
       wellnessProfile.sex,
+      medicalRecord,
     ]
   );
 
@@ -6770,6 +6969,16 @@ function DashboardShell() {
               hydrationRangeMinL={homeHydrationBand.minL}
               hydrationRangeMaxL={homeHydrationBand.maxL}
               effectiveHydrationL={homeEffectiveHydrationL}
+              fluidComposition={{
+                totalFluidMl: Math.round(homeTotalRawL * 1000),
+                alcoholGrams:
+                  advisorTelemetry.hydrationBreakdown?.totalAlcoholGrams ?? 0,
+                sugarGrams:
+                  advisorTelemetry.hydrationBreakdown?.estimatedFluidSugarG ?? 0,
+                caffeineMg:
+                  advisorTelemetry.hydrationBreakdown?.totalCaffeineMg ?? 0,
+                medicalRecord,
+              }}
               profileGender={wellnessProfile.sex}
               hasBodyMeasurements={
                 wellnessProfile.weightKg > 0 && wellnessProfile.heightCm > 0
@@ -6777,6 +6986,7 @@ function DashboardShell() {
               caloriesLoggedKcal={myTodayCaloriesTaken}
               caloriesBurntKcal={myTodayCaloriesBurnt}
               bmrKcal={homeBmrKcal}
+              calorieGoalMode={settings.calorieGoalMode}
               mealLogCount={selectedDayMealCount}
               recentMeals={sortCalorieLogsNewestFirst(
                 calorieLogs.filter(
@@ -7063,10 +7273,14 @@ function DashboardShell() {
             onSaveMealTimetableEntry={handleSaveMealTimetableEntry}
             onDeleteMealTimetableEntry={handleDeleteMealTimetableEntry}
             onApplyMealTimetablePlan={handleApplyMealTimetablePlan}
+            onUpdateCalorieGoalMode={handleUpdateCalorieGoalMode}
             onUpdateWaterGoal={handleUpdateWaterGoal}
             measurementLogs={measurementLogs}
             onAddMeasurementLog={handleAddMeasurementLog}
             onDeleteMeasurementLog={handleDeleteMeasurementLog}
+            medicalRecord={medicalRecord}
+            onSaveMedicalRecord={handleSaveMedicalRecord}
+            onClearMedicalRecord={handleClearMedicalRecord}
             sageAuthState={sageAuthState}
             onRequireSignIn={() => {
               setSyncStatus((prev) => ({ ...prev, error: null }));

@@ -45,10 +45,21 @@ export function buildWeatherAdvice(params: {
   adviceMessage: string;
 } {
   const decoded = decodeWeatherCode(params.weatherCode);
+  const isHotOrSunny =
+    params.temperatureC >= 29 ||
+    params.apparentTempC >= 31 ||
+    params.uvIndex >= 7;
+  const isClearSky = params.weatherCode === 0;
+  const hasActiveRain = decoded.isRain || params.precipitationMm >= 0.3;
+  // Require stronger probability before raising an umbrella alert when no rain is falling
+  // (especially on hot, clear, or partly-cloudy days where tropical models over-predict 40-60% chances).
+  const forecastRainThresholdPct = isClearSky
+    ? 80
+    : isHotOrSunny
+    ? 70
+    : 65;
   const rainLikely =
-    decoded.isRain ||
-    params.precipitationMm > 0.2 ||
-    params.precipProbabilityPct >= 40;
+    hasActiveRain || params.precipProbabilityPct >= forecastRainThresholdPct;
 
   if (decoded.isStorm) {
     return {
@@ -69,12 +80,17 @@ export function buildWeatherAdvice(params: {
     };
   }
 
+  const strayShowerNote =
+    params.precipProbabilityPct >= 40
+      ? ` Slight ${params.precipProbabilityPct}% chance of a passing shower later.`
+      : '';
+
   if (decoded.isSnow || params.temperatureC <= 3) {
     return {
       conditionLabel: decoded.label,
       needsUmbrella: false,
       adviceTitle: `Bundle up in ${params.city}`,
-      adviceMessage: `Cold ${params.temperatureC}°C conditions (feels like ${params.apparentTempC}°C). Wear an insulated coat, gloves, and traction footwear for outdoor walks.`,
+      adviceMessage: `Cold ${params.temperatureC}°C conditions (feels like ${params.apparentTempC}°C). Wear an insulated coat, gloves, and traction footwear for outdoor walks.${strayShowerNote}`,
     };
   }
 
@@ -83,7 +99,7 @@ export function buildWeatherAdvice(params: {
       conditionLabel: decoded.label,
       needsUmbrella: false,
       adviceTitle: `Sun & hydration advisory for ${params.city}`,
-      adviceMessage: `${params.temperatureC}°C with UV index ${params.uvIndex}. Wear sunglasses, apply SPF 30+, carry water, and schedule brisk walks during cooler hours.`,
+      adviceMessage: `${params.temperatureC}°C with UV index ${params.uvIndex}. Wear sunglasses, apply SPF 30+, carry water, and schedule brisk walks during cooler hours.${strayShowerNote}`,
     };
   }
 
@@ -92,7 +108,7 @@ export function buildWeatherAdvice(params: {
       conditionLabel: decoded.label,
       needsUmbrella: false,
       adviceTitle: `Windy conditions in ${params.city}`,
-      adviceMessage: `Winds reaching ${params.windSpeedKmh} km/h (${params.temperatureC}°C). Layer up with a windbreaker if walking or commuting.`,
+      adviceMessage: `Winds reaching ${params.windSpeedKmh} km/h (${params.temperatureC}°C). Layer up with a windbreaker if walking or commuting.${strayShowerNote}`,
     };
   }
 
@@ -341,6 +357,7 @@ export async function fetchLiveWeatherForecast(
 
   const json = await fetchWeatherJsonWithRetry<{
     current?: {
+      time?: string;
       temperature_2m?: number;
       apparent_temperature?: number;
       precipitation?: number;
@@ -348,18 +365,24 @@ export async function fetchLiveWeatherForecast(
       wind_speed_10m?: number;
     };
     hourly?: {
+      time?: string[];
       precipitation_probability?: number[];
       uv_index?: number[];
     };
   }>(url, 'Weather service request failed.');
 
   const current = json.current ?? {};
-  const hourNow = new Date().getHours();
+  const hourlyTimes = json.hourly?.time ?? [];
+  const currentHourPrefix = typeof current.time === 'string' ? current.time.slice(0, 13) : '';
+  const matchedHourIdx = currentHourPrefix
+    ? hourlyTimes.findIndex((t) => typeof t === 'string' && t.startsWith(currentHourPrefix))
+    : -1;
+  const hourIndex = matchedHourIdx >= 0 ? matchedHourIdx : new Date().getHours();
   const precipProbabilityPct = Math.round(
-    json.hourly?.precipitation_probability?.[hourNow] ??
+    json.hourly?.precipitation_probability?.[hourIndex] ??
       (current.precipitation && current.precipitation > 0 ? 80 : 10)
   );
-  const uvIndex = Math.round((json.hourly?.uv_index?.[hourNow] ?? 2) * 10) / 10;
+  const uvIndex = Math.round((json.hourly?.uv_index?.[hourIndex] ?? 2) * 10) / 10;
 
   const temperatureC = Math.round((current.temperature_2m ?? 18) * 10) / 10;
   const apparentTempC = Math.round((current.apparent_temperature ?? temperatureC) * 10) / 10;

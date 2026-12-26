@@ -564,6 +564,9 @@ export async function generateMealTimetableWithSage(input: {
   dayOfWeek?: number;
   goalMode: MealGoalMode;
   preferences?: string;
+  onboardingGoals?: string[];
+  dailyStepGoal?: number;
+  recentCaloriesBurnt?: number;
   profile: {
     weightKg: number;
     heightCm: number;

@@ -1,4 +1,6 @@
 import { useId } from 'react';
+import { computeMedicalFluidModifiers } from '../lib/medicalRecords';
+import type { MedicalRecord } from '../types/telemetry';
 
 export type HydrationVesselShape = 'beaker' | 'male' | 'female';
 
@@ -108,16 +110,169 @@ export const HYDRATION_VESSEL_PATHS: Record<'male' | 'female', string> = {
   ].join(' '),
 };
 
+export interface HydrationFluidComposition {
+  totalFluidMl: number;
+  alcoholGrams: number;
+  sugarGrams: number;
+  caffeineMg: number;
+  medicalRecord?: MedicalRecord | null;
+}
+
+export type HydrationTintKind = 'water' | 'alcohol' | 'sugar' | 'caffeine' | 'mixed';
+
+export interface HydrationFluidColorResult {
+  isTinted: boolean;
+  tintKind: HydrationTintKind;
+  tintStrength: number;
+  fillRgba: string | null;
+  crestRgba: string | null;
+  tintLabel: string;
+}
+
+const WATER_RGB = [75, 145, 184] as const; // #4B91B8 mineral water
+const ALCOHOL_GOLD_RGB = [218, 165, 32] as const; // #DAA520 gold
+const SUGAR_RED_RGB = [214, 69, 69] as const; // #D64545 red
+const CAFFEINE_BROWN_RGB = [148, 92, 56] as const; // #945C38 espresso brown
+
+/**
+ * Predicts fluid color from estimated substance load (alcohol = gold, sugar = red,
+ * caffeine = brown) diluted by total fluid/water volume so drinking more water
+ * progressively clears the tint back toward pure mineral water blue.
+ * Optional medical records adjust clearance & sensitivity (e.g. reduced eGFR slows filtration).
+ */
+export function resolveHydrationFluidColors(
+  composition?: HydrationFluidComposition | null
+): HydrationFluidColorResult {
+  if (!composition || !Number.isFinite(composition.totalFluidMl) || composition.totalFluidMl <= 0) {
+    return {
+      isTinted: false,
+      tintKind: 'water',
+      tintStrength: 0,
+      fillRgba: null,
+      crestRgba: null,
+      tintLabel: 'Pure water balance',
+    };
+  }
+
+  const alcoholG = Math.max(0, Number.isFinite(composition.alcoholGrams) ? composition.alcoholGrams : 0);
+  const sugarG = Math.max(0, Number.isFinite(composition.sugarGrams) ? composition.sugarGrams : 0);
+  const caffeineMg = Math.max(0, Number.isFinite(composition.caffeineMg) ? composition.caffeineMg : 0);
+
+  const modifiers = computeMedicalFluidModifiers(composition.medicalRecord);
+  const alcoholScale = modifiers.hasClinicalInputs
+    ? Math.min(2.2, 1 / Math.max(0.45, modifiers.alcoholClearanceFactor))
+    : 1;
+  const caffeineScale = modifiers.hasClinicalInputs
+    ? Math.min(2.0, 1 / Math.max(0.45, modifiers.caffeineClearanceFactor))
+    : 1;
+  const sugarScale = modifiers.hasClinicalInputs ? modifiers.sugarLoadMultiplier : 1;
+
+  const alcoholWeight = (alcoholG / 14) * 1.3 * alcoholScale;
+  const sugarWeight = (sugarG / 25) * sugarScale;
+  const caffeineWeight = (caffeineMg / 95) * caffeineScale;
+  const totalWeight = alcoholWeight + sugarWeight + caffeineWeight;
+
+  if (totalWeight <= 0.02) {
+    return {
+      isTinted: false,
+      tintKind: 'water',
+      tintStrength: 0,
+      fillRgba: null,
+      crestRgba: null,
+      tintLabel: 'Pure water balance',
+    };
+  }
+
+  const totalLiters = Math.max(0.25, composition.totalFluidMl / 1000);
+  const concentration = totalWeight / totalLiters;
+  const tintStrength = Math.round(Math.min(1, concentration * 0.28) * 1000) / 1000;
+
+  if (tintStrength <= 0.03) {
+    return {
+      isTinted: false,
+      tintKind: 'water',
+      tintStrength: 0,
+      fillRgba: null,
+      crestRgba: null,
+      tintLabel: 'Well diluted with water',
+    };
+  }
+
+  // Blend substance hues by relative physiological load
+  const rSub =
+    (alcoholWeight * ALCOHOL_GOLD_RGB[0] +
+      sugarWeight * SUGAR_RED_RGB[0] +
+      caffeineWeight * CAFFEINE_BROWN_RGB[0]) /
+    totalWeight;
+  const gSub =
+    (alcoholWeight * ALCOHOL_GOLD_RGB[1] +
+      sugarWeight * SUGAR_RED_RGB[1] +
+      caffeineWeight * CAFFEINE_BROWN_RGB[1]) /
+    totalWeight;
+  const bSub =
+    (alcoholWeight * ALCOHOL_GOLD_RGB[2] +
+      sugarWeight * SUGAR_RED_RGB[2] +
+      caffeineWeight * CAFFEINE_BROWN_RGB[2]) /
+    totalWeight;
+
+  // Dilute substance color back toward mineral water blue according to concentration
+  const r = Math.round(WATER_RGB[0] + (rSub - WATER_RGB[0]) * tintStrength);
+  const g = Math.round(WATER_RGB[1] + (gSub - WATER_RGB[1]) * tintStrength);
+  const b = Math.round(WATER_RGB[2] + (bSub - WATER_RGB[2]) * tintStrength);
+
+  const crestR = Math.max(0, Math.round(r * 0.72));
+  const crestG = Math.max(0, Math.round(g * 0.72));
+  const crestB = Math.max(0, Math.round(b * 0.72));
+
+  const activeLabels: Array<{ kind: Exclude<HydrationTintKind, 'water' | 'mixed'>; weight: number; label: string }> = [
+    { kind: 'alcohol', weight: alcoholWeight, label: 'alcohol (gold)' },
+    { kind: 'sugar', weight: sugarWeight, label: 'sugar (red)' },
+    { kind: 'caffeine', weight: caffeineWeight, label: 'caffeine (brown)' },
+  ];
+  const significant = activeLabels
+    .filter((entry) => entry.weight / totalWeight >= 0.2)
+    .sort((a, b2) => b2.weight - a.weight);
+
+  const tintKind: HydrationTintKind =
+    significant.length === 1
+      ? significant[0].kind
+      : significant.length > 1
+      ? 'mixed'
+      : 'water';
+
+  const baseLabel =
+    significant.length > 0
+      ? `Fluid tint reflects ${significant.map((s) => s.label).join(' + ')}`
+      : 'Fluid tint diluted by water';
+  const tintLabel =
+    modifiers.hasClinicalInputs && modifiers.effectiveEgfrMlMin > 0 && modifiers.renalClearanceFactor < 0.99
+      ? `${baseLabel} · adjusted for eGFR ${modifiers.effectiveEgfrMlMin}`
+      : modifiers.hasClinicalInputs && modifiers.sugarLoadMultiplier > 1.05
+      ? `${baseLabel} · adjusted for medical record`
+      : baseLabel;
+
+  return {
+    isTinted: true,
+    tintKind,
+    tintStrength,
+    fillRgba: `rgba(${r}, ${g}, ${b}, 0.72)`,
+    crestRgba: `rgba(${crestR}, ${crestG}, ${crestB}, 0.85)`,
+    tintLabel,
+  };
+}
+
 interface HydrationVesselProps {
   waterRatio: number;
   waterPct: number;
   gender?: string | null;
+  fluidComposition?: HydrationFluidComposition | null;
 }
 
 export function HydrationVessel({
   waterRatio,
   waterPct,
   gender,
+  fluidComposition,
 }: HydrationVesselProps) {
   const rawId = useId();
   const clipId = `hydration-vessel-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -129,23 +284,35 @@ export function HydrationVessel({
   const crestY =
     Math.round((FIGURE_BOTTOM_Y - FIGURE_HEIGHT * (vesselFillPercent / 100)) * 100) /
     100;
+  const fluidColors = resolveHydrationFluidColors(fluidComposition);
 
   return (
     <div
       role="progressbar"
-      aria-label="Daily hydration progress"
+      aria-label={
+        fluidColors.isTinted
+          ? `Daily hydration progress · ${fluidColors.tintLabel}`
+          : 'Daily hydration progress'
+      }
+      title={fluidColors.isTinted ? fluidColors.tintLabel : undefined}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={Math.min(100, waterPct)}
       data-vessel-shape={shape}
+      data-hydration-tint={fluidColors.tintKind}
       className="relative w-20 h-32 shrink-0 flex items-end justify-center pt-3"
     >
       {shape === 'beaker' ? (
         <div className="relative w-16 h-28 rounded-b-[22px] rounded-t-[10px] border border-[#2A688A]/30 dark:border-[#7BB8DA]/35 bg-[#F2F8FB]/75 dark:bg-[#0B1720]/70 overflow-hidden">
-          {/* Rising water fill (compositor transform only; truly empty at 0) */}
+          {/* Rising fluid fill (compositor transform only; truly empty at 0) */}
           <div
-            className="absolute inset-x-0 bottom-0 h-full bg-[#4B91B8]/65 dark:bg-[#5BA8D1]/55 origin-bottom transition-transform duration-300 ease-out"
-            style={{ transform: `scaleY(${safeRatio})` }}
+            className={`absolute inset-x-0 bottom-0 h-full origin-bottom transition-[transform,background-color] duration-300 ease-out ${
+              fluidColors.isTinted ? '' : 'bg-[#4B91B8]/65 dark:bg-[#5BA8D1]/55'
+            }`}
+            style={{
+              transform: `scaleY(${safeRatio})`,
+              ...(fluidColors.fillRgba ? { backgroundColor: fluidColors.fillRgba } : {}),
+            }}
           />
           {/* Soft surface crest line */}
           {vesselFillPercent > 4 && vesselFillPercent < 98 && (
@@ -154,8 +321,13 @@ export function HydrationVessel({
               aria-hidden="true"
             >
               <div
-                className="absolute inset-x-0 h-[2px] bg-[#1F5E82]/50 dark:bg-[#B8E1F5]/70"
-                style={{ bottom: `${vesselFillPercent}%` }}
+                className={`absolute inset-x-0 h-[2px] ${
+                  fluidColors.isTinted ? '' : 'bg-[#1F5E82]/50 dark:bg-[#B8E1F5]/70'
+                }`}
+                style={{
+                  bottom: `${vesselFillPercent}%`,
+                  ...(fluidColors.crestRgba ? { backgroundColor: fluidColors.crestRgba } : {}),
+                }}
               />
             </div>
           )}
@@ -188,18 +360,21 @@ export function HydrationVessel({
             className="fill-[#F2F8FB]/75 dark:fill-[#0B1720]/70"
           />
 
-          {/* Rising water fill & crest clipped to silhouette */}
+          {/* Rising fluid fill & crest clipped to silhouette */}
           <g clipPath={`url(#${clipId})`}>
             <rect
               x={0}
               y={FIGURE_TOP_Y}
               width={SVG_WIDTH}
               height={FIGURE_HEIGHT}
-              className="fill-[#4B91B8]/65 dark:fill-[#5BA8D1]/55 transition-transform duration-300 ease-out"
+              className={`transition-[transform,fill] duration-300 ease-out ${
+                fluidColors.isTinted ? '' : 'fill-[#4B91B8]/65 dark:fill-[#5BA8D1]/55'
+              }`}
               style={{
                 transformBox: 'fill-box',
                 transformOrigin: '50% 100%',
                 transform: `scaleY(${safeRatio})`,
+                ...(fluidColors.fillRgba ? { fill: fluidColors.fillRgba } : {}),
               }}
             />
             {vesselFillPercent > 4 && vesselFillPercent < 98 && (
@@ -209,7 +384,10 @@ export function HydrationVessel({
                 x2={SVG_WIDTH}
                 y2={crestY}
                 strokeWidth={2}
-                className="stroke-[#1F5E82]/50 dark:stroke-[#B8E1F5]/70"
+                className={
+                  fluidColors.isTinted ? '' : 'stroke-[#1F5E82]/50 dark:stroke-[#B8E1F5]/70'
+                }
+                style={fluidColors.crestRgba ? { stroke: fluidColors.crestRgba } : undefined}
               />
             )}
           </g>

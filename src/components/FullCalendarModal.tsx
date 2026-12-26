@@ -137,7 +137,7 @@ export function FullCalendarModal({
     }
     setYears((prev) => {
       const minY = prev[0];
-      if (minY <= 1950) return prev;
+      if (minY <= 1950 || prev.includes(minY - 1)) return prev;
       return [minY - 1, ...prev];
     });
   };
@@ -147,7 +147,7 @@ export function FullCalendarModal({
     if (lastYear >= 2050) return;
     setYears((prev) => {
       const maxY = prev[prev.length - 1];
-      if (maxY >= 2050) return prev;
+      if (maxY >= 2050 || prev.includes(maxY + 1)) return prev;
       return [...prev, maxY + 1];
     });
   };
@@ -158,11 +158,15 @@ export function FullCalendarModal({
     autoReadyRef.current = false;
     setVisibleYear(clamped);
     if (!years.includes(clamped)) {
-      setYears([
-        Math.max(1950, clamped - 1),
-        clamped,
-        Math.min(2050, clamped + 1),
-      ]);
+      setYears(
+        Array.from(
+          new Set([
+            Math.max(1950, clamped - 1),
+            clamped,
+            Math.min(2050, clamped + 1),
+          ])
+        )
+      );
     }
     setPendingScrollMonthKey(mKey);
   };
@@ -336,9 +340,15 @@ export function FullCalendarModal({
               </div>
 
               <div className="grid grid-cols-7 gap-1">
-                {month.cells.map((cell) => {
+                {month.cells.map((cell, idx) => {
                   if (!cell.inMonth) {
-                    return <div key={cell.dateKey} className="min-h-[44px]" aria-hidden="true" />;
+                    return (
+                      <div
+                        key={`pad-${month.monthKey}-${cell.dateKey}-${idx}`}
+                        className="min-h-[44px]"
+                        aria-hidden="true"
+                      />
+                    );
                   }
 
                   const isSelected = cell.dateKey === selectedDate;
@@ -348,7 +358,7 @@ export function FullCalendarModal({
 
                   return (
                     <button
-                      key={cell.dateKey}
+                      key={`${month.monthKey}-${cell.dateKey}`}
                       type="button"
                       onClick={() => {
                         onSelectDate(cell.dateKey);

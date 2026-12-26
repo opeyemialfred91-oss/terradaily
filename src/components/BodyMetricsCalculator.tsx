@@ -35,7 +35,9 @@ import {
 import { CalorieLogSyncStatus } from '../services/cloudSync';
 import {
   CalorieCategory,
+  CalorieGoalMode,
   CalorieLog,
+  MealGoalMode,
   MealTimetableEntry,
   WellnessProfile,
 } from '../types/telemetry';
@@ -182,6 +184,11 @@ interface BodyMetricsCalculatorProps {
     dayOfWeek: number;
     entries: MealTimetableEntry[];
   }) => Promise<MealTimetableActionResult>;
+  defaultGoalMode?: CalorieGoalMode;
+  onboardingGoals?: string[];
+  dailyStepGoal?: number;
+  recentCaloriesBurnt?: number;
+  onGoalModeChange?: (goalMode: MealGoalMode) => void;
   section?: 'all' | 'bmi' | 'calories';
   openSavedLogsRequest?: {
     nonce: number;
@@ -247,6 +254,11 @@ export function BodyMetricsCalculator({
   onSaveMealTimetableEntry,
   onDeleteMealTimetableEntry,
   onApplyMealTimetablePlan,
+  defaultGoalMode,
+  onboardingGoals,
+  dailyStepGoal,
+  recentCaloriesBurnt,
+  onGoalModeChange,
   section = 'all',
   openSavedLogsRequest = null,
 }: BodyMetricsCalculatorProps) {
@@ -552,16 +564,20 @@ export function BodyMetricsCalculator({
   const totalSavedLogsCount = calorieLogs.length;
 
   const groupedSavedHistoryLogs = useMemo(() => {
-    const groups: Array<{ dateKey: string; items: CalorieLog[] }> = [];
+    const groupsByDate = new Map<string, CalorieLog[]>();
     for (const log of savedHistoryLogs) {
-      const last = groups[groups.length - 1];
-      if (last && last.dateKey === log.dateKey) {
-        last.items.push(log);
+      const dk = log.dateKey.trim();
+      const existing = groupsByDate.get(dk);
+      if (existing) {
+        existing.push(log);
       } else {
-        groups.push({ dateKey: log.dateKey, items: [log] });
+        groupsByDate.set(dk, [log]);
       }
     }
-    return groups;
+    return Array.from(groupsByDate.entries()).map(([dateKey, items]) => ({
+      dateKey,
+      items,
+    }));
   }, [savedHistoryLogs]);
 
   const failedOrPendingSyncEntries = useMemo(() => {
@@ -3051,6 +3067,11 @@ export function BodyMetricsCalculator({
               entries={mealTimetable}
               preferredName={preferredName}
               authState={mealTimetableAuthState}
+              defaultGoalMode={defaultGoalMode}
+              onboardingGoals={onboardingGoals}
+              dailyStepGoal={dailyStepGoal}
+              recentCaloriesBurnt={recentCaloriesBurnt}
+              onGoalModeChange={onGoalModeChange}
               onRequireSignIn={onRequireSignIn}
               onRequireEmailVerification={onRequireEmailVerification}
               onSaveEntry={onSaveMealTimetableEntry}

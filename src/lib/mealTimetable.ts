@@ -1,5 +1,6 @@
 import { getAgeAudienceTier, type AgeAudienceTier } from './ageTone.ts';
 import type {
+  CalorieGoalMode,
   MealGoalMode,
   MealTimetableEntry,
   MealTimetableSlot,
@@ -41,6 +42,39 @@ export const DEFAULT_SLOT_TIMES: Record<MealTimetableSlot, string> = {
   Dinner: '19:00',
   Snack: '16:00',
 };
+
+export const GOAL_RECOMMENDED_SLOT_TIMES: Record<
+  MealGoalMode,
+  Record<MealTimetableSlot, string>
+> = {
+  maintain: {
+    Breakfast: '07:45',
+    Lunch: '13:00',
+    Snack: '16:00',
+    Dinner: '19:00',
+  },
+  reduce: {
+    Breakfast: '07:30',
+    Lunch: '12:30',
+    Snack: '15:45',
+    Dinner: '18:15',
+  },
+  increase: {
+    Breakfast: '07:15',
+    Lunch: '12:30',
+    Snack: '15:45',
+    Dinner: '19:30',
+  },
+};
+
+export function resolveMealGoalFromCalorieGoal(
+  calorieGoalMode?: CalorieGoalMode | null
+): MealGoalMode {
+  if (calorieGoalMode === 'reduce' || calorieGoalMode === 'increase') {
+    return calorieGoalMode;
+  }
+  return 'maintain';
+}
 
 export const MEAL_TIMETABLE_LIMITS = {
   maxEntries: 84, // up to 12 entries per day * 7 days
@@ -399,6 +433,98 @@ export function evaluateMealNutritionalSafeguards(params: {
         : 'Steady daily maintenance',
     safetyNotice:
       'Daily targets stay above safe minimum floors. Consult a healthcare professional or registered dietitian for medical nutrition advice.',
+  };
+}
+
+export interface MealGoalPlanningGuidance {
+  safeguard: MealNutritionalSafeguard;
+  recommendedSlotTimes: Record<MealTimetableSlot, string>;
+  strategySummary: string;
+  foodPriorityPrompt: string;
+  timingPriorityPrompt: string;
+  notesInstruction: string;
+}
+
+/**
+ * Translates a user's calorie goal, age safeguards, and daily activity context into
+ * explicit food-selection and meal-timing priorities for Sage's meal planner and UI defaults.
+ */
+export function buildMealGoalPlanningGuidance(params: {
+  requestedGoal?: MealGoalMode | CalorieGoalMode | null;
+  age?: number | null;
+  sex?: 'male' | 'female' | 'non-binary';
+  bmrKcal?: number | null;
+  dailyStepGoal?: number | null;
+  recentCaloriesBurnt?: number | null;
+  onboardingGoals?: string[];
+}): MealGoalPlanningGuidance {
+  const normalizedGoal = resolveMealGoalFromCalorieGoal(params.requestedGoal);
+  const safeguard = evaluateMealNutritionalSafeguards({
+    age: params.age,
+    sex: params.sex,
+    bmrKcal: params.bmrKcal,
+    requestedGoal: normalizedGoal,
+  });
+
+  const recommendedSlotTimes = GOAL_RECOMMENDED_SLOT_TIMES[safeguard.effectiveGoal];
+  const stepGoal = Number(params.dailyStepGoal);
+  const activeStepCue =
+    Number.isFinite(stepGoal) && stepGoal >= 8500
+      ? ` User has an active step target (${Math.round(stepGoal).toLocaleString()} steps/day), so place slow-release carbs and protein around midday activity.`
+      : '';
+  const focusList = (params.onboardingGoals ?? [])
+    .map((g) => String(g || '').trim())
+    .filter(Boolean)
+    .slice(0, 6);
+  const onboardingCue =
+    focusList.length > 0
+      ? ` Broader wellness priorities: ${focusList.join(', ')}.`
+      : '';
+
+  if (safeguard.effectiveGoal === 'reduce') {
+    return {
+      safeguard,
+      recommendedSlotTimes,
+      strategySummary:
+        'High-satiety, nutrient-dense available whole foods timed earlier in the active day with a lighter early dinner to lower net surplus comfortably.',
+      foodPriorityPrompt:
+        'FOOD STRATEGY (Reduce daily net surplus): Pick the best filling, lower-energy-density locally available whole foods — lean protein (fish, eggs, skinless poultry, beans, lentils, tofu), high-fiber vegetables and leafy greens, moderate whole grains or starchy staples, and hydrating whole fruit; minimize heavy fried foods and added sugars so portions still feel generous and satisfying.' +
+        activeStepCue +
+        onboardingCue,
+      timingPriorityPrompt: `TIMING STRATEGY (Reduce daily net surplus): Recommend the best eating times to curb evening hunger and align fuel with daytime energy — Breakfast around ${recommendedSlotTimes.Breakfast}, main balanced Lunch around ${recommendedSlotTimes.Lunch}, a protein-and-fiber Snack around ${recommendedSlotTimes.Snack} to prevent late-day cravings, and an earlier, lighter Dinner around ${recommendedSlotTimes.Dinner} leaving a comfortable overnight rest window before sleep.`,
+      notesInstruction:
+        'In `notes` (4–12 words), concisely state why the food choice and eating time support lowering daily net surplus (e.g., "High-fiber protein curbs evening hunger; early dinner aids digestion.").',
+    };
+  }
+
+  if (safeguard.effectiveGoal === 'increase') {
+    return {
+      safeguard,
+      recommendedSlotTimes,
+      strategySummary:
+        'Wholesome calorie- and protein-dense available foods spaced evenly across 4 fueling windows so increasing daily net surplus feels comfortable.',
+      foodPriorityPrompt:
+        'FOOD STRATEGY (Increase daily net surplus): Pick the best nourishing, energy-dense locally available whole foods — hearty complex carbohydrates (oats, rice, yam, sweet potato, plantain, whole grains), quality proteins (eggs, oily fish, poultry, beans, yogurt/milk), and healthy fats (nuts, seeds, avocado, olive/groundnut oil) combined naturally so calories build cleanly without empty junk food.' +
+        activeStepCue +
+        onboardingCue,
+      timingPriorityPrompt: `TIMING STRATEGY (Increase daily net surplus): Recommend evenly spaced fueling times across the waking day so digestion stays comfortable and surplus targets are met smoothly — energizing Breakfast around ${recommendedSlotTimes.Breakfast}, substantial Lunch around ${recommendedSlotTimes.Lunch}, nutrient-dense afternoon fueling Snack around ${recommendedSlotTimes.Snack}, and a hearty recovery Dinner around ${recommendedSlotTimes.Dinner}.`,
+      notesInstruction:
+        'In `notes` (4–12 words), concisely state why the food pairing and timing build healthy surplus (e.g., "Complex carbs + protein timed after midday activity for steady gain.").',
+    };
+  }
+
+  return {
+    safeguard,
+    recommendedSlotTimes,
+    strategySummary:
+      'Balanced locally common proteins, fiber, complex carbs, and healthy fats spaced across steady daytime meal intervals.',
+    foodPriorityPrompt:
+      'FOOD STRATEGY (Maintain balance): Pick the best everyday locally available staples pairing lean protein, high-fiber produce, unrefined carbs, and healthy fats for steady energy and micronutrient coverage.' +
+      activeStepCue +
+      onboardingCue,
+    timingPriorityPrompt: `TIMING STRATEGY (Maintain balance): Recommend consistent, circadian-friendly meal times spaced roughly 3–5 hours apart — Breakfast around ${recommendedSlotTimes.Breakfast}, Lunch around ${recommendedSlotTimes.Lunch}, Snack around ${recommendedSlotTimes.Snack}, and Dinner around ${recommendedSlotTimes.Dinner} for steady daytime focus and restful sleep.`,
+    notesInstruction:
+      'In `notes` (4–12 words), briefly note the food/timing benefit (e.g., "Balanced protein and fiber timed for steady afternoon focus.").',
   };
 }
 

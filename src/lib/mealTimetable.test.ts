@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import {
+  buildMealGoalPlanningGuidance,
   evaluateMealNutritionalSafeguards,
   findDueMealReminders,
   generateMealTimetableEntryId,
   removeMealTimetableEntry,
+  resolveMealGoalFromCalorieGoal,
   sanitizeMealTimetableFields,
   upsertMealTimetableEntry,
   validateMealTimetableInput,
@@ -288,4 +292,79 @@ test('sanitizeMealTimetableFields clamps strings, bounds, and forces ownerId', (
   assert.equal(clean.estimatedCalories, 5000);
   assert.equal(clean.portion.length, 80);
   assert.equal(clean.notes.length, 240);
+});
+
+test('resolveMealGoalFromCalorieGoal and buildMealGoalPlanningGuidance tailor food and eating times to user goals', () => {
+  assert.equal(resolveMealGoalFromCalorieGoal(''), 'maintain');
+  assert.equal(resolveMealGoalFromCalorieGoal(undefined), 'maintain');
+  assert.equal(resolveMealGoalFromCalorieGoal('reduce'), 'reduce');
+  assert.equal(resolveMealGoalFromCalorieGoal('increase'), 'increase');
+
+  const reducePlan = buildMealGoalPlanningGuidance({
+    requestedGoal: 'reduce',
+    age: 31,
+    sex: 'female',
+    bmrKcal: 1420,
+    dailyStepGoal: 10000,
+    onboardingGoals: ['Weight & meal rhythm'],
+  });
+  assert.equal(reducePlan.safeguard.effectiveGoal, 'reduce');
+  assert.equal(reducePlan.recommendedSlotTimes.Dinner, '18:15');
+  assert.match(reducePlan.foodPriorityPrompt, /Reduce daily net surplus/i);
+  assert.match(reducePlan.foodPriorityPrompt, /10,000 steps\/day/);
+  assert.match(reducePlan.foodPriorityPrompt, /Weight & meal rhythm/);
+  assert.match(reducePlan.timingPriorityPrompt, /18:15/);
+
+  const increasePlan = buildMealGoalPlanningGuidance({
+    requestedGoal: 'increase',
+    age: 26,
+    sex: 'male',
+    bmrKcal: 1750,
+  });
+  assert.equal(increasePlan.safeguard.effectiveGoal, 'increase');
+  assert.equal(increasePlan.recommendedSlotTimes.Breakfast, '07:15');
+  assert.equal(increasePlan.recommendedSlotTimes.Dinner, '19:30');
+  assert.match(increasePlan.foodPriorityPrompt, /Increase daily net surplus/i);
+  assert.match(increasePlan.timingPriorityPrompt, /19:30/);
+
+  // Under-18 safeguard overrides reduce -> maintain and avoids reduction timing/food prompts
+  const teenReducePlan = buildMealGoalPlanningGuidance({
+    requestedGoal: 'reduce',
+    age: 16,
+    sex: 'male',
+    bmrKcal: 1600,
+  });
+  assert.equal(teenReducePlan.safeguard.effectiveGoal, 'maintain');
+  assert.equal(teenReducePlan.safeguard.goalWasAdjusted, true);
+  assert.equal(teenReducePlan.recommendedSlotTimes.Dinner, '19:00');
+  assert.doesNotMatch(teenReducePlan.foodPriorityPrompt, /Reduce daily net surplus/i);
+});
+
+test('App, HealthSensorsView, BodyMetricsCalculator, MealTimetableCard, and server wire user calorie goal into Sage meal planning', () => {
+  const healthSensorsSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/HealthSensorsView.tsx'),
+    'utf8'
+  );
+  const bodyCalcSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/BodyMetricsCalculator.tsx'),
+    'utf8'
+  );
+  const mealCardSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/components/MealTimetableCard.tsx'),
+    'utf8'
+  );
+  const serverSrc = fs.readFileSync(
+    path.resolve(process.cwd(), 'server.ts'),
+    'utf8'
+  );
+
+  assert.match(healthSensorsSrc, /defaultGoalMode=\{settings\.calorieGoalMode\}/);
+  assert.match(healthSensorsSrc, /onboardingGoals=\{settings\.onboardingGoals\}/);
+  assert.match(bodyCalcSrc, /defaultGoalMode=\{defaultGoalMode\}/);
+  assert.match(mealCardSrc, /resolveMealGoalFromCalorieGoal\(defaultGoalMode\)/);
+  assert.match(mealCardSrc, /buildMealGoalPlanningGuidance/);
+  assert.match(mealCardSrc, /entry\.notes/);
+  assert.match(serverSrc, /buildMealGoalPlanningGuidance/);
+  assert.match(serverSrc, /planningGuidance\.foodPriorityPrompt/);
+  assert.match(serverSrc, /planningGuidance\.timingPriorityPrompt/);
 });

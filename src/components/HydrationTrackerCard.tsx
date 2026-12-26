@@ -26,7 +26,8 @@ import {
 } from '../lib/fluidClassification';
 import { formatDateShort } from '../lib/formatters';
 import { SAGE_PORTRAIT_IMAGE } from '../lib/toolImages';
-import { WaterLog, WellnessProfile } from '../types/telemetry';
+import { computeMedicalFluidModifiers } from '../lib/medicalRecords';
+import { MedicalRecord, WaterLog, WellnessProfile } from '../types/telemetry';
 import { FluidClassArtwork } from './FluidClassArtwork';
 import { QuickWaterResult } from './HomeHubView';
 
@@ -34,6 +35,7 @@ interface HydrationTrackerCardProps {
   selectedDate: string;
   dailyWaterGoalMl: number;
   profile?: WellnessProfile;
+  medicalRecord?: MedicalRecord | null;
   waterLogs: WaterLog[];
   totalSteps?: number;
   workoutCaloriesBurnt?: number;
@@ -125,6 +127,7 @@ export function HydrationTrackerCard({
   selectedDate,
   dailyWaterGoalMl,
   profile,
+  medicalRecord = null,
   waterLogs,
   totalSteps = 0,
   workoutCaloriesBurnt = 0,
@@ -315,6 +318,11 @@ export function HydrationTrackerCard({
     setVolumeInput(volumeUnit === 'L' ? preset.litres : String(preset.amountMl));
   };
 
+  const medicalModifiers = useMemo(
+    () => computeMedicalFluidModifiers(medicalRecord),
+    [medicalRecord]
+  );
+
   const dayLogs = useMemo(
     () =>
       waterLogs
@@ -331,27 +339,32 @@ export function HydrationTrackerCard({
         totalSteps,
         workoutCaloriesBurnt,
         age: profile?.age,
+        medicalRecord,
       }),
-    [dayLogs, safeGoalMl, totalSteps, workoutCaloriesBurnt, profile?.age]
+    [dayLogs, safeGoalMl, totalSteps, workoutCaloriesBurnt, profile?.age, medicalRecord]
   );
 
   const bmiWhrBand = useMemo(
     () =>
       computeBmiWhrFluidTargetBand({
         totalRawL: homeostasis.totalRawL,
+        netEffectiveHydrationL: homeostasis.netEffectiveHydrationL,
         weightKg: profile?.weightKg,
         heightCm: profile?.heightCm,
         waistCm: profile?.waistCm,
         hipCm: profile?.hipCm,
         sex: profile?.sex,
+        medicalRecord,
       }),
     [
       homeostasis.totalRawL,
+      homeostasis.netEffectiveHydrationL,
       profile?.weightKg,
       profile?.heightCm,
       profile?.waistCm,
       profile?.hipCm,
       profile?.sex,
+      medicalRecord,
     ]
   );
 
@@ -766,6 +779,12 @@ export function HydrationTrackerCard({
               </span>
               <span>{bmiWhrBand.scaleMaxL.toFixed(1)} L</span>
             </div>
+
+            {medicalModifiers.hasClinicalInputs && medicalModifiers.cautionSummary && (
+              <p className="text-[11px] text-[#1F5E82] dark:text-[#9FD0EB] pt-1">
+                Medical record active: {medicalModifiers.cautionSummary}.
+              </p>
+            )}
           </div>
 
           {/* 2. Instant One-Tap Water Logging */}
