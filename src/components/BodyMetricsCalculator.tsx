@@ -36,8 +36,13 @@ import { CalorieLogSyncStatus } from '../services/cloudSync';
 import {
   CalorieCategory,
   CalorieLog,
+  MealTimetableEntry,
   WellnessProfile,
 } from '../types/telemetry';
+import {
+  MealTimetableActionResult,
+  MealTimetableCard,
+} from './MealTimetableCard';
 import { SageLoadingMotion } from './SageLoadingMotion';
 
 const CLEARED_CALORIE_DISPLAY_KEY = 'terra_cleared_calorie_display_v1';
@@ -163,6 +168,20 @@ interface BodyMetricsCalculatorProps {
   onDeleteCalorieLog: (logId: string) => void;
   onRequireSignIn?: () => void;
   onRequireEmailVerification?: () => void;
+  mealTimetable?: MealTimetableEntry[];
+  preferredName?: string;
+  mealTimetableAuthState?: 'verified' | 'signin' | 'unverified';
+  onSaveMealTimetableEntry?: (
+    entry: MealTimetableEntry
+  ) => Promise<MealTimetableActionResult>;
+  onDeleteMealTimetableEntry?: (
+    entryId: string
+  ) => Promise<MealTimetableActionResult>;
+  onApplyMealTimetablePlan?: (params: {
+    scope: 'day' | 'week';
+    dayOfWeek: number;
+    entries: MealTimetableEntry[];
+  }) => Promise<MealTimetableActionResult>;
   section?: 'all' | 'bmi' | 'calories';
   openSavedLogsRequest?: {
     nonce: number;
@@ -222,6 +241,12 @@ export function BodyMetricsCalculator({
   onDeleteCalorieLog,
   onRequireSignIn,
   onRequireEmailVerification,
+  mealTimetable = [],
+  preferredName = 'friend',
+  mealTimetableAuthState = 'verified',
+  onSaveMealTimetableEntry,
+  onDeleteMealTimetableEntry,
+  onApplyMealTimetablePlan,
   section = 'all',
   openSavedLogsRequest = null,
 }: BodyMetricsCalculatorProps) {
@@ -3016,6 +3041,23 @@ export function BodyMetricsCalculator({
             </div>
           )}
         </div>
+
+        {onSaveMealTimetableEntry &&
+          onDeleteMealTimetableEntry &&
+          onApplyMealTimetablePlan && (
+            <MealTimetableCard
+              profile={profile}
+              bmrKcal={normalized.bmr}
+              entries={mealTimetable}
+              preferredName={preferredName}
+              authState={mealTimetableAuthState}
+              onRequireSignIn={onRequireSignIn}
+              onRequireEmailVerification={onRequireEmailVerification}
+              onSaveEntry={onSaveMealTimetableEntry}
+              onDeleteEntry={onDeleteMealTimetableEntry}
+              onApplyPlan={onApplyMealTimetablePlan}
+            />
+          )}
       </div>
       )}
 

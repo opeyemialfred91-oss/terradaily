@@ -235,6 +235,24 @@ export interface CalorieLog {
   foodGroupTags?: string[];
 }
 
+export type MealGoalMode = 'maintain' | 'reduce' | 'increase';
+
+export type MealTimetableSlot = 'Breakfast' | 'Lunch' | 'Dinner' | 'Snack';
+
+export interface MealTimetableEntry {
+  entryId: string;
+  ownerId: string;
+  dayOfWeek: number; // 0 = Sun .. 6 = Sat
+  mealSlot: MealTimetableSlot;
+  timeHHMM: string; // HH:MM 24-hour clock
+  title: string;
+  estimatedCalories: number; // 0..5000
+  portion: string; // 0..80 chars
+  notes: string; // 0..240 chars
+  goalMode: MealGoalMode;
+  reminderEnabled: boolean;
+}
+
 export type SleepSource =
   | 'manual'
   | 'health_connect'

@@ -34,8 +34,8 @@ export const TOOL_IMAGES: Record<NavTab, ToolImageAsset> = {
     alt: 'Heart rate monitor display',
   },
   maps: {
-    src: LAMY_PORTRAIT_IMAGE.src,
-    alt: 'Lamy 3D Maps & navigation guide',
+    src: '/src/assets/images/tool_maps_globe_1797325966345.jpg',
+    alt: 'Earth globe',
   },
   apps: {
     src: '/src/assets/images/tool_apps_phone_1797325966733.jpg',

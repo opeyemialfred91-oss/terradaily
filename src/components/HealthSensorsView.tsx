@@ -32,6 +32,7 @@ import {
   DailySnapshot,
   HealthAdvisorAnalysis,
   HealthAdvisorTelemetry,
+  MealTimetableEntry,
   MeasurementLog,
   PlannerTask,
   SageProposedAction,
@@ -43,6 +44,7 @@ import {
   WeatherForecast,
   WellnessProfile,
 } from '../types/telemetry';
+import { MealTimetableActionResult } from './MealTimetableCard';
 import { BodyMetricsCalculator } from './BodyMetricsCalculator';
 import { HealthAdvisorPanel } from './HealthAdvisorPanel';
 import { HomeWidgetSection } from './HomeWidgetSection';
@@ -145,6 +147,18 @@ interface HealthSensorsViewProps {
   sageAuthState?: 'verified' | 'signin' | 'unverified';
   onRequireSignIn?: () => void;
   onRequireEmailVerification?: () => void;
+  mealTimetable?: MealTimetableEntry[];
+  onSaveMealTimetableEntry?: (
+    entry: MealTimetableEntry
+  ) => Promise<MealTimetableActionResult>;
+  onDeleteMealTimetableEntry?: (
+    entryId: string
+  ) => Promise<MealTimetableActionResult>;
+  onApplyMealTimetablePlan?: (params: {
+    scope: 'day' | 'week';
+    dayOfWeek: number;
+    entries: MealTimetableEntry[];
+  }) => Promise<MealTimetableActionResult>;
   checkupFocusRequest?: {
     section: HealthCheckupSection;
     nonce: number;
@@ -248,6 +262,10 @@ export function HealthSensorsView({
   sageAuthState = 'verified',
   onRequireSignIn,
   onRequireEmailVerification,
+  mealTimetable = [],
+  onSaveMealTimetableEntry,
+  onDeleteMealTimetableEntry,
+  onApplyMealTimetablePlan,
   checkupFocusRequest,
 }: HealthSensorsViewProps) {
   const [activeSpace, setActiveSpace] = useState<HealthToolSpace | null>(null);
@@ -558,6 +576,12 @@ export function HealthSensorsView({
               onDeleteCalorieLog={onDeleteCalorieLog}
               onRequireSignIn={onRequireSignIn}
               onRequireEmailVerification={onRequireEmailVerification}
+              mealTimetable={mealTimetable}
+              preferredName={advisorTelemetry.preferredName}
+              mealTimetableAuthState={sageAuthState}
+              onSaveMealTimetableEntry={onSaveMealTimetableEntry}
+              onDeleteMealTimetableEntry={onDeleteMealTimetableEntry}
+              onApplyMealTimetablePlan={onApplyMealTimetablePlan}
               openSavedLogsRequest={
                 checkupFocusRequest?.openSavedLogs
                   ? {

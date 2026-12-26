@@ -21,6 +21,7 @@ export type AnalyticsEventName =
   | 'calorie_estimate'
   | 'calorie_estimate_batch'
   | 'meal_organize'
+  | 'meal_timetable_generate'
   | 'cloud_sync_success'
   | 'cloud_sync_error'
   | 'monetization_support'

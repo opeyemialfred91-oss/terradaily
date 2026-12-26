@@ -309,9 +309,90 @@ export const DIRTY_DOZEN_CASES: DirtyDozenCase[] = [
     violatesInvariant: 'isValidClockHHMM(data.bedtimeHHMM)',
     payload: { bedtimeHHMM: '25:70', wakeTimeHHMM: '06:30' },
   },
+  {
+    id: 33,
+    name: 'Meal Timetable Cross-Tenant List Access',
+    targetPath: '/users/userA/mealTimetable',
+    operation: 'list',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant: 'isOwner(userId) && resource.data.ownerId == request.auth.uid',
+  },
+  {
+    id: 34,
+    name: 'Meal Timetable Owner Spoofing on Create',
+    targetPath: '/users/userA/mealTimetable/mt_1_breakfast_a1',
+    operation: 'create',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant: 'data.ownerId == userId && data.ownerId == request.auth.uid',
+    payload: { ownerId: 'userB', dayOfWeek: 1, mealSlot: 'Breakfast' },
+  },
+  {
+    id: 35,
+    name: 'Meal Timetable Shadow Field Injection',
+    targetPath: '/users/userA/mealTimetable/mt_1_breakfast_a1',
+    operation: 'create',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant: 'isValidMealTimetableEntry hasOnly([...])',
+    payload: { isAdminApproved: true },
+  },
+  {
+    id: 36,
+    name: 'Meal Timetable Invalid Day Of Week',
+    targetPath: '/users/userA/mealTimetable/mt_9_lunch_a1',
+    operation: 'create',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant: 'data.dayOfWeek is int && data.dayOfWeek >= 0 && data.dayOfWeek <= 6',
+    payload: { dayOfWeek: 9, mealSlot: 'Lunch' },
+  },
+  {
+    id: 37,
+    name: 'Meal Timetable Invalid 24-Hour Reminder Time',
+    targetPath: '/users/userA/mealTimetable/mt_1_dinner_a1',
+    operation: 'create',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant: "data.timeHHMM.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')",
+    payload: { timeHHMM: '24:99', mealSlot: 'Dinner' },
+  },
+  {
+    id: 38,
+    name: 'Meal Timetable Calorie Bounds Overflow',
+    targetPath: '/users/userA/mealTimetable/mt_1_dinner_a1',
+    operation: 'create',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant: 'data.estimatedCalories >= 0 && data.estimatedCalories <= 5000',
+    payload: { estimatedCalories: 25000 },
+  },
+  {
+    id: 39,
+    name: 'Meal Timetable Immutable EntryId/OwnerId Update',
+    targetPath: '/users/userA/mealTimetable/mt_1_lunch_a1',
+    operation: 'update',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant:
+      'incoming().ownerId == existing().ownerId && incoming().entryId == existing().entryId',
+    payload: { entryId: 'mt_other', ownerId: 'userB' },
+  },
+  {
+    id: 40,
+    name: 'Meal Timetable Path Variable Poisoning',
+    targetPath: '/users/userA/mealTimetable/bad..entry..id',
+    operation: 'create',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant: 'isValidId(entryId)',
+  },
+  {
+    id: 41,
+    name: 'Meal Timetable Client Timestamp Forgery',
+    targetPath: '/users/userA/mealTimetable/mt_1_lunch_a1',
+    operation: 'update',
+    expectedOutcome: 'PERMISSION_DENIED',
+    violatesInvariant: 'incoming().updatedAt == request.time',
+    payload: { updatedAt: '2020-01-01T00:00:00Z' },
+  },
 ];
 
 assert.ok(
-  DIRTY_DOZEN_CASES.length >= 32,
-  'Must cover all Dirty Dozen, social/goal/water, measurement/affirmation, Sage archive, and Stage 12 food/sleep cases'
+  DIRTY_DOZEN_CASES.length >= 41,
+  'Must cover all Dirty Dozen, social/goal/water, measurement/affirmation, Sage archive, Stage 12 food/sleep, and mealTimetable cases'
 );
+

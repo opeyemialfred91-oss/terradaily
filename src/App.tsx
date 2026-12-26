@@ -152,6 +152,7 @@ import {
   deleteMeasurementLogFromCloud,
   deletePlannerTaskFromCloud,
   deleteSleepLogFromCloud,
+  deleteMealTimetableEntryFromCloud,
   deleteUserAccountDataFromCloud,
   deleteWaterLogFromCloud,
   fetchSageMessagesFromCloud,
@@ -174,6 +175,8 @@ import {
   syncDailySnapshotSafely,
   syncDailyUpdateToCloud,
   syncLongTermGoalToCloud,
+  syncMealTimetableChangesToCloud,
+  syncMealTimetableEntryToCloud,
   syncMeasurementLogToCloud,
   syncPlannerTaskToCloud,
   syncSageMessageToCloud,
@@ -183,6 +186,14 @@ import {
   syncWaterLogToCloud,
   syncWellnessProfileToCloud,
 } from './services/cloudSync';
+import { computeTimetableReplaceDiff } from './services/mealTimetableSyncCore';
+import {
+  findDueMealReminders,
+  MEAL_DAY_FULL_LABELS,
+  removeMealTimetableEntry,
+  upsertMealTimetableEntry,
+} from './lib/mealTimetable';
+import type { MealTimetableActionResult } from './components/MealTimetableCard';
 import {
   buildPriorityDateKeys,
   getPendingSnapshotDateKeys,
@@ -220,6 +231,7 @@ import {
   HealthCheckInFrequency,
   LongTermGoal,
   LongTermGoalCategory,
+  MealTimetableEntry,
   MeasurementLog,
   NavTab,
   PlannerTask,
@@ -587,6 +599,7 @@ function DashboardShell() {
   const [longTermGoals, setLongTermGoals] = useState<LongTermGoal[]>(
     () => initial.longTermGoals ?? []
   );
+  const [mealTimetable, setMealTimetable] = useState<MealTimetableEntry[]>([]);
   const [friendSharing, setFriendSharing] = useState<FriendSharingPreferences>(
     () => initial.friendSharing ?? DEFAULT_FRIEND_SHARING
   );
@@ -1515,6 +1528,7 @@ function DashboardShell() {
             setWellnessProfile(DEFAULT_WELLNESS_PROFILE);
             setPlannerTasks(createInitialPlannerTasks(freshLatest, 'local-device'));
             setLongTermGoals([]);
+            setMealTimetable([]);
             setFriendSharing(DEFAULT_FRIEND_SHARING);
             setCalorieLogs(createInitialCalorieLogs(freshLatest, 'local-device'));
             setSleepLogs([]);
@@ -1584,6 +1598,7 @@ function DashboardShell() {
             });
             setPlannerTasks([]);
             setLongTermGoals([]);
+            setMealTimetable([]);
             setFriendSharing(DEFAULT_FRIEND_SHARING);
             setCalorieLogs([]);
             setSleepLogs([]);
@@ -1728,6 +1743,7 @@ function DashboardShell() {
 
           setPlannerTasks(cloud.plannerTasks);
           setLongTermGoals(cloud.longTermGoals);
+          setMealTimetable(cloud.mealTimetable);
           setCalorieLogs(calMerge.merged);
           setSleepLogs(sleepMerge.merged);
           setWaterLogs(cloud.waterLogs);
@@ -1834,6 +1850,7 @@ function DashboardShell() {
             setWellnessProfile(seedProfile);
             setPlannerTasks([]);
             setLongTermGoals([]);
+            setMealTimetable([]);
             setCalorieLogs([]);
             setSleepLogs([]);
             setWaterLogs([]);
@@ -2111,12 +2128,51 @@ function DashboardShell() {
           }
         }
       }
+
+      // Recurring weekly meal timetable reminders reusing the exact same alarm infrastructure
+      const dueMeals = findDueMealReminders({
+        entries: mealTimetable,
+        now,
+        todayKey,
+        firedKeys: firedAlarmsRef.current,
+        preAlarmKeys: preAlarmNotifiedRef.current,
+        allowPreAlarm: canLockScreen,
+      });
+      for (const match of dueMeals) {
+        if (match.kind === 'exact') {
+          firedAlarmsRef.current.add(match.dedupeKey);
+          playAlarmChime();
+          const detailParts = [
+            match.entry.portion,
+            match.entry.estimatedCalories > 0
+              ? `${match.entry.estimatedCalories} kcal`
+              : '',
+            match.entry.notes,
+          ].filter(Boolean);
+          pushNotification({
+            kind: 'alarm',
+            title: `Hey ${friendName} · ${match.entry.mealSlot} (${match.entry.timeHHMM})`,
+            message:
+              detailParts.length > 0
+                ? `${match.entry.title} — ${detailParts.join(' · ')}`
+                : match.entry.title,
+          });
+        } else {
+          preAlarmNotifiedRef.current.add(match.dedupeKey);
+          sendBrowserNotification(
+            `${match.entry.mealSlot} in ${match.minsLeft} min · ${match.entry.title}`,
+            match.entry.portion
+              ? `Planned for ${match.entry.timeHHMM} · ${match.entry.portion}`
+              : `Scheduled for ${match.entry.timeHHMM}`
+          );
+        }
+      }
     };
 
     checkAlarms();
     const timer = window.setInterval(checkAlarms, 5000);
     return () => window.clearInterval(timer);
-  }, [plannerTasks, latestDayKey, notifPermission, pushNotification, user?.displayName]);
+  }, [plannerTasks, mealTimetable, latestDayKey, notifPermission, pushNotification, user?.displayName]);
 
   const handleManualSync = useCallback(async () => {
     if (!user || manualSyncInFlightRef.current) return;
@@ -2423,6 +2479,7 @@ function DashboardShell() {
           });
           setPlannerTasks([]);
           setLongTermGoals([]);
+          setMealTimetable([]);
           setFriendSharing(DEFAULT_FRIEND_SHARING);
           setCalorieLogs([]);
           setWaterLogs([]);
@@ -2521,6 +2578,7 @@ function DashboardShell() {
     setPreviewWeatherLocation(null);
     setPlannerTasks(createInitialPlannerTasks(freshLatest, 'local-device'));
     setLongTermGoals([]);
+    setMealTimetable([]);
     setFriendSharing(DEFAULT_FRIEND_SHARING);
     setCalorieLogs(createInitialCalorieLogs(freshLatest, 'local-device'));
     setSleepLogs([]);
@@ -3770,6 +3828,147 @@ function DashboardShell() {
       void runCloudSync((uid) => deleteWaterLogFromCloud(uid, logId));
     },
     [runCloudSync]
+  );
+
+  const handleSaveMealTimetableEntry = useCallback(
+    async (entry: MealTimetableEntry): Promise<MealTimetableActionResult> => {
+      if (!user) {
+        setMealTimetable((prev) =>
+          upsertMealTimetableEntry(prev, { ...entry, ownerId: 'local-device' })
+        );
+        return {
+          ok: true,
+          message: 'Added for this session — sign in to save and sync your meal timetable.',
+        };
+      }
+      if (!user.emailVerified) {
+        setMealTimetable((prev) =>
+          upsertMealTimetableEntry(prev, { ...entry, ownerId: user.uid })
+        );
+        return {
+          ok: true,
+          message: 'Added for this session — verify your email to sync across devices.',
+        };
+      }
+      if (!isOnline) {
+        return {
+          ok: false,
+          message: 'You appear to be offline. Reconnect to save your meal timetable to the cloud.',
+        };
+      }
+
+      const previous = mealTimetable;
+      const optimistic: MealTimetableEntry = { ...entry, ownerId: user.uid };
+      setMealTimetable((prev) => upsertMealTimetableEntry(prev, optimistic));
+      const synced = await runCloudSync(async (uid) => {
+        await syncMealTimetableEntryToCloud(uid, optimistic, latestStateRef.current.settings);
+      });
+      if (!synced) {
+        setMealTimetable(previous);
+        return {
+          ok: false,
+          message:
+            'Could not save to cloud yet. Check your connection or deploy the updated Firestore rules.',
+        };
+      }
+      return {
+        ok: true,
+        message: optimistic.reminderEnabled
+          ? `Saved · reminder on for ${MEAL_DAY_FULL_LABELS[optimistic.dayOfWeek]} at ${optimistic.timeHHMM}.`
+          : 'Saved to your cloud meal timetable.',
+      };
+    },
+    [user, isOnline, mealTimetable, runCloudSync]
+  );
+
+  const handleDeleteMealTimetableEntry = useCallback(
+    async (entryId: string): Promise<MealTimetableActionResult> => {
+      if (!user || !user.emailVerified) {
+        setMealTimetable((prev) => removeMealTimetableEntry(prev, entryId));
+        return { ok: true, message: 'Removed from session timetable.' };
+      }
+      if (!isOnline) {
+        return {
+          ok: false,
+          message: 'You appear to be offline. Reconnect to delete this meal from the cloud.',
+        };
+      }
+
+      const previous = mealTimetable;
+      setMealTimetable((prev) => removeMealTimetableEntry(prev, entryId));
+      const synced = await runCloudSync((uid) =>
+        deleteMealTimetableEntryFromCloud(uid, entryId)
+      );
+      if (!synced) {
+        setMealTimetable(previous);
+        return {
+          ok: false,
+          message: 'Could not delete from cloud. Please try again.',
+        };
+      }
+      return { ok: true, message: 'Meal removed from your timetable.' };
+    },
+    [user, isOnline, mealTimetable, runCloudSync]
+  );
+
+  const handleApplyMealTimetablePlan = useCallback(
+    async (params: {
+      scope: 'day' | 'week';
+      dayOfWeek: number;
+      entries: MealTimetableEntry[];
+    }): Promise<MealTimetableActionResult> => {
+      if (!user || !user.emailVerified) {
+        return {
+          ok: false,
+          message: 'Sign in and verify your email to save your Sage timetable to the cloud.',
+        };
+      }
+      if (!isOnline) {
+        return {
+          ok: false,
+          message: 'You appear to be offline. Reconnect to save this timetable to the cloud.',
+        };
+      }
+
+      const normalizedIncoming = params.entries.map((entry) => ({
+        ...entry,
+        ownerId: user.uid,
+      }));
+      const diff = computeTimetableReplaceDiff({
+        existing: mealTimetable,
+        incoming: normalizedIncoming,
+        scope: params.scope,
+        dayOfWeek: params.dayOfWeek,
+      });
+
+      const previous = mealTimetable;
+      setMealTimetable(diff.nextEntries);
+      const synced = await runCloudSync(async (uid) => {
+        await syncMealTimetableChangesToCloud(
+          uid,
+          diff.toUpsert,
+          diff.toDeleteIds,
+          latestStateRef.current.settings
+        );
+      });
+      if (!synced) {
+        setMealTimetable(previous);
+        return {
+          ok: false,
+          message:
+            'Could not save the plan to cloud yet. Please retry once your connection or rules are ready.',
+        };
+      }
+
+      return {
+        ok: true,
+        message:
+          params.scope === 'week'
+            ? `Saved ${diff.toUpsert.length} weekly meals with reminders to your account.`
+            : `Saved ${MEAL_DAY_FULL_LABELS[params.dayOfWeek]} meal plan with reminders.`,
+      };
+    },
+    [user, isOnline, mealTimetable, runCloudSync]
   );
 
   const handleUpdateWaterGoal = useCallback(
@@ -5199,6 +5398,7 @@ function DashboardShell() {
     setPreviewWeatherLocation(null);
     setPlannerTasks([]);
     setLongTermGoals([]);
+    setMealTimetable([]);
     setFriendSharing(DEFAULT_FRIEND_SHARING);
     setCalorieLogs([]);
     setSleepLogs([]);
@@ -6757,6 +6957,10 @@ function DashboardShell() {
             onAddWaterLog={handleAddWaterLog}
             onUpdateWaterLog={handleUpdateWaterLog}
             onDeleteWaterLog={handleDeleteWaterLog}
+            mealTimetable={mealTimetable}
+            onSaveMealTimetableEntry={handleSaveMealTimetableEntry}
+            onDeleteMealTimetableEntry={handleDeleteMealTimetableEntry}
+            onApplyMealTimetablePlan={handleApplyMealTimetablePlan}
             onUpdateWaterGoal={handleUpdateWaterGoal}
             measurementLogs={measurementLogs}
             onAddMeasurementLog={handleAddMeasurementLog}

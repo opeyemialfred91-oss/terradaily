@@ -660,7 +660,6 @@ export function HomeHubView({
                   {entries.map((tool) => {
                     const img = TOOL_IMAGES[tool.id];
                     const isSage = tool.id === 'sage';
-                    const isCharacter = isSage || tool.id === 'maps';
                     return (
                       <li key={tool.id}>
                         <button
@@ -671,7 +670,7 @@ export function HomeHubView({
                         >
                           <div
                             className={`w-10 h-10 overflow-hidden shrink-0 bg-[#E6E4DA] dark:bg-[#1B2B22] ${
-                              isCharacter ? 'rounded-full ring-1 ring-[#78977B]/50' : 'rounded-xl'
+                              isSage ? 'rounded-full ring-1 ring-[#78977B]/50' : 'rounded-xl'
                             }`}
                           >
                             <img

@@ -377,7 +377,7 @@ export function NavigationDrawer({
               {TOOL_ITEMS.map((item) => {
                 const img = TOOL_IMAGES[item.id];
                 const isActive = activeTab === item.id;
-                const isCharacter = item.id === 'sage' || item.id === 'maps';
+                const isSage = item.id === 'sage';
                 return (
                   <li key={item.id}>
                     <button
@@ -393,7 +393,7 @@ export function NavigationDrawer({
                       <div className="flex items-center gap-3 min-w-0">
                         <div
                           className={`w-9 h-9 overflow-hidden shrink-0 bg-[#E6E4DA] dark:bg-[#1B2B22] ${
-                            isCharacter
+                            isSage
                               ? 'rounded-full ring-1 ring-[#78977B]/50'
                               : 'rounded-xl'
                           }`}

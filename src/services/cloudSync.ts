@@ -72,6 +72,14 @@ import {
   type StorageLike,
 } from './stage12SyncCore';
 import {
+  buildSanitizedMealTimetableData,
+  MEAL_TIMETABLE_COLLECTION,
+  MEAL_TIMETABLE_QUERY_LIMIT,
+  readMealTimetableFromDoc,
+  syncMealTimetableChangesWithDeps,
+} from './mealTimetableSyncCore';
+import { sortMealTimetableEntries } from '../lib/mealTimetable';
+import {
   AdvisorChatMessage,
   AppCategory,
   AppDailyUsage,
@@ -81,6 +89,7 @@ import {
   HealthAdvisorFlag,
   LongTermGoal,
   LongTermGoalCategory,
+  MealTimetableEntry,
   MeasurementLog,
   PlannerTask,
   SavedSageReport,
@@ -880,6 +889,7 @@ export async function fetchUserCloudBundle(
   appUsagesByDate: Record<string, AppDailyUsage[]>;
   wellnessProfile: WellnessProfile | null;
   plannerTasks: PlannerTask[];
+  mealTimetable: MealTimetableEntry[];
   longTermGoals: LongTermGoal[];
   calorieLogs: CalorieLog[];
   waterLogs: WaterLog[];
@@ -1161,6 +1171,29 @@ export async function fetchUserCloudBundle(
     handleFirestoreError(error, OperationType.LIST, tasksPath);
   }
 
+  let mealTimetable: MealTimetableEntry[] = [];
+  const mealTimetablePath = `users/${uid}/${MEAL_TIMETABLE_COLLECTION}`;
+  try {
+    const mtQ = query(
+      collection(db, mealTimetablePath),
+      where('ownerId', '==', uid),
+      limit(MEAL_TIMETABLE_QUERY_LIMIT)
+    );
+    const mtSnap = await getDocs(mtQ);
+    const parsedEntries: MealTimetableEntry[] = [];
+    mtSnap.forEach((docSnap) => {
+      const parsed = readMealTimetableFromDoc(
+        docSnap.data() as Record<string, unknown>,
+        docSnap.id,
+        uid
+      );
+      if (parsed) parsedEntries.push(parsed);
+    });
+    mealTimetable = sortMealTimetableEntries(parsedEntries);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, mealTimetablePath);
+  }
+
   const longTermGoals: LongTermGoal[] = [];
   const goalsPath = `users/${uid}/longTermGoals`;
   try {
@@ -1347,6 +1380,7 @@ export async function fetchUserCloudBundle(
     appUsagesByDate,
     wellnessProfile,
     plannerTasks,
+    mealTimetable,
     longTermGoals,
     calorieLogs,
     waterLogs,
@@ -1602,6 +1636,67 @@ export async function deletePlannerTaskFromCloud(
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
   }
+}
+
+export async function syncMealTimetableEntryToCloud(
+  uid: string,
+  entry: MealTimetableEntry,
+  fallbackSettings?: UserSettings
+): Promise<MealTimetableEntry> {
+  await ensureFreshVerifiedToken().catch(() => false);
+  await ensureUserRootExists(uid, fallbackSettings);
+  const clean = buildSanitizedMealTimetableData(entry, uid, serverTimestamp());
+  const path = `users/${uid}/${MEAL_TIMETABLE_COLLECTION}/${clean.entryId}`;
+  try {
+    await setDoc(doc(db, path), clean);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+  const { updatedAt: _serverTs, ...saved } = clean;
+  return saved;
+}
+
+export async function deleteMealTimetableEntryFromCloud(
+  uid: string,
+  entryId: string
+): Promise<void> {
+  await ensureFreshVerifiedToken().catch(() => false);
+  const path = `users/${uid}/${MEAL_TIMETABLE_COLLECTION}/${entryId}`;
+  try {
+    await deleteDoc(doc(db, path));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function syncMealTimetableChangesToCloud(
+  uid: string,
+  toUpsert: MealTimetableEntry[],
+  toDeleteIds: string[],
+  fallbackSettings?: UserSettings
+): Promise<{ writtenCount: number; deletedCount: number }> {
+  await ensureFreshVerifiedToken().catch(() => false);
+  await ensureUserRootExists(uid, fallbackSettings);
+  return syncMealTimetableChangesWithDeps({
+    uid,
+    toUpsert,
+    toDeleteIds,
+    makeServerTimestamp: () => serverTimestamp(),
+    writeEntry: async (path, payload) => {
+      try {
+        await setDoc(doc(db, path), payload);
+      } catch (error) {
+        handleFirestoreError(error, OperationType.WRITE, path);
+      }
+    },
+    deleteEntry: async (path) => {
+      try {
+        await deleteDoc(doc(db, path));
+      } catch (error) {
+        handleFirestoreError(error, OperationType.DELETE, path);
+      }
+    },
+  });
 }
 
 export async function syncLongTermGoalToCloud(
@@ -2049,6 +2144,7 @@ export async function deleteUserAccountDataFromCloud(
     'trackedApps',
     'wellnessProfile',
     'plannerTasks',
+    MEAL_TIMETABLE_COLLECTION,
     'longTermGoals',
     'waterLogs',
     'measurementLogs',

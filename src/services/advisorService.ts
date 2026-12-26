@@ -4,6 +4,8 @@ import { apiUrl } from '../lib/nativeBridge';
 import {
   HealthAdvisorAnalysis,
   HealthAdvisorTelemetry,
+  MealGoalMode,
+  MealTimetableEntry,
   SageChatAttachment,
   SageGroundingSource,
   SageProposedAction,
@@ -538,3 +540,70 @@ export async function speakSageReply(input: {
     mimeType: payload.mimeType || 'audio/wav',
   };
 }
+
+export interface SageMealTimetableSafeguardSummary {
+  ageTier: 'child' | 'teen' | 'adult' | 'older_adult';
+  effectiveGoal: MealGoalMode;
+  goalWasAdjusted: boolean;
+  targetCaloriesKcal: number;
+  safeFloorKcal: number;
+  estimatedMaintenanceKcal: number;
+  guidanceLabel: string;
+  safetyNotice: string;
+}
+
+export interface SageMealTimetableResponse {
+  summary: string;
+  targetCaloriesKcal: number;
+  safeguard: SageMealTimetableSafeguardSummary;
+  entries: MealTimetableEntry[];
+}
+
+export async function generateMealTimetableWithSage(input: {
+  scope: 'day' | 'week';
+  dayOfWeek?: number;
+  goalMode: MealGoalMode;
+  preferences?: string;
+  profile: {
+    weightKg: number;
+    heightCm: number;
+    waistCm: number;
+    hipCm: number;
+    age: number;
+    sex: 'male' | 'female' | 'non-binary';
+    weatherCity: string;
+  };
+  bmrKcal: number;
+  preferredName?: string;
+}): Promise<SageMealTimetableResponse> {
+  const payload = await postToSageWithRetry<{
+    summary?: string;
+    targetCaloriesKcal?: number;
+    safeguard?: SageMealTimetableSafeguardSummary;
+    entries?: MealTimetableEntry[];
+    error?: string;
+    code?: string;
+  }>(
+    '/api/sage/meal-timetable',
+    input,
+    'Sage could not draft a meal timetable right now. Please try again.',
+    45_000
+  );
+
+  if (!Array.isArray(payload.entries) || payload.entries.length === 0 || !payload.safeguard) {
+    throw new Error('Sage returned an incomplete meal timetable. Please try again.');
+  }
+
+  trackAnalyticsEvent('meal_timetable_generate', {
+    scope: input.scope,
+    count: payload.entries.length,
+  });
+
+  return {
+    summary: payload.summary || 'Balanced timetable ready for review.',
+    targetCaloriesKcal: Number(payload.targetCaloriesKcal || payload.safeguard.targetCaloriesKcal),
+    safeguard: payload.safeguard,
+    entries: payload.entries,
+  };
+}
+
