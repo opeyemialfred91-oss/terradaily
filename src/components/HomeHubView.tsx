@@ -1,6 +1,7 @@
-import { ReactNode, useEffect, useRef, useState } from 'react';
+import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Droplets, Plus, X } from 'lucide-react';
 import { formatDateShort } from '../lib/formatters';
+import { buildStatusTickerQueue, StatusTickerTarget } from '../lib/statusTicker';
 import { TOOL_IMAGES } from '../lib/toolImages';
 import { CalorieLog, NavTab, WeatherForecast } from '../types/telemetry';
 import {
@@ -113,16 +114,19 @@ export interface QuickWaterResult {
 
 interface HomeHubViewProps {
   greetingHeadline?: string;
+  callName?: string;
   selectedDate: string;
   todayKey: string;
   waterIntakeMl: number;
   waterGoalMl: number;
   waterLogCount: number;
   hydrationStatusLabel?: string;
+  hydrationStatus?: 'too_small' | 'optimal' | 'too_much' | null;
   hydrationRangeMinL?: number;
   hydrationRangeMaxL?: number;
   effectiveHydrationL?: number;
   profileGender?: string | null;
+  hasBodyMeasurements?: boolean;
   caloriesLoggedKcal: number;
   caloriesBurntKcal: number;
   bmrKcal?: number;
@@ -137,21 +141,25 @@ interface HomeHubViewProps {
   onQuickAddWater?: (amountMl: number) => void | Promise<QuickWaterResult>;
   onLogMeal: () => void;
   onOpenMealHistory?: (editLogId?: string) => void;
+  onOpenBodyMeasurement?: () => void;
   onOpenTool: (tab: NavTab) => void;
 }
 
 export function HomeHubView({
   greetingHeadline,
+  callName = 'friend',
   selectedDate,
   todayKey,
   waterIntakeMl,
   waterGoalMl,
   waterLogCount,
   hydrationStatusLabel,
+  hydrationStatus = null,
   hydrationRangeMinL,
   hydrationRangeMaxL,
   effectiveHydrationL,
   profileGender,
+  hasBodyMeasurements = true,
   caloriesLoggedKcal,
   caloriesBurntKcal,
   bmrKcal = 0,
@@ -166,11 +174,13 @@ export function HomeHubView({
   onQuickAddWater,
   onLogMeal,
   onOpenMealHistory,
+  onOpenBodyMeasurement,
   onOpenTool,
 }: HomeHubViewProps) {
   const [quickWaterNotice, setQuickWaterNotice] = useState<QuickWaterResult | null>(null);
   const quickWaterSeqRef = useRef(0);
   const [weatherDismissed, setWeatherDismissed] = useState(false);
+  const [tickerIndex, setTickerIndex] = useState(0);
   const [mealPhotoFailed, setMealPhotoFailed] = useState(false);
 
   useEffect(() => {
@@ -247,6 +257,70 @@ export function HomeHubView({
     hasCalorieEnergyData
   );
 
+  const weatherText = weather
+    ? `${Math.round(weather.temperatureC)}°C ${weather.conditionLabel}${
+        weather.city ? ` in ${weather.city}` : ''
+      }`
+    : null;
+
+  const tickerQueue = useMemo(
+    () =>
+      isToday
+        ? buildStatusTickerQueue({
+            weatherText,
+            callName,
+            hasBodyMeasurements,
+            calorieBand: calorieEnergyState.band,
+            hydrationStatus,
+          })
+        : [],
+    [isToday, weatherText, callName, hasBodyMeasurements, calorieEnergyState.band, hydrationStatus]
+  );
+
+  const tickerSignature = useMemo(
+    () => tickerQueue.map((item) => item.id).join('|'),
+    [tickerQueue]
+  );
+
+  useEffect(() => {
+    setTickerIndex(0);
+  }, [tickerSignature]);
+
+  const activeTickerItem =
+    tickerQueue.length > 0 ? tickerQueue[tickerIndex % tickerQueue.length] : null;
+
+  useEffect(() => {
+    if (weatherDismissed || tickerQueue.length <= 1 || !activeTickerItem) return;
+    const timer = window.setTimeout(() => {
+      setTickerIndex((prev) => (prev + 1) % tickerQueue.length);
+    }, activeTickerItem.durationMs);
+    return () => window.clearTimeout(timer);
+  }, [weatherDismissed, tickerQueue.length, activeTickerItem, tickerIndex]);
+
+  const handleTickerClick = (target: StatusTickerTarget) => {
+    if (target === 'weather') {
+      onOpenTool('weather');
+      return;
+    }
+    if (target === 'body') {
+      if (onOpenBodyMeasurement) {
+        onOpenBodyMeasurement();
+        return;
+      }
+      onOpenTool('health');
+      return;
+    }
+    if (target === 'hydration') {
+      onLogWater();
+      return;
+    }
+    if (target === 'meal') {
+      onLogMeal();
+      return;
+    }
+    onOpenTool('health');
+  };
+
   const handleOpenHistory = (editLogId?: string) => {
     if (onOpenMealHistory) {
       onOpenMealHistory(editLogId);
@@ -289,24 +363,25 @@ export function HomeHubView({
               {dateDisplay}
             </span>
 
-            {weather && !weatherDismissed && isToday && (
-              <span className="inline-flex items-center gap-1.5 min-w-0">
-                <span aria-hidden="true" className="text-[#C8C5B8] dark:text-[#354C3E]">
+            {activeTickerItem && !weatherDismissed && isToday && (
+              <span className="inline-flex items-center gap-1.5 min-w-0 max-w-full">
+                <span aria-hidden="true" className="text-[#C8C5B8] dark:text-[#354C3E] shrink-0">
                   ·
                 </span>
                 <button
+                  key={activeTickerItem.id}
                   type="button"
-                  onClick={() => onOpenTool('weather')}
-                  className="min-h-[44px] -my-2 inline-flex items-center font-sans hover:text-[#284B38] dark:hover:text-[#E5EBE3] transition-colors truncate focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-xs"
+                  onClick={() => handleTickerClick(activeTickerItem.target)}
+                  aria-live="polite"
+                  className="min-h-[44px] -my-2 inline-flex items-center text-left font-sans hover:text-[#284B38] dark:hover:text-[#E5EBE3] transition-opacity duration-300 motion-reduce:transition-none leading-snug focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-xs"
                 >
-                  {Math.round(weather.temperatureC)}°C {weather.conditionLabel}
-                  {weather.city ? ` in ${weather.city}` : ''}
+                  {activeTickerItem.text}
                 </button>
                 <button
                   type="button"
                   onClick={() => setWeatherDismissed(true)}
-                  aria-label="Dismiss weather note"
-                  className="min-h-[44px] min-w-[44px] -my-2 -mr-2 inline-flex items-center justify-center text-[#525F54] dark:text-[#A9B7AA] hover:text-[#343B35] dark:hover:text-[#F2F0E8] transition-colors rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                  aria-label="Dismiss status announcement"
+                  className="min-h-[44px] min-w-[44px] -my-2 -mr-2 inline-flex items-center justify-center shrink-0 text-[#525F54] dark:text-[#A9B7AA] hover:text-[#343B35] dark:hover:text-[#F2F0E8] transition-colors rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   <X className="w-3.5 h-3.5" aria-hidden="true" />
                 </button>

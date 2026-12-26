@@ -117,6 +117,8 @@ import { reportCrashError, trackAnalyticsEvent } from './lib/monitoring';
 import {
   buildProactiveRiskNotification,
   computeHealthAdvisorTelemetry,
+  filterBannerEligibleRiskFlags,
+  reconcileProactiveHealthAlerts,
 } from './lib/healthMetrics';
 import {
   buildSageTelemetrySlides,
@@ -1183,6 +1185,8 @@ function DashboardShell() {
       setNotifications((prev) =>
         item.kind === 'weather'
           ? [next, ...prev.filter((n) => n.kind !== 'weather')].slice(0, 5)
+          : item.isProactiveHealthAlert
+          ? [next, ...prev.filter((n) => !n.isProactiveHealthAlert)].slice(0, 5)
           : [next, ...prev.slice(0, 4)]
       );
       if (alsoBrowser) {
@@ -5957,31 +5961,81 @@ function DashboardShell() {
     ]
   );
 
-  // Alert user proactively whenever health data becomes suspicious of a risk and let Sage advise
+  // Alert user proactively whenever health data becomes suspicious of a risk and let Sage advise.
+  // Meal, calorie, and hydration tips rotate quietly in the Home header weather line instead of
+  // crowding the large notification banner; stale banners still auto-dismiss as soon as data improves.
   useEffect(() => {
-    const flags = advisorTelemetry.flaggedMetrics;
+    const flags = filterBannerEligibleRiskFlags(advisorTelemetry.flaggedMetrics);
+    const dateKey = advisorTelemetry.dateKey;
+    const prevSignature = healthFlagNotifiedRef.current;
+
+    const preview = reconcileProactiveHealthAlerts({
+      prevSignature,
+      currentFlags: flags,
+      currentDateKey: dateKey,
+      existingAlerts: [],
+    });
+
     if (flags.length === 0) {
       healthFlagNotifiedRef.current = '';
-      return;
-    }
-    const signature = flags.join('|');
-    if (signature === healthFlagNotifiedRef.current) return;
-    healthFlagNotifiedRef.current = signature;
-
-    if (Date.now() < suppressCalorieDeleteNotifUntilRef.current) {
+      setNotifications((prev) => {
+        if (!prev.some((n) => n.isProactiveHealthAlert)) return prev;
+        return prev.filter((n) => !n.isProactiveHealthAlert);
+      });
       return;
     }
 
-    const alert = buildProactiveRiskNotification(advisorTelemetry, callName);
-    playAdvisoryPing();
-    pushNotification(
-      {
-        kind: 'health',
-        title: alert.title,
-        message: alert.message,
-      },
-      true
-    );
+    const canAnnounceNew = Date.now() >= suppressCalorieDeleteNotifUntilRef.current;
+    const filteredTelemetry = { ...advisorTelemetry, flaggedMetrics: flags };
+
+    if (preview.action === 'notify' && canAnnounceNew) {
+      healthFlagNotifiedRef.current = preview.nextSignature;
+      const alert = buildProactiveRiskNotification(filteredTelemetry, callName);
+      playAdvisoryPing();
+      pushNotification(
+        {
+          kind: 'health',
+          title: alert.title,
+          message: alert.message,
+          isProactiveHealthAlert: true,
+          sourceFlags: [...flags],
+          sourceDateKey: dateKey,
+        },
+        true
+      );
+      return;
+    }
+
+    if (preview.nextSignature !== prevSignature && canAnnounceNew) {
+      healthFlagNotifiedRef.current = preview.nextSignature;
+    }
+
+    const refreshedAlert = buildProactiveRiskNotification(filteredTelemetry, callName);
+    setNotifications((prev) => {
+      const recon = reconcileProactiveHealthAlerts({
+        prevSignature,
+        currentFlags: flags,
+        currentDateKey: dateKey,
+        existingAlerts: prev,
+      });
+      if (recon.removeIds.length === 0) return prev;
+      const removeSet = new Set(recon.removeIds);
+      const remaining = prev.filter((n) => !removeSet.has(n.id));
+      if (recon.action === 'silent_refresh_if_visible') {
+        const replacement: AppNotificationItem = {
+          id: `health_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          kind: 'health',
+          title: refreshedAlert.title,
+          message: refreshedAlert.message,
+          timestamp: stampSyncTime(),
+          isProactiveHealthAlert: true,
+          sourceFlags: [...flags],
+          sourceDateKey: dateKey,
+        };
+        return [replacement, ...remaining.filter((n) => !n.isProactiveHealthAlert)].slice(0, 5);
+      }
+      return remaining;
+    });
   }, [advisorTelemetry, callName, pushNotification]);
 
   const fireWeeklyGoalReminder = useCallback(
@@ -6705,16 +6759,21 @@ function DashboardShell() {
           {activeTab === 'home' && (
             <HomeHubView
               greetingHeadline={greeting.headline}
+              callName={callName}
               selectedDate={selectedDate}
               todayKey={todayKey}
               waterIntakeMl={Math.round(homeTotalRawL * 1000)}
               waterGoalMl={Math.round(Math.max(0.5, homeHydrationBand.maxL) * 1000)}
               waterLogCount={selectedDayWaterSummary.count}
               hydrationStatusLabel={homeHydrationBand.statusLabel}
+              hydrationStatus={homeHydrationBand.status}
               hydrationRangeMinL={homeHydrationBand.minL}
               hydrationRangeMaxL={homeHydrationBand.maxL}
               effectiveHydrationL={homeEffectiveHydrationL}
               profileGender={wellnessProfile.sex}
+              hasBodyMeasurements={
+                wellnessProfile.weightKg > 0 && wellnessProfile.heightCm > 0
+              }
               caloriesLoggedKcal={myTodayCaloriesTaken}
               caloriesBurntKcal={myTodayCaloriesBurnt}
               bmrKcal={homeBmrKcal}
@@ -6800,6 +6859,16 @@ function DashboardShell() {
                   nonce: Date.now(),
                 });
                 window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onOpenBodyMeasurement={() => {
+                setActiveTab('health');
+                setManualScene(null);
+                setHealthFocusRequest({ section: 'body', nonce: Date.now() });
+                window.setTimeout(() => {
+                  document
+                    .getElementById('body-metrics-calculator')
+                    ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                }, 140);
               }}
               onOpenTool={(tab) => {
                 setActiveTab(tab);

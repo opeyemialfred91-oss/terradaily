@@ -341,6 +341,9 @@ export interface AppNotificationItem {
   message: string;
   timestamp: string;
   taskId?: string;
+  isProactiveHealthAlert?: boolean;
+  sourceFlags?: string[];
+  sourceDateKey?: string;
 }
 
 export interface HealthAdvisorTelemetry {

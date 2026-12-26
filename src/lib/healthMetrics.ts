@@ -862,3 +862,125 @@ export function buildProactiveRiskNotification(
     message: `${leadObservation}. ${conciseAdvice}`,
   };
 }
+
+export interface ProactiveAlertLike {
+  id: string;
+  isProactiveHealthAlert?: boolean;
+  sourceFlags?: string[];
+  sourceDateKey?: string;
+}
+
+export interface ProactiveAlertReconciliation {
+  removeIds: string[];
+  action: 'none' | 'notify' | 'silent_refresh_if_visible';
+  nextSignature: string;
+}
+
+function parseProactiveSignature(sig: string): { dateKey: string | null; flags: string[] } {
+  if (!sig) return { dateKey: null, flags: [] };
+  const sepIdx = sig.indexOf('::');
+  if (sepIdx === -1) {
+    return { dateKey: null, flags: sig.split('|').filter(Boolean) };
+  }
+  const dateKey = sig.slice(0, sepIdx) || null;
+  const rest = sig.slice(sepIdx + 2);
+  return { dateKey, flags: rest ? rest.split('|').filter(Boolean) : [] };
+}
+
+export function formatProactiveAlertSignature(dateKey: string, flags: string[]): string {
+  if (flags.length === 0) return '';
+  return `${dateKey}::${flags.join('|')}`;
+}
+
+/**
+ * Determines which existing proactive health alerts must disappear automatically
+ * because the user's logged meals, hydration, steps, or other readings improved,
+ * and whether to notify loudly (new risk) or silently refresh an already-visible
+ * banner (partial improvement where some warnings remain).
+ */
+export function reconcileProactiveHealthAlerts(params: {
+  prevSignature: string;
+  currentFlags: string[];
+  currentDateKey: string;
+  existingAlerts: ProactiveAlertLike[];
+}): ProactiveAlertReconciliation {
+  const { prevSignature, currentFlags, currentDateKey, existingAlerts } = params;
+  const currentSet = new Set(currentFlags);
+  const nextSignature = formatProactiveAlertSignature(currentDateKey, currentFlags);
+  const proactiveAlerts = existingAlerts.filter((a) => a.isProactiveHealthAlert === true);
+
+  // Any visible proactive alert from another day or mentioning a flag that is now resolved must disappear.
+  const removeIds = proactiveAlerts
+    .filter((alert) => {
+      if (alert.sourceDateKey !== currentDateKey) return true;
+      const flags = alert.sourceFlags ?? [];
+      if (flags.length === 0) return true;
+      return flags.some((flag) => !currentSet.has(flag));
+    })
+    .map((a) => a.id);
+
+  if (currentFlags.length === 0) {
+    return {
+      removeIds: proactiveAlerts.map((a) => a.id),
+      action: 'none',
+      nextSignature: '',
+    };
+  }
+
+  if (nextSignature === prevSignature) {
+    return {
+      removeIds,
+      action: 'none',
+      nextSignature,
+    };
+  }
+
+  const prev = parseProactiveSignature(prevSignature);
+  const sameDay = prev.dateKey === null || prev.dateKey === currentDateKey;
+  const prevSet = sameDay ? new Set(prev.flags) : new Set<string>();
+  const hasNewFlag = currentFlags.some((flag) => !prevSet.has(flag));
+
+  if (hasNewFlag) {
+    // Replace all previous proactive alerts with the new alert so warnings never stack or contradict.
+    return {
+      removeIds: proactiveAlerts.map((a) => a.id),
+      action: 'notify',
+      nextSignature,
+    };
+  }
+
+  // Only improvements occurred (subset of prior flags remain): drop stale alert,
+  // and silently update only if the user still had a proactive banner visible.
+  return {
+    removeIds,
+    action: removeIds.length > 0 ? 'silent_refresh_if_visible' : 'none',
+    nextSignature,
+  };
+}
+
+/**
+ * Returns true for meal, calorie, and hydration warnings that are already handled
+ * softly in the Home header ticker so the large notification banner does not repeat them.
+ * Urgent warnings (heart rate, sleep, screen time, inactivity, body weight/waist) stay enabled.
+ */
+export function isTickerCoveredHealthFlag(flag: string): boolean {
+  const lower = flag.toLowerCase();
+  return (
+    lower.includes('light food') ||
+    lower.includes('heavier meals') ||
+    lower.includes('energy gap') ||
+    lower.includes('energy deficit') ||
+    lower.includes('more plain water') ||
+    lower.includes('raising fluid needs') ||
+    lower.includes('effective hydration') ||
+    lower.includes('sugary drinks') ||
+    lower.includes('alcohol without extra water') ||
+    lower.includes('high amount of caffeine')
+  );
+}
+
+export function filterBannerEligibleRiskFlags(flags: string[]): string[] {
+  return flags.filter((flag) => !isTickerCoveredHealthFlag(flag));
+}
+
+
