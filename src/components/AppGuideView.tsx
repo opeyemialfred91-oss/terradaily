@@ -51,7 +51,12 @@ const GUIDE_SECTIONS: GuideArticle[] = [
       {
         heading: 'How measurements integrate to guide you',
         detail:
-          'Every reading flows automatically into Sage, your health companion, who connects the dots across your days—for instance noticing how heavy late-night screen exposure, low hydration, or imbalanced portions affect your rest and activity—and turns raw numbers into clear, practical next steps.',
+          'Every reading flows automatically into Sage, who connects the dots across your days—for instance noticing how heavy late-night screen exposure, low hydration, or imbalanced portions affect your rest and activity—and turns raw numbers into clear, practical next steps.',
+      },
+      {
+        heading: 'Adaptive background intelligence & health judgments',
+        detail:
+          'Terra Daily quietly understands the interplay between live weather conditions, BMR, fluid quality (water vs. sugary/caffeinated/alcoholic drinks), step counts, and workout burn. It dynamically scales daily hydration target bands and generates proactive health judgments in the background so your displayed targets and Sage reports stay calibrated without cluttering your workspace.',
       },
       {
         heading: 'From insight to healthier daily action',
@@ -219,9 +224,9 @@ const GUIDE_SECTIONS: GuideArticle[] = [
           'When you choose a destination, Lamy draws color-coded routes on the map so you can compare Walk (Emerald), Bike (Cyan), Transit (Amber), and Drive (Sky Blue) side by side—calibrated automatically to your live speed—plus 3-stage highlights showing Start, Main Corridor, and Final Approach.',
       },
       {
-        heading: 'Lamy’s sole duty, live next-move coaching & off-route recovery',
+        heading: 'Lamy’s map intelligence, road navigation & interactive chat',
         detail:
-          'Lamy is Terra Daily’s female navigation specialist whose sole duty is guiding you turn-by-turn in real time. Tap Guide me Lamy so she gives your immediate next move (never dumping all turns at once), watches for live roadworks, signal congestion, or weather changes, and immediately detects if you veer off the fastest route—telling you which street and distance in kilometers and miles will track you back.',
+          'Lamy is Terra Daily’s navigation specialist who handles maps, geography, roads, and movements alone on the app. In the chat space, she has broad mapping intelligence to answer your road and navigation questions—comparing distances in km and miles, evaluating routes, and explaining highways—while providing speed-calibrated live turn-by-turn guidance and off-route recovery when you are on the move.',
       },
       {
         heading: 'Lost-user quick scans & custom pins',

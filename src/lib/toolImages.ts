@@ -15,6 +15,11 @@ export const SAGE_FOREST_CANOPY_IMAGE: ToolImageAsset = {
   alt: 'Sunlit emerald forest clearing with twisting botanical vines and golden wildflowers',
 };
 
+export const LAMY_PORTRAIT_IMAGE: ToolImageAsset = {
+  src: '/assets/aistudio/lamy_55fc132b.png',
+  alt: 'Lamy 3D maps and navigation specialist portrait',
+};
+
 export const TOOL_IMAGES: Record<NavTab, ToolImageAsset> = {
   home: {
     src: '/assets/aistudio/terra_daily_new_logo_50c47092.png',
@@ -29,8 +34,8 @@ export const TOOL_IMAGES: Record<NavTab, ToolImageAsset> = {
     alt: 'Heart rate monitor display',
   },
   maps: {
-    src: '/src/assets/images/tool_maps_globe_1797325966345.jpg',
-    alt: 'Earth globe',
+    src: LAMY_PORTRAIT_IMAGE.src,
+    alt: 'Lamy 3D Maps & navigation guide',
   },
   apps: {
     src: '/src/assets/images/tool_apps_phone_1797325966733.jpg',

@@ -3,6 +3,7 @@ import {
   AlertCircle,
   BookOpen,
   Calendar,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -301,6 +302,33 @@ export function BodyMetricsCalculator({
     summary: string;
     confidence: 'high' | 'medium' | 'low';
   } | null>(null);
+  const [addedFeedback, setAddedFeedback] = useState<{
+    target: 'intake' | 'quick' | 'batch' | 'workout';
+    text: string;
+  } | null>(null);
+  const addedFeedbackTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (addedFeedbackTimerRef.current !== null) {
+        window.clearTimeout(addedFeedbackTimerRef.current);
+      }
+    };
+  }, []);
+
+  const triggerAddedFeedback = (
+    target: 'intake' | 'quick' | 'batch' | 'workout',
+    text = 'Added'
+  ) => {
+    if (addedFeedbackTimerRef.current !== null) {
+      window.clearTimeout(addedFeedbackTimerRef.current);
+    }
+    setAddedFeedback({ target, text });
+    addedFeedbackTimerRef.current = window.setTimeout(() => {
+      addedFeedbackTimerRef.current = null;
+      setAddedFeedback(null);
+    }, 2400);
+  };
 
   // Separate visual "Clear Space" from mistake deletion + Saved Food Intake revisit drawer
   const [clearedDisplayIds, setClearedDisplayIds] = useState<string[]>(() => {
@@ -1346,6 +1374,7 @@ export function BodyMetricsCalculator({
         summary: `Calculated & saved across ${breakdownParts.join(' · ')}.`,
         confidence: 'high',
       });
+      triggerAddedFeedback('batch', 'Added');
       setStagedItems([]);
       setOrganizationNote(null);
     } catch (err) {
@@ -1441,6 +1470,7 @@ export function BodyMetricsCalculator({
             : summary,
         confidence: 'high',
       });
+      triggerAddedFeedback('intake', 'Added');
       resetIntakeFields();
       return;
     }
@@ -1482,6 +1512,7 @@ export function BodyMetricsCalculator({
             : estimate.portionSummary,
         confidence: estimate.confidence,
       });
+      triggerAddedFeedback('intake', 'Added');
       resetIntakeFields();
     } catch (err) {
       if (err instanceof SageAuthRequiredError) {
@@ -1525,6 +1556,7 @@ export function BodyMetricsCalculator({
     setEntryCalories('');
     setEstimateError(null);
     setLastSageEstimate(null);
+    triggerAddedFeedback('workout', 'Added');
   };
 
   const showBmiSection = section === 'all' || section === 'bmi';
@@ -1896,29 +1928,42 @@ export function BodyMetricsCalculator({
               </button>
             </div>
 
-            <button
-              type="button"
-              onClick={() =>
-                onAddCalorieLog({
-                  dateKey: selectedDate,
-                  label:
-                    entryType === 'intake'
-                      ? 'Balanced Meal (1 balanced plate)'
-                      : '30m Brisk Run',
-                  entryType,
-                  calories: entryType === 'intake' ? 450 : 280,
-                  category: entryType === 'intake' ? 'Lunch' : 'Workout',
-                  portion: entryType === 'intake' ? '1 balanced plate' : '',
-                  notes:
-                    entryType === 'intake'
-                      ? 'Standard balanced meal portion'
-                      : '',
-                })
-              }
-              className="min-h-[44px] px-3.5 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] text-xs font-medium text-[#525F54] dark:text-[#A9B7AA] hover:text-[#284B38] dark:hover:text-[#F2F0E8] hover:border-[#78977B] tabular-nums whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-            >
-              {entryType === 'intake' ? 'Quick: +450 kcal meal' : 'Quick: +280 kcal run'}
-            </button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {addedFeedback?.target === 'quick' && (
+                <span
+                  role="status"
+                  aria-live="polite"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] animate-terra-fade-in"
+                >
+                  <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>{addedFeedback.text}</span>
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  onAddCalorieLog({
+                    dateKey: selectedDate,
+                    label:
+                      entryType === 'intake'
+                        ? 'Balanced Meal (1 balanced plate)'
+                        : '30m Brisk Run',
+                    entryType,
+                    calories: entryType === 'intake' ? 450 : 280,
+                    category: entryType === 'intake' ? 'Lunch' : 'Workout',
+                    portion: entryType === 'intake' ? '1 balanced plate' : '',
+                    notes:
+                      entryType === 'intake'
+                        ? 'Standard balanced meal portion'
+                        : '',
+                  });
+                  triggerAddedFeedback('quick', 'Added');
+                }}
+                className="min-h-[44px] px-3.5 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] text-xs font-medium text-[#525F54] dark:text-[#A9B7AA] hover:text-[#284B38] dark:hover:text-[#F2F0E8] hover:border-[#78977B] tabular-nums whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+              >
+                {entryType === 'intake' ? 'Quick: +450 kcal meal' : 'Quick: +280 kcal run'}
+              </button>
+            </div>
           </div>
 
           {entryType === 'intake' ? (
@@ -2045,9 +2090,20 @@ export function BodyMetricsCalculator({
                   )}
                 </button>
 
-                <span className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
-                  Sage estimates calories from your portion automatically.
-                </span>
+                {addedFeedback?.target === 'intake' ? (
+                  <span
+                    role="status"
+                    aria-live="polite"
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] animate-terra-fade-in"
+                  >
+                    <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>Added — enter a fresh meal whenever ready.</span>
+                  </span>
+                ) : (
+                  <span className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                    Sage estimates calories from your portion automatically.
+                  </span>
+                )}
               </div>
 
               {/* Progressive Disclosure Controls */}
@@ -2555,6 +2611,16 @@ export function BodyMetricsCalculator({
                       )}
                     </button>
                   </div>
+                  {addedFeedback?.target === 'batch' && (
+                    <p
+                      role="status"
+                      aria-live="polite"
+                      className="text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] inline-flex items-center gap-1.5 animate-terra-fade-in"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Added — ready for a fresh meal.</span>
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -2680,6 +2746,16 @@ export function BodyMetricsCalculator({
                   <span>Add Workout</span>
                 </button>
               </div>
+              {addedFeedback?.target === 'workout' && (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  className="sm:col-span-12 text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] inline-flex items-center gap-1.5 animate-terra-fade-in"
+                >
+                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                  <span>Added — enter a fresh workout whenever ready.</span>
+                </p>
+              )}
             </div>
           )}
         </form>

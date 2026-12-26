@@ -53,6 +53,10 @@ interface OnboardingFlowProps {
     sex: 'male' | 'female' | 'non-binary';
     nickname: string;
     avatarPhotoDataUrl: string;
+    weightKg?: number;
+    heightCm?: number;
+    waistCm?: number;
+    hipCm?: number;
   }) => void;
   onSkipOnboarding: () => void;
   requireCompletion?: boolean;
@@ -113,6 +117,46 @@ function calcAge(birthday: string): number | null {
     age -= 1;
   }
   return age >= 10 && age <= 120 ? age : null;
+}
+
+function parseOptionalMetric(raw: string): number | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  const val = Number(trimmed);
+  return Number.isFinite(val) && val > 0 ? val : undefined;
+}
+
+function formatMetricInput(
+  canonicalVal: number | undefined,
+  unit: 'metric' | 'imperial',
+  kind: 'weight' | 'length'
+): string {
+  if (typeof canonicalVal !== 'number' || !Number.isFinite(canonicalVal) || canonicalVal <= 0) {
+    return '';
+  }
+  const converted =
+    unit === 'imperial'
+      ? kind === 'weight'
+        ? canonicalVal * 2.20462
+        : canonicalVal / 2.54
+      : canonicalVal;
+  return String(Math.round(converted * 10) / 10);
+}
+
+function toCanonicalMetric(
+  raw: string,
+  unit: 'metric' | 'imperial',
+  kind: 'weight' | 'length'
+): number | undefined {
+  const parsed = parseOptionalMetric(raw);
+  if (parsed === undefined) return undefined;
+  const canonical =
+    unit === 'imperial'
+      ? kind === 'weight'
+        ? parsed / 2.20462
+        : parsed * 2.54
+      : parsed;
+  return Math.round(canonical * 10) / 10;
 }
 
 function OnboardingNatureStage({ step }: { step: number }) {
@@ -259,6 +303,19 @@ export function OnboardingFlow({
   const [avatarPhotoDataUrl, setAvatarPhotoDataUrl] = useState(
     settings.avatarPhotoDataUrl ?? ''
   );
+  const [bodyUnit, setBodyUnit] = useState<'metric' | 'imperial'>('metric');
+  const [weightInput, setWeightInput] = useState(() =>
+    formatMetricInput(wellnessProfile.weightKg, 'metric', 'weight')
+  );
+  const [heightInput, setHeightInput] = useState(() =>
+    formatMetricInput(wellnessProfile.heightCm, 'metric', 'length')
+  );
+  const [waistInput, setWaistInput] = useState(() =>
+    formatMetricInput(wellnessProfile.waistCm, 'metric', 'length')
+  );
+  const [hipInput, setHipInput] = useState(() =>
+    formatMetricInput(wellnessProfile.hipCm, 'metric', 'length')
+  );
   const [photoError, setPhotoError] = useState<string | null>(null);
   const [photoBusy, setPhotoBusy] = useState(false);
   const [locationRequestedHere, setLocationRequestedHere] = useState(false);
@@ -285,6 +342,11 @@ export function OnboardingFlow({
     );
     setNickname(settings.nickname ?? '');
     setAvatarPhotoDataUrl(settings.avatarPhotoDataUrl ?? '');
+    setBodyUnit('metric');
+    setWeightInput(formatMetricInput(wellnessProfile.weightKg, 'metric', 'weight'));
+    setHeightInput(formatMetricInput(wellnessProfile.heightCm, 'metric', 'length'));
+    setWaistInput(formatMetricInput(wellnessProfile.waistCm, 'metric', 'length'));
+    setHipInput(formatMetricInput(wellnessProfile.hipCm, 'metric', 'length'));
     setPhotoError(null);
     setLocationRequestedHere(false);
   }, [
@@ -294,6 +356,10 @@ export function OnboardingFlow({
     settings.nickname,
     settings.avatarPhotoDataUrl,
     wellnessProfile.sex,
+    wellnessProfile.weightKg,
+    wellnessProfile.heightCm,
+    wellnessProfile.waistCm,
+    wellnessProfile.hipCm,
   ]);
 
   if (!open) return null;
@@ -350,6 +416,28 @@ export function OnboardingFlow({
     onToggleLockScreenAffirmation(true);
   };
 
+  const canonicalWeightKg = toCanonicalMetric(weightInput, bodyUnit, 'weight');
+  const canonicalHeightCm = toCanonicalMetric(heightInput, bodyUnit, 'length');
+  const canonicalWaistCm = toCanonicalMetric(waistInput, bodyUnit, 'length');
+  const canonicalHipCm = toCanonicalMetric(hipInput, bodyUnit, 'length');
+  const previewBmi =
+    canonicalWeightKg && canonicalHeightCm && canonicalHeightCm >= 60
+      ? Math.round((canonicalWeightKg / Math.pow(canonicalHeightCm / 100, 2)) * 10) / 10
+      : null;
+
+  const handleToggleBodyUnit = (nextUnit: 'metric' | 'imperial') => {
+    if (nextUnit === bodyUnit) return;
+    const wKg = toCanonicalMetric(weightInput, bodyUnit, 'weight');
+    const hCm = toCanonicalMetric(heightInput, bodyUnit, 'length');
+    const wstCm = toCanonicalMetric(waistInput, bodyUnit, 'length');
+    const hpCm = toCanonicalMetric(hipInput, bodyUnit, 'length');
+    setBodyUnit(nextUnit);
+    setWeightInput(formatMetricInput(wKg, nextUnit, 'weight'));
+    setHeightInput(formatMetricInput(hCm, nextUnit, 'length'));
+    setWaistInput(formatMetricInput(wstCm, nextUnit, 'length'));
+    setHipInput(formatMetricInput(hpCm, nextUnit, 'length'));
+  };
+
   const handleFinish = () => {
     onCompleteOnboarding({
       onboardingGoals: selectedGoals,
@@ -357,6 +445,10 @@ export function OnboardingFlow({
       sex,
       nickname: nickname.trim().slice(0, 40),
       avatarPhotoDataUrl,
+      weightKg: canonicalWeightKg,
+      heightCm: canonicalHeightCm,
+      waistCm: canonicalWaistCm,
+      hipCm: canonicalHipCm,
     });
   };
 
@@ -643,6 +735,121 @@ export function OnboardingFlow({
                       />
                     </div>
                   </label>
+
+                  {/* Body Measurements (Optional · used for BMI & hydration) */}
+                  <div className="rounded-2xl border border-[#DEDCCF] dark:border-[#24352B] bg-[#FAF9F5]/95 dark:bg-[#132018]/95 p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs sm:text-sm font-semibold text-[#343B35] dark:text-[#F2F0E8] flex items-center gap-1.5">
+                          <HeartPulse className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
+                          <span>Body Measurements (Optional)</span>
+                        </div>
+                        <p className="text-[11px] text-[#525F54] dark:text-[#A9B7AA] mt-0.5">
+                          Used for your BMI &amp; hydration range — you can skip or update later in Health &amp; Body.
+                        </p>
+                      </div>
+                      <div
+                        className="inline-flex rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] p-0.5"
+                        role="group"
+                        aria-label="Body measurement units"
+                      >
+                        <button
+                          type="button"
+                          onClick={() => handleToggleBodyUnit('metric')}
+                          className={`min-h-[36px] px-3 rounded-full text-[11px] font-semibold transition-colors ${
+                            bodyUnit === 'metric'
+                              ? 'bg-[#284B38] text-[#F6F5EF] dark:bg-[#78977B] dark:text-[#0D1611]'
+                              : 'text-[#525F54] dark:text-[#A9B7AA]'
+                          }`}
+                        >
+                          kg / cm
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleBodyUnit('imperial')}
+                          className={`min-h-[36px] px-3 rounded-full text-[11px] font-semibold transition-colors ${
+                            bodyUnit === 'imperial'
+                              ? 'bg-[#284B38] text-[#F6F5EF] dark:bg-[#78977B] dark:text-[#0D1611]'
+                              : 'text-[#525F54] dark:text-[#A9B7AA]'
+                          }`}
+                        >
+                          lb / in
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2.5">
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-semibold text-[#525F54] dark:text-[#A9B7AA]">
+                          Weight ({bodyUnit === 'metric' ? 'kg' : 'lb'})
+                        </span>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min="0"
+                          step="0.1"
+                          value={weightInput}
+                          onChange={(e) => setWeightInput(e.target.value)}
+                          placeholder={bodyUnit === 'metric' ? 'e.g. 68' : 'e.g. 150'}
+                          className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#525F54]/55 dark:placeholder:text-[#A9B7AA]/55 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
+                        />
+                      </label>
+
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-semibold text-[#525F54] dark:text-[#A9B7AA]">
+                          Height ({bodyUnit === 'metric' ? 'cm' : 'in'})
+                        </span>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min="0"
+                          step="0.1"
+                          value={heightInput}
+                          onChange={(e) => setHeightInput(e.target.value)}
+                          placeholder={bodyUnit === 'metric' ? 'e.g. 172' : 'e.g. 68'}
+                          className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#525F54]/55 dark:placeholder:text-[#A9B7AA]/55 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
+                        />
+                      </label>
+
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-semibold text-[#525F54] dark:text-[#A9B7AA]">
+                          Waist ({bodyUnit === 'metric' ? 'cm' : 'in'})
+                        </span>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min="0"
+                          step="0.1"
+                          value={waistInput}
+                          onChange={(e) => setWaistInput(e.target.value)}
+                          placeholder="Optional"
+                          className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#525F54]/55 dark:placeholder:text-[#A9B7AA]/55 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
+                        />
+                      </label>
+
+                      <label className="block space-y-1">
+                        <span className="text-[11px] font-semibold text-[#525F54] dark:text-[#A9B7AA]">
+                          Hip ({bodyUnit === 'metric' ? 'cm' : 'in'})
+                        </span>
+                        <input
+                          type="number"
+                          inputMode="decimal"
+                          min="0"
+                          step="0.1"
+                          value={hipInput}
+                          onChange={(e) => setHipInput(e.target.value)}
+                          placeholder="Optional"
+                          className="w-full min-h-[44px] px-3 py-2 text-sm font-mono tabular-nums rounded-xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#F6F5EF] dark:bg-[#0D1611] text-[#343B35] dark:text-[#F2F0E8] placeholder:text-[#525F54]/55 dark:placeholder:text-[#A9B7AA]/55 focus:outline-none focus:ring-2 focus:ring-[#284B38] dark:focus:ring-[#91AD94]"
+                        />
+                      </label>
+                    </div>
+
+                    {previewBmi !== null && (
+                      <div className="pt-0.5 text-xs font-medium text-[#284B38] dark:text-[#A8C2AA] font-mono tabular-nums">
+                        Estimated BMI: {previewBmi.toFixed(1)}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
             )}
@@ -858,8 +1065,9 @@ export function OnboardingFlow({
                           .join(', ')} updates`
                       : 'Your Home billboard is ready with balanced health, movement, weather & route insights'}
                     {isLocationPermitted
-                      ? ' · GPS & local weather locked in.'
-                      : '.'}
+                      ? ' · GPS & local weather locked in'
+                      : ''}
+                    {previewBmi !== null ? ` · BMI ${previewBmi.toFixed(1)} ready.` : '.'}
                   </p>
                   {needsEmailVerification && (
                     <p className="pt-1 text-xs font-medium text-[#7E622B] dark:text-[#DBC189] leading-relaxed">

@@ -8,6 +8,7 @@ import {
 } from '../types/telemetry';
 
 export type SageSlideTopic =
+  | 'body'
   | 'steps'
   | 'weather'
   | 'calories'
@@ -56,6 +57,7 @@ export interface BuildSageSlidesInput {
   onboardingGoals?: string[];
   healthCheckInFrequency?: HealthCheckInFrequency;
   isHistoricalDate?: boolean;
+  hasBodyMeasurements?: boolean;
 }
 
 export function buildSageTelemetrySlides(
@@ -87,6 +89,7 @@ export function buildSageTelemetrySlides(
     onboardingGoals = [],
     healthCheckInFrequency = '',
     isHistoricalDate = false,
+    hasBodyMeasurements = true,
   } = input;
 
   const dateTag = isHistoricalDate ? formatDateShort(todayKey) : '';
@@ -228,6 +231,20 @@ export function buildSageTelemetrySlides(
       : '';
 
   const baseSlides: Record<SageSlideTopic, SageSlideItem | null> = {
+    body: !hasBodyMeasurements
+      ? {
+          id: 'body',
+          label: 'Body & BMI',
+          headline: `Add your body measurements for BMI, ${callName}`,
+          advice:
+            'Body measurement is key to knowing your live BMI, resting energy burn, and tailored hydration zone. Enter your weight and height anytime.',
+          metricValue: 'BMI --',
+          metricSub: 'Add weight & height',
+          actionLabel: 'Enter Body Measurements',
+          targetTab: 'health',
+          focusId: 'body-metrics-calculator',
+        }
+      : null,
     steps: {
       id: 'steps',
       label: isHistoricalDate ? `Steps · ${dateTag}` : 'Live Steps',
@@ -333,6 +350,7 @@ export function buildSageTelemetrySlides(
 
   // Preference-weighted billboard ranking & frequency algorithm
   const weights: Record<SageSlideTopic, number> = {
+    body: !hasBodyMeasurements ? 8 : 0,
     steps: 1,
     weather: isHistoricalDate ? 0 : 1,
     calories: 1,

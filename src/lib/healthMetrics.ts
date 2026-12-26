@@ -1,5 +1,7 @@
 import { getAgeAudienceTier } from './ageTone';
 import {
+  computeAdjustedFluidDemandDeltaMl,
+  computeBmiWhrFluidTargetBand,
   getFluidClassification,
   summarizeDailyHydrationHomeostasis,
 } from './fluidClassification';
@@ -32,6 +34,105 @@ function formatSleepHrsMin(minutes: number): string {
   if (hrs === 0) return `${mins}m`;
   if (mins === 0) return `${hrs}h`;
   return `${hrs}h ${mins}m`;
+}
+
+export interface AdaptiveMetabolicContext {
+  baseBmrKcal: number;
+  weatherBmrDeltaKcal: number;
+  bmrKcal: number;
+  stepCaloriesBurnt: number;
+  totalCaloriesBurnt: number;
+  netCalories: number;
+  thermalC: number | null;
+}
+
+export function computeAdaptiveMetabolicContext(params: {
+  weightKg?: number;
+  heightCm?: number;
+  age?: number;
+  sex?: 'male' | 'female' | 'non-binary';
+  totalSteps?: number;
+  rawStepCaloriesKcal?: number;
+  workoutCaloriesBurnt?: number;
+  caloriesTaken?: number;
+  weather?: Pick<WeatherForecast, 'temperatureC' | 'apparentTempC' | 'uvIndex'> | null;
+}): AdaptiveMetabolicContext {
+  const {
+    weightKg = 0,
+    heightCm = 0,
+    age = 0,
+    sex = 'male',
+    totalSteps = 0,
+    rawStepCaloriesKcal = 0,
+    workoutCaloriesBurnt = 0,
+    caloriesTaken = 0,
+    weather = null,
+  } = params;
+
+  const bmrSexConstant =
+    sex === 'male' ? 5 : sex === 'non-binary' ? -78 : -161;
+  const baseBmrKcal =
+    weightKg > 0 && heightCm > 0 && age > 0
+      ? Math.round(10 * weightKg + 6.25 * heightCm - 5 * age + bmrSexConstant)
+      : 0;
+
+  const thermalC =
+    weather && Number.isFinite(weather.temperatureC)
+      ? Math.max(
+          weather.temperatureC,
+          typeof weather.apparentTempC === 'number' && Number.isFinite(weather.apparentTempC)
+            ? weather.apparentTempC
+            : weather.temperatureC
+        )
+      : null;
+
+  let weatherBmrDeltaKcal = 0;
+  let weatherExertionMultiplier = 1;
+  if (thermalC !== null) {
+    if (thermalC < 14) {
+      const coldGap = 14 - Math.max(-10, thermalC);
+      if (baseBmrKcal > 0) {
+        weatherBmrDeltaKcal = Math.min(90, Math.round(baseBmrKcal * coldGap * 0.0018));
+      }
+      weatherExertionMultiplier = 1 + Math.min(0.05, coldGap * 0.0022);
+    } else if (thermalC > 27) {
+      const heatGap = Math.min(42, thermalC) - 27;
+      if (baseBmrKcal > 0) {
+        weatherBmrDeltaKcal = Math.min(65, Math.round(baseBmrKcal * heatGap * 0.0016));
+      }
+      weatherExertionMultiplier = 1 + Math.min(0.05, heatGap * 0.0032);
+    }
+  }
+
+  const bmrKcal = baseBmrKcal + weatherBmrDeltaKcal;
+  const safeRawStepKcal = Math.max(0, Math.round(rawStepCaloriesKcal));
+  const defaultFlatEstimate = Math.round(Math.max(0, totalSteps) * 0.042);
+
+  let calibratedStepKcal = safeRawStepKcal;
+  if (totalSteps > 0) {
+    const isDefaultEstimate =
+      safeRawStepKcal === 0 || Math.abs(safeRawStepKcal - defaultFlatEstimate) <= 2;
+    const baseStepKcal = safeRawStepKcal > 0 ? safeRawStepKcal : defaultFlatEstimate;
+    const weightScale =
+      isDefaultEstimate && weightKg > 0
+        ? Math.min(1.55, Math.max(0.72, weightKg / 70))
+        : 1;
+    calibratedStepKcal = Math.round(baseStepKcal * weightScale * weatherExertionMultiplier);
+  }
+
+  const totalCaloriesBurnt =
+    bmrKcal + calibratedStepKcal + Math.max(0, Math.round(workoutCaloriesBurnt));
+  const netCalories = Math.round(caloriesTaken) - totalCaloriesBurnt;
+
+  return {
+    baseBmrKcal,
+    weatherBmrDeltaKcal,
+    bmrKcal,
+    stepCaloriesBurnt: calibratedStepKcal,
+    totalCaloriesBurnt,
+    netCalories,
+    thermalC,
+  };
 }
 
 export function computeHealthAdvisorTelemetry(params: {
@@ -115,19 +216,6 @@ export function computeHealthAdvisorTelemetry(params: {
     }
   }
 
-  const bmrSexConstant =
-    profile.sex === 'male' ? 5 : profile.sex === 'non-binary' ? -78 : -161;
-
-  const bmrKcal =
-    profile.weightKg > 0 && profile.heightCm > 0 && profile.age > 0
-      ? Math.round(
-          10 * profile.weightKg +
-            6.25 * profile.heightCm -
-            5 * profile.age +
-            bmrSexConstant
-        )
-      : 0;
-
   const dayLogs = calorieLogs.filter((l) => l.dateKey === snapshot.dateKey);
   const caloriesTaken = dayLogs
     .filter((l) => l.entryType === 'intake')
@@ -135,21 +223,59 @@ export function computeHealthAdvisorTelemetry(params: {
   const workoutCaloriesBurnt = dayLogs
     .filter((l) => l.entryType === 'burn')
     .reduce((sum, l) => sum + l.calories, 0);
-  const stepCaloriesBurnt = snapshot.caloriesKcal;
-  const totalCaloriesBurnt = bmrKcal + stepCaloriesBurnt + workoutCaloriesBurnt;
-  const netCalories = caloriesTaken - totalCaloriesBurnt;
+
+  const metabolic = computeAdaptiveMetabolicContext({
+    weightKg: profile.weightKg,
+    heightCm: profile.heightCm,
+    age: profile.age,
+    sex: profile.sex,
+    totalSteps: snapshot.totalSteps,
+    rawStepCaloriesKcal: snapshot.caloriesKcal,
+    workoutCaloriesBurnt,
+    caloriesTaken,
+    weather,
+  });
+  const bmrKcal = metabolic.bmrKcal;
+  const stepCaloriesBurnt = metabolic.stepCaloriesBurnt;
+  const totalCaloriesBurnt = metabolic.totalCaloriesBurnt;
+  const netCalories = metabolic.netCalories;
 
   const dayWaterLogs = waterLogs
     .filter((w) => w.dateKey === snapshot.dateKey)
     .sort((a, b) => a.timeHHMM.localeCompare(b.timeHHMM));
   const waterIntakeMl = dayWaterLogs.reduce((sum, w) => sum + w.amountMl, 0);
-  const dailyWaterGoalMl = settings.dailyWaterGoalMl || 2500;
-  const hydrationSummary = summarizeDailyHydrationHomeostasis({
-    logs: dayWaterLogs,
-    dailyGoalMl: dailyWaterGoalMl,
+  const baseWaterGoalMl = settings.dailyWaterGoalMl || 2500;
+  const adaptiveFluidDeltaMl = computeAdjustedFluidDemandDeltaMl({
+    bmrKcal,
     totalSteps: snapshot.totalSteps,
     workoutCaloriesBurnt,
+    weather,
+  });
+  const dailyWaterGoalMl = Math.min(
+    5200,
+    Math.max(500, baseWaterGoalMl + Math.max(0, adaptiveFluidDeltaMl))
+  );
+  const hydrationSummary = summarizeDailyHydrationHomeostasis({
+    logs: dayWaterLogs,
+    dailyGoalMl: baseWaterGoalMl,
+    totalSteps: snapshot.totalSteps,
+    workoutCaloriesBurnt,
+    bmrKcal,
+    weather,
     age: profile.age,
+  });
+  const adaptiveFluidBand = computeBmiWhrFluidTargetBand({
+    totalRawL: hydrationSummary.totalRawL,
+    netEffectiveHydrationL: hydrationSummary.netEffectiveHydrationL,
+    weightKg: profile.weightKg,
+    heightCm: profile.heightCm,
+    waistCm: profile.waistCm,
+    hipCm: profile.hipCm,
+    sex: profile.sex,
+    bmrKcal,
+    totalSteps: snapshot.totalSteps,
+    workoutCaloriesBurnt,
+    weather,
   });
   const hydrationBreakdown: HealthAdvisorTelemetry['hydrationBreakdown'] = {
     totalRawL: hydrationSummary.totalRawL,
@@ -262,12 +388,42 @@ export function computeHealthAdvisorTelemetry(params: {
   }
 
   const currentHour = new Date().getHours();
+  const isWarmAmbient = metabolic.thermalC !== null && metabolic.thermalC >= 27;
+  const effectiveTargetMl = Math.max(
+    dailyWaterGoalMl,
+    Math.round(adaptiveFluidBand.minL * 1000)
+  );
   if (
+    isWarmAmbient &&
+    (snapshot.totalSteps >= 4500 || workoutCaloriesBurnt >= 180) &&
+    hydrationSummary.netEffectiveHydrationMl < effectiveTargetMl * 0.55
+  ) {
+    flaggedMetrics.push(
+      'Warm weather and activity today are raising fluid needs — add plain water or electrolytes'
+    );
+  } else if (
     currentHour >= 15 &&
-    hydrationSummary.netEffectiveHydrationMl < dailyWaterGoalMl * 0.4 &&
+    hydrationSummary.netEffectiveHydrationMl < dailyWaterGoalMl * 0.45 &&
     (snapshot.totalSteps >= 2500 || workoutCaloriesBurnt > 0 || waterIntakeMl > 0)
   ) {
     flaggedMetrics.push('Your body needs more plain water this afternoon');
+  }
+  if (
+    hydrationSummary.totalRawMl >= 800 &&
+    hydrationSummary.totalRawMl - hydrationSummary.netEffectiveHydrationMl >= 350
+  ) {
+    flaggedMetrics.push(
+      'Sugary, caffeinated, or alcoholic drinks are lowering your effective hydration today'
+    );
+  }
+  if (
+    caloriesTaken > 0 &&
+    netCalories < -950 &&
+    (hydrationSummary.netEffectiveHydrationMl < effectiveTargetMl * 0.55 || isWarmAmbient)
+  ) {
+    flaggedMetrics.push(
+      'Large energy deficit paired with heat or low hydration — refuel with food and water'
+    );
   }
   if (hydrationSummary.estimatedFluidSugarG >= 45) {
     flaggedMetrics.push('Several sugary drinks today — water would help');
@@ -675,14 +831,19 @@ export function buildProactiveRiskNotification(
       'Put your phone down for 10 minutes to rest your eyes, stretch, and walk around.'
     );
   }
-  if (joined.includes('more plain water')) {
+  if (joined.includes('more plain water') || joined.includes('raising fluid needs')) {
     adviceTips.push(
-      'Drink a glass or two of plain water soon so your body stays refreshed.'
+      'Drink a glass or two of plain water or electrolytes soon so your body stays refreshed.'
     );
   }
-  if (joined.includes('sugary') || joined.includes('alcohol') || joined.includes('caffeine')) {
+  if (
+    joined.includes('sugary') ||
+    joined.includes('alcohol') ||
+    joined.includes('caffeine') ||
+    joined.includes('effective hydration')
+  ) {
     adviceTips.push(
-      'Swap your next drink for plain water or mild herbal tea to give your body an easy reset.'
+      'Swap your next drink for plain water or mild herbal tea to restore real hydration.'
     );
   }
 

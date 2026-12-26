@@ -652,11 +652,66 @@ export interface DailyHydrationHomeostasisSummary {
   riskReasons: string[];
 }
 
+export interface HydrationEnvironmentInputs {
+  temperatureC: number;
+  apparentTempC?: number;
+  uvIndex?: number;
+}
+
+export function computeAdjustedFluidDemandDeltaMl(params: {
+  bmrKcal?: number;
+  totalSteps?: number;
+  workoutCaloriesBurnt?: number;
+  weather?: HydrationEnvironmentInputs | null;
+}): number {
+  const {
+    bmrKcal = 0,
+    totalSteps = 0,
+    workoutCaloriesBurnt = 0,
+    weather = null,
+  } = params;
+
+  let deltaMl = 0;
+
+  if (bmrKcal > 0) {
+    deltaMl += Math.round(Math.min(250, Math.max(-100, (bmrKcal - 1650) * 0.16)));
+  }
+
+  if (totalSteps > 3500) {
+    deltaMl += Math.min(600, Math.round(((totalSteps - 3500) / 10000) * 320));
+  }
+
+  if (workoutCaloriesBurnt > 0) {
+    deltaMl += Math.min(800, Math.round((workoutCaloriesBurnt / 500) * 380));
+  }
+
+  if (weather && Number.isFinite(weather.temperatureC)) {
+    const thermalC = Math.max(
+      weather.temperatureC,
+      typeof weather.apparentTempC === 'number' && Number.isFinite(weather.apparentTempC)
+        ? weather.apparentTempC
+        : weather.temperatureC
+    );
+    if (thermalC > 24) {
+      deltaMl += Math.min(550, Math.round((thermalC - 24) * 35));
+    } else if (thermalC < 10) {
+      deltaMl += 60;
+    }
+    if (typeof weather.uvIndex === 'number' && weather.uvIndex >= 6) {
+      deltaMl += 80;
+    }
+  }
+
+  return Math.max(-120, Math.min(1450, deltaMl));
+}
+
 export function summarizeDailyHydrationHomeostasis(params: {
   logs: WaterLog[];
   dailyGoalMl: number;
   totalSteps?: number;
   workoutCaloriesBurnt?: number;
+  bmrKcal?: number;
+  weather?: HydrationEnvironmentInputs | null;
   currentHour?: number;
   age?: number;
 }): DailyHydrationHomeostasisSummary {
@@ -665,6 +720,8 @@ export function summarizeDailyHydrationHomeostasis(params: {
     dailyGoalMl,
     totalSteps = 0,
     workoutCaloriesBurnt = 0,
+    bmrKcal = 0,
+    weather = null,
     currentHour = new Date().getHours(),
     age,
   } = params;
@@ -753,7 +810,24 @@ export function summarizeDailyHydrationHomeostasis(params: {
   const totalAlcoholGrams = Math.round(alcoholGramsFloat * 10) / 10;
   totalCaffeineMg = Math.round(totalCaffeineMg);
 
-  const safeGoal = Math.max(500, dailyGoalMl || 2500);
+  const baseGoal = Math.max(500, dailyGoalMl || 2500);
+  const demandDeltaMl = computeAdjustedFluidDemandDeltaMl({
+    bmrKcal,
+    totalSteps,
+    workoutCaloriesBurnt,
+    weather,
+  });
+  const safeGoal = Math.min(5200, Math.max(500, baseGoal + Math.max(0, demandDeltaMl)));
+  const thermalC =
+    weather && Number.isFinite(weather.temperatureC)
+      ? Math.max(
+          weather.temperatureC,
+          typeof weather.apparentTempC === 'number' && Number.isFinite(weather.apparentTempC)
+            ? weather.apparentTempC
+            : weather.temperatureC
+        )
+      : null;
+  const isWarmWeather = thermalC !== null && thermalC >= 27;
   const riskReasons: string[] = [];
   let severityScore = 0;
 
@@ -774,9 +848,11 @@ export function summarizeDailyHydrationHomeostasis(params: {
   }
 
   if (totalAlcoholGrams >= 28 || (alcoholMl > 0 && pureAndCleanMl < alcoholMl)) {
-    severityScore += 2;
+    severityScore += isWarmWeather ? 3 : 2;
     riskReasons.push(
-      'Alcohol makes your body lose water quickly—please drink a tall glass or two of plain water alongside it.'
+      isWarmWeather
+        ? 'Warm weather plus alcohol drains body fluids rapidly—drink a tall glass or two of plain water or electrolytes alongside it.'
+        : 'Alcohol makes your body lose water quickly—please drink a tall glass or two of plain water alongside it.'
     );
   } else if (alcoholMl > 0 && totalAlcoholGrams > 0) {
     severityScore += 1;
@@ -794,23 +870,28 @@ export function summarizeDailyHydrationHomeostasis(params: {
 
   const activityLoad = totalSteps >= 4000 || workoutCaloriesBurnt >= 200;
   if (totalRawMl === 0 && currentHour >= 11) {
-    severityScore += activityLoad ? 2 : 1;
+    severityScore += activityLoad || isWarmWeather ? 2 : 1;
     riskReasons.push(
       audienceTier === 'child'
         ? 'You have not logged any water yet today—take a few sips right now so your body stays fresh!'
         : audienceTier === 'older_adult'
         ? 'No drinks recorded yet today—enjoying a gentle glass of water now will help keep you feeling comfortable.'
+        : isWarmWeather
+        ? 'Warm weather today increases fluid loss—grab a glass of water even before thirst kicks in.'
         : 'You have not logged any fluids yet today—grab a glass of water so your body stays ahead of thirst.'
     );
   } else if (
-    currentHour >= 15 &&
-    netEffectiveHydrationMl < safeGoal * 0.4 &&
-    (activityLoad || totalRawMl > 0)
+    (currentHour >= 15 &&
+      netEffectiveHydrationMl < safeGoal * 0.45 &&
+      (activityLoad || totalRawMl > 0)) ||
+    (isWarmWeather && activityLoad && netEffectiveHydrationMl < safeGoal * 0.55)
   ) {
     severityScore += 2;
     riskReasons.push(
       audienceTier === 'child'
         ? 'Your body needs more water this afternoon—let’s drink a full glass right away!'
+        : isWarmWeather && activityLoad
+        ? 'Warm weather and your movement today are using extra fluids—sip a glass or two of water or electrolytes soon.'
         : 'You are running a little low on fluids this afternoon—sipping a glass or two of water soon will help you feel refreshed.'
     );
   } else if (longestDryGapMin >= 300) {
@@ -820,7 +901,7 @@ export function summarizeDailyHydrationHomeostasis(params: {
     );
   }
 
-  if (totalRawMl > 4500 && netEffectiveHydrationMl > 4500) {
+  if (totalRawMl > 4500 && netEffectiveHydrationMl > Math.max(4500, safeGoal + 900)) {
     severityScore += 1;
     riskReasons.push(
       'You have had a lot of fluid today—slow down a little and listen to your thirst so your body stays comfortable.'
@@ -890,19 +971,29 @@ export interface BmiWhrFluidBand {
 
 export function computeBmiWhrFluidTargetBand(params: {
   totalRawL: number;
+  netEffectiveHydrationL?: number;
   weightKg?: number;
   heightCm?: number;
   waistCm?: number;
   hipCm?: number;
   sex?: 'male' | 'female' | 'non-binary';
+  bmrKcal?: number;
+  totalSteps?: number;
+  workoutCaloriesBurnt?: number;
+  weather?: HydrationEnvironmentInputs | null;
 }): BmiWhrFluidBand {
   const {
     totalRawL,
+    netEffectiveHydrationL,
     weightKg = 0,
     heightCm = 0,
     waistCm = 0,
     hipCm = 0,
     sex = 'male',
+    bmrKcal = 0,
+    totalSteps = 0,
+    workoutCaloriesBurnt = 0,
+    weather = null,
   } = params;
 
   const bmi =
@@ -923,13 +1014,33 @@ export function computeBmiWhrFluidTargetBand(params: {
     baseMidL += 0.12;
   }
 
-  const clampedMid = Math.min(3.3, Math.max(2.05, baseMidL));
+  const envActivityDeltaL =
+    computeAdjustedFluidDemandDeltaMl({
+      bmrKcal,
+      totalSteps,
+      workoutCaloriesBurnt,
+      weather,
+    }) / 1000;
+  baseMidL += envActivityDeltaL;
+
+  const clampedMid = Math.min(4.4, Math.max(2.05, baseMidL));
   const minL = Math.max(1.7, Math.round((clampedMid - 0.35) * 20) / 20);
-  const maxL = Math.min(3.9, Math.round((clampedMid + 0.45) * 20) / 20);
+  const maxL = Math.min(4.95, Math.round((clampedMid + 0.45) * 20) / 20);
   const scaleMaxL = Math.round((maxL + 0.9) * 10) / 10;
 
+  const evaluatedHydrationL =
+    typeof netEffectiveHydrationL === 'number' &&
+    Number.isFinite(netEffectiveHydrationL) &&
+    totalRawL > 0
+      ? Math.max(0, netEffectiveHydrationL)
+      : totalRawL;
+
   const status: BmiWhrFluidBand['status'] =
-    totalRawL < minL ? 'too_small' : totalRawL > maxL ? 'too_much' : 'optimal';
+    evaluatedHydrationL < minL
+      ? 'too_small'
+      : evaluatedHydrationL > maxL
+      ? 'too_much'
+      : 'optimal';
 
   const statusLabel =
     status === 'too_small'

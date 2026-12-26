@@ -264,7 +264,7 @@ export function getNativePlatformSummary(): NativePlatformSummary {
   };
 }
 
-export async function getPhonePermissionStatus(): Promise<PhonePermissionsReport> {
+export async function getPhonePermissionStatus(uid?: string | null): Promise<PhonePermissionsReport> {
   const platform = Capacitor.getPlatform() as 'ios' | 'android' | 'web';
   if (Capacitor.isNativePlatform()) {
     try {
@@ -335,8 +335,11 @@ export async function getPhonePermissionStatus(): Promise<PhonePermissionsReport
     };
     if (typeof dm.requestPermission !== 'function') {
       motionState = 'granted';
-    } else if (browserMotionGrantedInSession) {
+    } else if (browserMotionGrantedInSession || hasRememberedStepPermission(uid)) {
       motionState = 'granted';
+      if (hasRememberedStepPermission(uid)) {
+        browserMotionGrantedInSession = true;
+      }
     }
   }
 

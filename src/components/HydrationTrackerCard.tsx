@@ -146,8 +146,10 @@ export function HydrationTrackerCard({
   // Shared honest sync feedback for one-tap and detailed fluid logging
   const [logBusy, setLogBusy] = useState(false);
   const [logNotice, setLogNotice] = useState<QuickWaterResult | null>(null);
+  const [addedFeedback, setAddedFeedback] = useState<string | null>(null);
   const logSeqRef = useRef(0);
   const logTimerRef = useRef<number | null>(null);
+  const addedTimerRef = useRef<number | null>(null);
 
   // Detailed drink entry state
   const [selectedFluidId, setSelectedFluidId] =
@@ -202,8 +204,22 @@ export function HydrationTrackerCard({
       if (logTimerRef.current !== null) {
         window.clearTimeout(logTimerRef.current);
       }
+      if (addedTimerRef.current !== null) {
+        window.clearTimeout(addedTimerRef.current);
+      }
     };
   }, []);
+
+  const triggerAddedFeedback = (label: string) => {
+    if (addedTimerRef.current !== null) {
+      window.clearTimeout(addedTimerRef.current);
+    }
+    setAddedFeedback(label);
+    addedTimerRef.current = window.setTimeout(() => {
+      addedTimerRef.current = null;
+      setAddedFeedback(null);
+    }, 2400);
+  };
 
   const dispatchWaterLog = (
     entry: Omit<WaterLog, 'logId' | 'ownerId'>,
@@ -216,6 +232,7 @@ export function HydrationTrackerCard({
       logTimerRef.current = null;
     }
 
+    triggerAddedFeedback('Added');
     const maybeResult = onAddWaterLog(entry);
 
     if (
@@ -255,7 +272,7 @@ export function HydrationTrackerCard({
         timeHHMM: getCurrentTimeHHMM(),
         notes: '',
       },
-      `Saving ${amountMl} ml of water...`,
+      `Added ${amountMl} ml of water — syncing...`,
       `Added ${amountMl} ml of water.`
     );
   };
@@ -418,8 +435,8 @@ export function HydrationTrackerCard({
         timeHHMM: cleanTime,
         notes: cleanNotes,
       },
-      `Saving ${parsedMl} ml of ${cleanLabel}...`,
-      `Recorded ${parsedMl} ml of ${cleanLabel}.`
+      `Added ${parsedMl} ml of ${cleanLabel} — syncing...`,
+      `Added ${parsedMl} ml of ${cleanLabel}.`
     );
     setNotesInput('');
     setDrinkLabelCustomEdited(false);
@@ -754,8 +771,18 @@ export function HydrationTrackerCard({
           {/* 2. Instant One-Tap Water Logging */}
           <div className="pt-2 space-y-2.5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-medium text-[#525F54] dark:text-[#A9B7AA]">
-                Quick add plain water
+              <span className="text-xs font-medium text-[#525F54] dark:text-[#A9B7AA] inline-flex items-center gap-2">
+                <span>Quick add plain water</span>
+                {addedFeedback && (
+                  <span
+                    role="status"
+                    aria-live="polite"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] animate-terra-fade-in"
+                  >
+                    <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{addedFeedback}</span>
+                  </span>
+                )}
               </span>
               <span className="text-[11px] text-[#525F54] dark:text-[#A9B7AA]">
                 Records immediately for {formatDateShort(selectedDate)}
@@ -1768,7 +1795,7 @@ export function HydrationTrackerCard({
                     type="number"
                     min={volumeUnit === 'L' ? 0.01 : 10}
                     max={volumeUnit === 'L' ? 5 : 5000}
-                    step={volumeUnit === 'L' ? 0.05 : 10}
+                    step={volumeUnit === 'L' ? 'any' : 10}
                     value={volumeInput}
                     onChange={(e) => setVolumeInput(e.target.value)}
                     aria-label={`Fluid volume in ${volumeUnit}`}
@@ -1807,7 +1834,7 @@ export function HydrationTrackerCard({
                   />
                 </label>
 
-                <div className="sm:col-span-4">
+                <div className="sm:col-span-4 space-y-1.5">
                   <button
                     type="submit"
                     disabled={logBusy}
@@ -1816,6 +1843,16 @@ export function HydrationTrackerCard({
                     <Plus className="w-4 h-4 shrink-0" />
                     <span>Save at {intakeTimeInput}</span>
                   </button>
+                  {addedFeedback && (
+                    <p
+                      role="status"
+                      aria-live="polite"
+                      className="text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] inline-flex items-center gap-1.5 animate-terra-fade-in"
+                    >
+                      <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Added — ready for next drink</span>
+                    </p>
+                  )}
                 </div>
               </div>
 
@@ -2058,7 +2095,7 @@ export function HydrationTrackerCard({
                             type="number"
                             min={editUnit === 'L' ? 0.01 : 10}
                             max={editUnit === 'L' ? 5 : 5000}
-                            step={editUnit === 'L' ? 0.05 : 10}
+                            step={editUnit === 'L' ? 'any' : 10}
                             value={editVolumeValue}
                             onChange={(e) => setEditVolumeValue(e.target.value)}
                             className={`${INPUT_CLASS} font-mono tabular-nums text-xs`}

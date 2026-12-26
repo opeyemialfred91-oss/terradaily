@@ -3,6 +3,7 @@ import {
   Activity,
   ArrowUpRight,
   Bluetooth,
+  Check,
   Droplets,
   Footprints,
   Heart,
@@ -255,9 +256,11 @@ export function HealthSensorsView({
   const [appleImportError, setAppleImportError] = useState(false);
   const [appleImporting, setAppleImporting] = useState(false);
   const [quickWaterBusy, setQuickWaterBusy] = useState(false);
+  const [quickWaterAdded, setQuickWaterAdded] = useState(false);
   const [quickWaterNotice, setQuickWaterNotice] = useState<QuickWaterResult | null>(null);
   const quickWaterSeqRef = useRef(0);
   const quickWaterTimerRef = useRef<number | null>(null);
+  const quickWaterAddedTimerRef = useRef<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -270,6 +273,9 @@ export function HealthSensorsView({
     return () => {
       if (quickWaterTimerRef.current !== null) {
         window.clearTimeout(quickWaterTimerRef.current);
+      }
+      if (quickWaterAddedTimerRef.current !== null) {
+        window.clearTimeout(quickWaterAddedTimerRef.current);
       }
     };
   }, []);
@@ -284,6 +290,15 @@ export function HealthSensorsView({
       window.clearTimeout(quickWaterTimerRef.current);
       quickWaterTimerRef.current = null;
     }
+
+    if (quickWaterAddedTimerRef.current !== null) {
+      window.clearTimeout(quickWaterAddedTimerRef.current);
+    }
+    setQuickWaterAdded(true);
+    quickWaterAddedTimerRef.current = window.setTimeout(() => {
+      quickWaterAddedTimerRef.current = null;
+      setQuickWaterAdded(false);
+    }, 2200);
 
     const maybeResult = onAddWaterLog({
       dateKey: snapshot.dateKey,
@@ -301,7 +316,7 @@ export function HealthSensorsView({
       setQuickWaterBusy(true);
       setQuickWaterNotice({
         status: 'pending',
-        message: `Saving ${amountMl} ml...`,
+        message: `Added ${amountMl} ml — saving...`,
       });
       void (maybeResult as Promise<QuickWaterResult>).then((result) => {
         if (quickWaterSeqRef.current !== seq) return;
@@ -1380,6 +1395,16 @@ export function HealthSensorsView({
                   <Droplets className="w-3.5 h-3.5 text-[#78977B] shrink-0" />
                   <span>+500 ml</span>
                 </button>
+                {quickWaterAdded && (
+                  <span
+                    role="status"
+                    aria-live="polite"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] animate-terra-fade-in"
+                  >
+                    <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>Added</span>
+                  </span>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-2">

@@ -2759,7 +2759,7 @@ function DashboardShell() {
         setPhonePermMessage(null);
       }
       try {
-        const permReport = await getPhonePermissionStatus();
+        const permReport = await getPhonePermissionStatus(user?.uid);
         setPhonePermissions(permReport);
         if (permReport.activityRecognition === 'granted') {
           setRememberedStepPermission(true, user?.uid);
@@ -2915,22 +2915,34 @@ function DashboardShell() {
         };
         setSettings(nextSettings);
         if (user && user.emailVerified) {
-          void runCloudSync((uid) => syncUserSettingsToCloud(uid, nextSettings));
+          try {
+            await runCloudSync((uid) => syncUserSettingsToCloud(uid, nextSettings));
+          } catch {
+            // Safeguard against network interruption during iOS system permission dialog
+          }
         }
       }
-      await enableAccelerometer(false);
+      try {
+        await enableAccelerometer(false);
+      } catch {
+        // Ignore accelerometer init errors
+      }
       if (isNativeMobile()) {
-        await syncHealthStore();
+        try {
+          await syncHealthStore();
+        } catch {
+          // Ignore health store errors
+        }
       }
     }
-    setPhonePermissions(await getPhonePermissionStatus());
+    setPhonePermissions(await getPhonePermissionStatus(user?.uid));
   }, [enableAccelerometer, syncHealthStore, user, runCloudSync]);
 
   const handlePermitUsageAccess = useCallback(async () => {
     const res = await openPhoneUsageAccessSettings();
     setPhonePermMessage(res.message);
-    setPhonePermissions(await getPhonePermissionStatus());
-  }, []);
+    setPhonePermissions(await getPhonePermissionStatus(user?.uid));
+  }, [user?.uid]);
 
   const handleOpenSystemAppSettings = useCallback(async () => {
     const opened = await openPhoneAppSettings();
@@ -3978,13 +3990,13 @@ function DashboardShell() {
     if (isNativeMobile()) {
       const granted = await requestNativeNotificationPermission();
       setNotifPermission(granted ? 'granted' : 'denied');
-      setPhonePermissions(await getPhonePermissionStatus());
+      setPhonePermissions(await getPhonePermissionStatus(user?.uid));
       return;
     }
     const result = await requestBrowserNotificationPermission();
     setNotifPermission(result);
-    setPhonePermissions(await getPhonePermissionStatus());
-  }, []);
+    setPhonePermissions(await getPhonePermissionStatus(user?.uid));
+  }, [user?.uid]);
 
   const applyGpsWeatherCoordinates = useCallback(
     async (
@@ -4099,7 +4111,7 @@ function DashboardShell() {
           pos.coords.longitude,
           { clearPreview: true, refreshSameLocation: true }
         );
-        void getPhonePermissionStatus().then(setPhonePermissions);
+        void getPhonePermissionStatus(user?.uid).then(setPhonePermissions);
       },
       (err) => {
         setWeatherLoading(false);
@@ -4706,7 +4718,13 @@ function DashboardShell() {
       displayName?: string,
       birthdayAge?: number,
       profileSex?: 'male' | 'female' | 'non-binary',
-      gpsCoords?: { lat: number; lon: number }
+      gpsCoords?: { lat: number; lon: number },
+      bodyMetrics?: {
+        weightKg?: number;
+        heightCm?: number;
+        waistCm?: number;
+        hipCm?: number;
+      }
     ) => {
       if (user && typeof displayName === 'string') {
         await updateAuthDisplayName(displayName).catch(() => {});
@@ -4745,8 +4763,14 @@ function DashboardShell() {
         gpsCoords &&
         Number.isFinite(gpsCoords.lat) &&
         Number.isFinite(gpsCoords.lon);
+      const hasBodyMetricsUpdate =
+        bodyMetrics !== undefined &&
+        ((typeof bodyMetrics.weightKg === 'number' && bodyMetrics.weightKg > 0) ||
+          (typeof bodyMetrics.heightCm === 'number' && bodyMetrics.heightCm > 0) ||
+          (typeof bodyMetrics.waistCm === 'number' && bodyMetrics.waistCm > 0) ||
+          (typeof bodyMetrics.hipCm === 'number' && bodyMetrics.hipCm > 0));
 
-      if (hasAgeUpdate || hasSexUpdate || hasGpsUpdate) {
+      if (hasAgeUpdate || hasSexUpdate || hasGpsUpdate || hasBodyMetricsUpdate) {
         const roundedGpsLat = hasGpsUpdate
           ? Math.round(gpsCoords.lat * 1000) / 1000
           : undefined;
@@ -4789,6 +4813,22 @@ function DashboardShell() {
           ownerId: user?.uid ?? currentProfile.ownerId,
           age: hasAgeUpdate ? birthdayAge : currentProfile.age,
           sex: hasSexUpdate ? profileSex : currentProfile.sex,
+          weightKg:
+            bodyMetrics && typeof bodyMetrics.weightKg === 'number' && bodyMetrics.weightKg > 0
+              ? bodyMetrics.weightKg
+              : currentProfile.weightKg,
+          heightCm:
+            bodyMetrics && typeof bodyMetrics.heightCm === 'number' && bodyMetrics.heightCm > 0
+              ? bodyMetrics.heightCm
+              : currentProfile.heightCm,
+          waistCm:
+            bodyMetrics && typeof bodyMetrics.waistCm === 'number' && bodyMetrics.waistCm > 0
+              ? bodyMetrics.waistCm
+              : currentProfile.waistCm,
+          hipCm:
+            bodyMetrics && typeof bodyMetrics.hipCm === 'number' && bodyMetrics.hipCm > 0
+              ? bodyMetrics.hipCm
+              : currentProfile.hipCm,
           weatherCity:
             hasGpsUpdate && gpsCityLabel
               ? gpsCityLabel
@@ -4855,6 +4895,10 @@ function DashboardShell() {
       sex: 'male' | 'female' | 'non-binary';
       nickname: string;
       avatarPhotoDataUrl: string;
+      weightKg?: number;
+      heightCm?: number;
+      waistCm?: number;
+      hipCm?: number;
     }) => {
       try {
         localStorage.setItem('terra_daily_onboarding_seen_v1', '1');
@@ -4899,13 +4943,62 @@ function DashboardShell() {
       setIsOnboardingOpen(false);
       setActiveTab('home');
       setManualScene(null);
+      const bodyMetricsPayload =
+        payload.weightKg || payload.heightCm || payload.waistCm || payload.hipCm
+          ? {
+              weightKg: payload.weightKg,
+              heightCm: payload.heightCm,
+              waistCm: payload.waistCm,
+              hipCm: payload.hipCm,
+            }
+          : undefined;
       await handleSaveProfileAndSettings(
         nextSettings,
         undefined,
         computedAge,
         payload.sex,
-        liveGps
+        liveGps,
+        bodyMetricsPayload
       );
+
+      if (
+        payload.weightKg &&
+        payload.weightKg > 0 &&
+        payload.heightCm &&
+        payload.heightCm > 0
+      ) {
+        const wKg = payload.weightKg;
+        const hCm = payload.heightCm;
+        const wstCm =
+          payload.waistCm && payload.waistCm > 0
+            ? payload.waistCm
+            : latestStateRef.current.wellnessProfile.waistCm;
+        const hpCm =
+          payload.hipCm && payload.hipCm > 0
+            ? payload.hipCm
+            : latestStateRef.current.wellnessProfile.hipCm;
+        const bmi = Math.round((wKg / Math.pow(hCm / 100, 2)) * 10) / 10;
+        const whr =
+          wstCm > 0 && hpCm > 0 ? Math.round((wstCm / hpCm) * 100) / 100 : 0;
+        const alreadyLogged = measurementLogs.some(
+          (m) =>
+            m.dateKey === latestDayKey &&
+            Math.abs(m.weightKg - wKg) < 0.05 &&
+            Math.abs(m.heightCm - hCm) < 0.1
+        );
+        if (!alreadyLogged) {
+          handleAddMeasurementLog({
+            dateKey: latestDayKey,
+            weightKg: wKg,
+            heightCm: hCm,
+            waistCm: wstCm,
+            hipCm: hpCm,
+            bmi,
+            whr,
+            notes: 'Added during onboarding',
+          });
+        }
+      }
 
       if (auth.currentUser && payload.nickname.trim()) {
         await updateAuthDisplayName(payload.nickname.trim()).catch(() => {});
@@ -5898,10 +5991,14 @@ function DashboardShell() {
         friendSharing,
         onboardingGoals: settings.onboardingGoals,
         healthCheckInFrequency: settings.healthCheckInFrequency,
+        hasBodyMeasurements:
+          wellnessProfile.weightKg > 0 && wellnessProfile.heightCm > 0,
       }),
     [
       callName,
       wellnessProfile.age,
+      wellnessProfile.weightKg,
+      wellnessProfile.heightCm,
       greeting.period,
       selectedDate,
       isHistoricalHomeDate,
@@ -6418,6 +6515,19 @@ function DashboardShell() {
                   }
                   slides={sageTelemetrySlides}
                   onSlideAction={handleBannerSlideAction}
+                  showBodyMeasurementPrompt={
+                    !(wellnessProfile.weightKg > 0 && wellnessProfile.heightCm > 0)
+                  }
+                  onOpenBodyMeasurement={() => {
+                    setActiveTab('health');
+                    setManualScene(null);
+                    setHealthFocusRequest({ section: 'body', nonce: Date.now() });
+                    window.setTimeout(() => {
+                      document
+                        .getElementById('body-metrics-calculator')
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }, 140);
+                  }}
                 />
               }
               onLogWater={() => {
@@ -6765,7 +6875,7 @@ function DashboardShell() {
                 toggleGps();
               }
               handleUseGpsWeather();
-              void getPhonePermissionStatus().then(setPhonePermissions);
+              void getPhonePermissionStatus(user?.uid).then(setPhonePermissions);
             }}
             onOpenSystemAppSettings={() => {
               void handleOpenSystemAppSettings();
@@ -6987,7 +7097,7 @@ function DashboardShell() {
                 toggleGps();
               }
               handleUseGpsWeather();
-              void getPhonePermissionStatus().then(setPhonePermissions);
+              void getPhonePermissionStatus(user?.uid).then(setPhonePermissions);
             }}
             onOpenSystemAppSettings={() => {
               void handleOpenSystemAppSettings();
@@ -7184,7 +7294,7 @@ function DashboardShell() {
             toggleGps();
           }
           handleUseGpsWeather();
-          void getPhonePermissionStatus().then(setPhonePermissions);
+          void getPhonePermissionStatus(user?.uid).then(setPhonePermissions);
         }}
         onPermitNotifications={() => {
           void handleRequestNotifications();

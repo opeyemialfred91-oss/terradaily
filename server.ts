@@ -5083,10 +5083,15 @@ export function createApiApp(options: CreateApiAppOptions = {}): express.Express
 
       const rawDest = req.body?.destination as Record<string, unknown> | undefined;
       const destName = cleanStr(rawDest?.name, 140);
-      if (!destName) {
+      const hasExplicitDestination = Boolean(req.body?.hasExplicitDestination);
+      const userCity = cleanStr(req.body?.userCity, 80, '');
+      const rawQuestion = cleanStr(req.body?.question, 500, '').trim();
+
+      if (!destName && !rawQuestion) {
         res.status(400).json({ error: 'Please select or enter a destination for Lamy to guide you toward.' });
         return;
       }
+      const safeDestName = destName || 'Current Area & Surroundings';
       const destLat =
         typeof rawDest?.lat === 'number' && Number.isFinite(rawDest.lat)
           ? rawDest.lat
@@ -5151,11 +5156,16 @@ export function createApiApp(options: CreateApiAppOptions = {}): express.Express
       const preferredName = cleanStr(req.body?.preferredName, 40, 'pal');
       const originLabel = cleanStr(rawOrigin?.label, 120, `${originLat.toFixed(5)}, ${originLng.toFixed(5)}`);
       const weatherSummary = cleanStr(req.body?.weatherSummary, 160, '');
-      const question = cleanStr(
-        req.body?.question,
-        500,
-        'I feel lost and need the clearest advice on what is around these routes and the best outcome for my current speed.'
+      const isConversationalQuestion = Boolean(
+        rawQuestion &&
+          !rawQuestion.startsWith('Guide me live to') &&
+          !rawQuestion.startsWith('I feel lost right now')
       );
+      const question =
+        rawQuestion ||
+        (destName
+          ? `Guide me to ${destName}.`
+          : 'I feel lost and need the clearest advice on what is around these routes and the best outcome for my current speed.');
 
       // Fetch real nearby OpenStreetMap streets & landmarks around origin + route midpoint ($0 cost!)
       const hasDestCoords = destLat !== null && destLng !== null;
@@ -5264,17 +5274,21 @@ export function createApiApp(options: CreateApiAppOptions = {}): express.Express
       ].join('\n');
 
       const lamyPrompt = [
-        `User (${preferredName}) is at Origin: "${originLabel}" (lat ${originLat.toFixed(5)}, lng ${originLng.toFixed(5)}).`,
-        `Target Destination: "${destName}"${
-          destLat !== null && destLng !== null
-            ? ` (lat ${destLat.toFixed(5)}, lng ${destLng.toFixed(5)})`
-            : ''
-        }.`,
+        `User (${preferredName}) is currently at Origin: "${originLabel}" (latitude ${originLat.toFixed(5)}, longitude ${originLng.toFixed(5)})${userCity ? `, city/region: ${userCity}` : ''}.`,
+        hasExplicitDestination && destName
+          ? `Target Destination: "${destName}"${
+              destLat !== null && destLng !== null
+                ? ` (lat ${destLat.toFixed(5)}, lng ${destLng.toFixed(5)})`
+                : ''
+            }.`
+          : safeDestName && safeDestName !== 'Current Area & Surroundings'
+          ? `Current Focus Area: "${safeDestName}".`
+          : '',
         `Movement & Speed: ${speedKmh} km/h (${movementClass}, cadence ${cadenceSpm} spm, via ${detectionSource}).`,
         `Recommended Mode Summary: ${speedAssessment}`,
         weatherSummary ? `Weather: ${weatherSummary}` : '',
         osmSurroundingsBrief,
-        `Computed Routes:\n${routesBrief}`,
+        sanitizedRoutes.length > 0 ? `Computed Routes:\n${routesBrief}` : '',
         `User Request: "${question}"`,
       ]
         .filter(Boolean)
@@ -5358,8 +5372,8 @@ export function createApiApp(options: CreateApiAppOptions = {}): express.Express
       const immediateNextStep =
         selectedRecRoute?.steps?.[0] ||
         (originSurroundings.nearbyStreets[0]
-          ? `Follow ${originSurroundings.nearbyStreets[0]} toward ${focusSpot?.title || destName}`
-          : `Move toward ${destName}`);
+          ? `Follow ${originSurroundings.nearbyStreets[0]} toward ${focusSpot?.title || safeDestName}`
+          : `Move toward ${safeDestName}`);
 
       const trafficHeadlineParts: string[] = [];
       if (trafficScan.roadworksCount > 0) {
@@ -5382,16 +5396,35 @@ export function createApiApp(options: CreateApiAppOptions = {}): express.Express
           : `Road looks clear along ${selectedRecRoute?.summary?.replace(/^Via\s+/i, '') || originSurroundings.nearbyStreets[0] || 'your path'}`;
 
       const systemInstruction = [
-        `You are **Lamy** (she/her), Terra Daily's friendly, calm live route helper.`,
-        'Speak in plain, clear everyday English anyone can follow instantly. Give ONLY the immediate next move and quick orientation—never dump a long turn list.',
-        'Ground EVERY street and place strictly in the Verified OpenStreetMap Streets/Places and Routes provided. Always name the street and state distance strictly in **kilometers (km) and/or miles (mi)** (never meters or feet).',
-        'Use 3 short markdown bullets/sections:',
-        '1. **Where You Are**: Nearest street and 1-2 closest spots in km/mi.',
-        '2. **Best Way & Road Check**: Best mode (`Walk = Emerald`, `Bike = Cyan`, `Transit = Amber`, `Drive = Sky Blue`) and traffic/weather status.',
-        '3. **Next Move**: The single immediate next move with exact street name and distance in km and miles.',
-      ].join(' ');
+        `You are **Lamy** (she/her), Terra Daily's dedicated Maps, Navigation, Roads, and Movement Specialist.`,
+        '',
+        `ROLE & BOUNDARIES:`,
+        `- On Terra Daily, you handle maps, navigation, roads, streets, highways, expressways, bridges, geography, distances, proximity comparisons, travel times, transport modes (Walk, Bike, Transit, Drive), and movement advice ALONE.`,
+        `- You do NOT handle personal health diagnosis, body vitals, calorie logs, meal planning, or sleep trackers. If a user asks about non-mapping health or medical topics, politely clarify: "I am Lamy, Terra Daily's maps and movement specialist! For health check-ups and wellness questions, please ask Sage in the Forest Sanctuary."`,
+        '',
+        `BROAD MAPPING & ROAD INTELLIGENCE:`,
+        `- You have deep, comprehensive worldwide geographic and road intelligence: cities, towns, neighborhoods, regional highways, interstate expressways, ring roads, bridges, waterways, and local streets across all countries and metropolitan areas.`,
+        `- You understand spatial geometry, compass orientations, and relative distances from any GPS coordinates or city.`,
+        `- NEVER refuse or claim you are restricted from answering questions about roads, locations, movements, travel modes, or relative distances! That is your core specialty and purpose in the chat space.`,
+        '',
+        `INTERACTIVE CHAT SPACE GUIDELINES (When the user asks questions or converses):`,
+        `- When the user asks a question in the chat space (e.g., "which is closer to me Ikorodu or Lagos?", "how far is Ikeja?", "what is the best highway to take?", "is this walkable?"):`,
+        `  1. Answer their question DIRECTLY, clearly, warmly, and intelligently first.`,
+        `  2. For comparative proximity questions (e.g. "which is closer to me A or B"), identify where the user is based on their GPS coordinates/origin (lat ${originLat.toFixed(4)}, lng ${originLng.toFixed(4)}${userCity ? `, in ${userCity}` : ''}), estimate the distance to both places in BOTH kilometers (km) and miles (mi), state definitively which is closer, name the connecting highways/major roads (e.g., Ikorodu Road, Lagos-Ibadan Expressway, Third Mainland Bridge), estimate travel times, and recommend the best travel mode.`,
+        `  3. Do NOT force a rigid 3-bullet navigation template for general road/location questions. Use natural, well-structured markdown (e.g. **Direct Answer**, **Distances & Route Details**, **Recommended Way to Go**).`,
+        `  4. Incorporate the verified OpenStreetMap streets and places provided when referring to the immediate local vicinity, but freely draw upon your broad geographic knowledge for city, regional, and highway comparisons.`,
+        '',
+        `LIVE TURN-BY-TURN GUIDANCE (When the user asks for immediate step-by-step navigation to a destination):`,
+        `- Provide the single immediate next move with exact street name and distance in km/mi.`,
+        `- Recommend the best mode (Walk = Emerald, Bike = Cyan, Transit = Amber, Drive = Sky Blue) calibrated to user pace.`,
+        `- Mention road checks (traffic signals, roadworks, weather).`,
+        '',
+        `UNITS: Always state distances in BOTH kilometers (km) and miles (mi) (e.g., "14 km (8.7 mi)").`,
+      ].join('\n');
 
-      const liveContextPrompt = `${lamyPrompt}\n\nLive Traffic Check: ${trafficHeadline}\nImmediate First Move: ${immediateNextStep}`;
+      const liveContextPrompt = isConversationalQuestion
+        ? `${lamyPrompt}\n\n[USER INQUIRY FOCUS]\nThe user asked you this specific road/navigation/movement question in the chat space: "${rawQuestion}".\nAnswer their question directly, thoroughly, and intelligently using your broad mapping, road, and geographic knowledge. If they are asking which location is closer to them, calculate/estimate the relative distances from their current coordinates/city in both km and miles, explain which is closer, name the connecting roads or highways, and recommend the best travel mode.`
+        : `${lamyPrompt}\n\nLive Traffic Check: ${trafficHeadline}\nImmediate First Move: ${immediateNextStep}`;
 
       let guidanceMarkdown = '';
       let modelLabel = 'fallback';
@@ -5410,17 +5443,31 @@ export function createApiApp(options: CreateApiAppOptions = {}): express.Express
         const nearSpotText = focusSpot
           ? `Nearby spot: **${focusSpot.title}** (${focusSpot.reason}).`
           : '';
-        guidanceMarkdown = [
-          `**1. Where You Are**\nYou are near **${nearStreet}**. ${nearSpotText}`.trim(),
-          `**2. Best Way & Road Check**\n${speedAssessment} Follow the **${MODE_LABEL_MAP[recommendedMode]}** on your map. ${trafficHeadline}.`,
-          `**3. Next Move**\n${immediateNextStep}`,
-        ].join('\n\n');
+        if (isConversationalQuestion) {
+          guidanceMarkdown = [
+            `### Navigation & Road Guidance\nRegarding: "${rawQuestion}"`,
+            `You are currently near **${nearStreet}** (lat ${originLat.toFixed(4)}, lng ${originLng.toFixed(4)})${userCity ? ` in ${userCity}` : ''}. ${nearSpotText}`.trim(),
+            `- **Speed & Mode:** ${speedAssessment} Recommended mode: **${MODE_LABEL_MAP[recommendedMode]}**.`,
+            `- **Road Condition:** ${trafficHeadline}.`,
+            `- **Next Move:** ${immediateNextStep}.`,
+          ].filter(Boolean).join('\n\n');
+        } else {
+          guidanceMarkdown = [
+            `**1. Where You Are**\nYou are near **${nearStreet}**. ${nearSpotText}`.trim(),
+            `**2. Best Way & Road Check**\n${speedAssessment} Follow the **${MODE_LABEL_MAP[recommendedMode]}** on your map. ${trafficHeadline}.`,
+            `**3. Next Move**\n${immediateNextStep}`,
+          ].join('\n\n');
+        }
       }
+
+      const resolvedNextMove = isConversationalQuestion
+        ? (selectedRecRoute?.steps?.[0] || (originSurroundings.nearbyStreets[0] ? `Around ${originSurroundings.nearbyStreets[0]}` : 'Road intelligence active'))
+        : immediateNextStep;
 
       res.json({
         guidance: {
           guidanceMarkdown,
-          nextMoveHeadline: immediateNextStep,
+          nextMoveHeadline: resolvedNextMove,
           trafficHeadline,
           groundedPlaces: mergedPlaces,
           speedAssessment,

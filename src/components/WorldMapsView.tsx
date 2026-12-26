@@ -2765,6 +2765,8 @@ export function WorldMapsView({
             lat: targetDest.lat,
             lng: targetDest.lng,
           },
+          hasExplicitDestination: Boolean(destination),
+          userCity: profile.weatherCity || undefined,
           movement: {
             speedKmh: effectiveMovement.speedKmh,
             cadenceSpm: effectiveMovement.cadenceSpm,
@@ -2775,8 +2777,8 @@ export function WorldMapsView({
           question:
             customQuestion?.trim() ||
             (destination
-              ? `Guide me live to ${destination.name}. Give ONLY my immediate next move (exact street name and distance in km and miles) plus current traffic or route alerts.`
-              : 'I feel lost right now. Describe real streets around me in km and miles and give ONLY my immediate next move toward the safest nearby transit or landmark.'),
+              ? `Guide me live to ${destination.name}. Give my immediate next move (exact street name and distance in km and miles) plus current traffic or route alerts.`
+              : 'I feel lost right now. Describe real streets around me in km and miles and give my immediate next move toward the safest nearby transit or landmark.'),
           weatherSummary: weather
             ? `${weather.conditionLabel}, ${Math.round(weather.temperatureC)}°C, ${weather.adviceTitle}`
             : undefined,
@@ -3523,10 +3525,23 @@ export function WorldMapsView({
       {/* Lamy Female Voice Navigator & Street-Named Directions Console */}
       <section className="rounded-2xl border border-emerald-500/35 bg-white/95 dark:bg-[#0B1422]/95 p-4 sm:p-6 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
-              Lamy · Route &amp; Voice Guide
-            </h2>
+          <div className="flex items-center gap-3">
+            <img
+              src="/assets/aistudio/lamy_55fc132b.png"
+              alt="Lamy navigation specialist"
+              className="w-12 h-12 sm:w-14 sm:h-14 rounded-full object-cover border-2 border-emerald-500/60 shadow-md ring-2 ring-emerald-500/20 shrink-0"
+            />
+            <div>
+              <h2 className="font-display text-lg sm:text-xl font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <span>Lamy</span>
+                <span className="text-[11px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-sans font-semibold">
+                  Maps &amp; Navigation Specialist
+                </span>
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Turn-by-turn voice directions, speed calibration &amp; road intelligence
+              </p>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -3898,8 +3913,25 @@ export function WorldMapsView({
               </div>
 
               {/* Grounded Markdown Briefing */}
-              <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/75 p-4 space-y-1.5">
-                {renderSafeMarkdown(lamyResult.guidanceMarkdown)}
+              <div className="rounded-xl border border-slate-200/90 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/75 p-4 space-y-3">
+                <div className="flex items-center gap-2.5 pb-2.5 border-b border-slate-200/80 dark:border-slate-800">
+                  <img
+                    src="/assets/aistudio/lamy_55fc132b.png"
+                    alt="Lamy"
+                    className="w-8 h-8 rounded-full object-cover ring-2 ring-emerald-500/40 shrink-0"
+                  />
+                  <div>
+                    <span className="text-xs font-bold text-slate-900 dark:text-white block leading-tight">
+                      Lamy’s Guidance
+                    </span>
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400 block leading-tight">
+                      Maps &amp; Movement Specialist
+                    </span>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  {renderSafeMarkdown(lamyResult.guidanceMarkdown)}
+                </div>
               </div>
 
               {/* Verified OpenStreetMap Nearby Landmarks */}
@@ -3965,18 +3997,25 @@ export function WorldMapsView({
           )}
 
           {/* Ask Lamy Follow-up */}
-          <form onSubmit={handleFollowUpSubmit} className="flex flex-col sm:flex-row gap-2 pt-1">
-            <input
-              type="text"
-              value={lamyQuestion}
-              onChange={(e) => setLamyQuestion(e.target.value)}
-              placeholder="Ask Lamy (e.g., What streets are right next to me? Should I walk or bike right now?)"
-              className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/90 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
+          <form onSubmit={handleFollowUpSubmit} className="flex flex-col sm:flex-row items-center gap-2 pt-1">
+            <div className="flex items-center gap-2 w-full flex-1">
+              <img
+                src="/assets/aistudio/lamy_55fc132b.png"
+                alt="Lamy"
+                className="w-9 h-9 rounded-full object-cover ring-2 ring-emerald-500/40 shrink-0 hidden sm:block"
+              />
+              <input
+                type="text"
+                value={lamyQuestion}
+                onChange={(e) => setLamyQuestion(e.target.value)}
+                placeholder="Ask Lamy about roads, places, or movements"
+                className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900/90 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
             <button
               type="submit"
               disabled={!lamyQuestion.trim() || lamyLoading}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 font-display text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+              className="w-full sm:w-auto min-h-[44px] px-4 py-2 rounded-xl bg-slate-900 dark:bg-white text-white dark:text-slate-950 font-display text-xs font-bold flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
             >
               <Send className="w-3.5 h-3.5" />
               <span>Ask Lamy</span>

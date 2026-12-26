@@ -252,6 +252,13 @@ const SLIDE_GALLERIES_BY_TOPIC: Record<SageSlideItem['id'], StoryScene[]> = {
     IMAGE_CATALOG.trailJoggers,
     IMAGE_CATALOG.eveningAthlete,
   ],
+  // Body measurement & BMI scenes
+  body: [
+    IMAGE_CATALOG.heartRateMonitor,
+    IMAGE_CATALOG.morningStretch,
+    IMAGE_CATALOG.wellnessNutrition,
+    IMAGE_CATALOG.freshMeals,
+  ],
   // 4 nutrition, hydration & wellness scenes
   calories: [
     IMAGE_CATALOG.freshMeals,
@@ -370,6 +377,8 @@ export function StorytellingBanner({
   affirmationText,
   slides,
   onSlideAction,
+  showBodyMeasurementPrompt = false,
+  onOpenBodyMeasurement,
 }: {
   activeTab?: NavTab;
   sceneId?: string;
@@ -379,6 +388,8 @@ export function StorytellingBanner({
   affirmationText?: string;
   slides?: SageSlideItem[];
   onSlideAction?: (slide: SageSlideItem) => void;
+  showBodyMeasurementPrompt?: boolean;
+  onOpenBodyMeasurement?: () => void;
 }) {
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
   const [slideIdx, setSlideIdx] = useState(0);
@@ -578,15 +589,29 @@ export function StorytellingBanner({
         {/* Action & topic hairline strip */}
         <div className="space-y-4 pt-4 border-t border-[#F6F5EF]/12">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {currentSlide && onSlideAction && currentSlide.actionLabel && (
-              <button
-                type="button"
-                onClick={() => onSlideAction(currentSlide)}
-                className="min-h-[44px] px-5 py-2 rounded-full bg-[#F6F5EF] hover:bg-[#EAE7DC] text-[#284B38] font-sans text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F5EF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#213B2D] dark:focus-visible:ring-offset-[#132018]"
-              >
-                {currentSlide.actionLabel}
-              </button>
-            )}
+            <div className="flex flex-wrap items-center gap-3">
+              {currentSlide && onSlideAction && currentSlide.actionLabel && (
+                <button
+                  type="button"
+                  onClick={() => onSlideAction(currentSlide)}
+                  className="min-h-[44px] px-5 py-2 rounded-full bg-[#F6F5EF] hover:bg-[#EAE7DC] text-[#284B38] font-sans text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F5EF] focus-visible:ring-offset-2 focus-visible:ring-offset-[#213B2D] dark:focus-visible:ring-offset-[#132018]"
+                >
+                  {currentSlide.actionLabel}
+                </button>
+              )}
+
+              {showBodyMeasurementPrompt &&
+                onOpenBodyMeasurement &&
+                currentSlide?.id !== 'body' && (
+                  <button
+                    type="button"
+                    onClick={onOpenBodyMeasurement}
+                    className="min-h-[44px] px-1 font-sans text-xs font-semibold text-[#F6F5EF] hover:text-[#DDE3DC] underline underline-offset-4 whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F6F5EF] rounded-xs"
+                  >
+                    Enter Body Measurements
+                  </button>
+                )}
+            </div>
 
             {uniqueTopics.length > 0 && (
               <div className="flex items-center gap-2 overflow-x-auto max-w-full">

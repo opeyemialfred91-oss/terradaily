@@ -20,6 +20,8 @@ export interface AskLamyPayload {
     lat?: number | null;
     lng?: number | null;
   };
+  hasExplicitDestination?: boolean;
+  userCity?: string;
   movement: {
     speedKmh: number;
     cadenceSpm: number;
