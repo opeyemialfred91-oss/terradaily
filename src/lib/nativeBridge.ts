@@ -355,7 +355,7 @@ export async function getPhonePermissionStatus(uid?: string | null): Promise<Pho
   };
 }
 
-export async function requestPhoneMotionPermission(): Promise<{
+export async function requestPhoneMotionPermission(uid?: string | null): Promise<{
   granted: boolean;
   status: PhonePermissionState;
   message: string;
@@ -364,7 +364,7 @@ export async function requestPhoneMotionPermission(): Promise<{
     try {
       const res = await DeviceTelemetry.requestActivityPermission();
       if (res.granted) {
-        setRememberedStepPermission(true);
+        setRememberedStepPermission(true, uid);
         // Seed hardware step baseline immediately so Android/iOS starts recording steps 24/7 right from onboarding
         void DeviceTelemetry.getDailyStepCounter().catch(() => null);
         // Request HealthKit / Health Connect authorization silently alongside hardware permission
@@ -415,7 +415,7 @@ export async function requestPhoneMotionPermission(): Promise<{
       const res = await dm.requestPermission();
       if (res === 'granted') {
         browserMotionGrantedInSession = true;
-        setRememberedStepPermission(true);
+        setRememberedStepPermission(true, uid);
       }
       return {
         granted: res === 'granted',
@@ -434,7 +434,7 @@ export async function requestPhoneMotionPermission(): Promise<{
     }
   }
 
-  setRememberedStepPermission(true);
+  setRememberedStepPermission(true, uid);
   return {
     granted: true,
     status: 'granted',

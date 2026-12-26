@@ -1582,16 +1582,41 @@ export async function syncAllToCloud(
   }
 }
 
+function isPermissionDeniedError(error: unknown): boolean {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    const code = String((error as { code?: unknown }).code ?? '').toLowerCase();
+    if (code === 'permission-denied' || code.includes('permission-denied')) {
+      return true;
+    }
+  }
+  const msg = error instanceof Error ? error.message.toLowerCase() : String(error ?? '').toLowerCase();
+  return msg.includes('missing or insufficient permissions') || msg.includes('permission-denied');
+}
+
 export async function syncUserSettingsToCloud(
   uid: string,
   settings: UserSettings
 ): Promise<void> {
   await ensureFreshVerifiedToken().catch(() => false);
   const path = `users/${uid}`;
+  const clean = sanitizeUserSettings(settings, uid);
   try {
-    await setDoc(doc(db, 'users', uid), sanitizeUserSettings(settings, uid));
+    await setDoc(doc(db, 'users', uid), clean);
     confirmedUserRootUids.add(uid);
   } catch (error) {
+    if (isPermissionDeniedError(error)) {
+      confirmedUserRootUids.delete(uid);
+      const refreshed = await ensureFreshVerifiedToken(undefined, { forceRefresh: true }).catch(() => false);
+      if (refreshed) {
+        try {
+          await setDoc(doc(db, 'users', uid), sanitizeUserSettings(settings, uid));
+          confirmedUserRootUids.add(uid);
+          return;
+        } catch (retryError) {
+          handleFirestoreError(retryError, OperationType.WRITE, path);
+        }
+      }
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }
@@ -1936,20 +1961,21 @@ export async function syncDailySnapshotSafely(
     allowZeroOverwrite?: boolean;
   }
 ): Promise<SnapshotWriteResult> {
+  await ensureFreshVerifiedToken().catch(() => false);
   await ensureUserRootExists(uid, options?.fallbackSettings);
   const cleanSnap = sanitizeDailySnapshot(snapshot, uid);
   const snapRef = doc(db, 'users', uid, 'dailySnapshots', cleanSnap.dateKey);
   const snapPath = `users/${uid}/dailySnapshots/${cleanSnap.dateKey}`;
 
-  let txResult: {
+  type TxOutcome = {
     status: SnapshotWriteResult['status'];
     resolvedSnap: DailySnapshot;
     wrote: boolean;
     cloudUpdatedAtMs: number | null;
   };
 
-  try {
-    txResult = await runTransaction(db, async (tx) => {
+  const executeTx = async (): Promise<TxOutcome> =>
+    runTransaction(db, async (tx) => {
       const existingDoc = await tx.get(snapRef);
       if (!existingDoc.exists()) {
         const localIsZeroScaffold =
@@ -2036,9 +2062,31 @@ export async function syncDailySnapshotSafely(
         cloudUpdatedAtMs: cloudMs,
       };
     });
+
+  let txResult: TxOutcome;
+
+  try {
+    txResult = await executeTx();
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, snapPath);
-    throw error;
+    if (isPermissionDeniedError(error)) {
+      confirmedUserRootUids.delete(uid);
+      const refreshed = await ensureFreshVerifiedToken(undefined, { forceRefresh: true }).catch(() => false);
+      if (refreshed) {
+        try {
+          await ensureUserRootExists(uid, options?.fallbackSettings);
+          txResult = await executeTx();
+        } catch (retryError) {
+          handleFirestoreError(retryError, OperationType.WRITE, snapPath);
+          throw retryError;
+        }
+      } else {
+        handleFirestoreError(error, OperationType.WRITE, snapPath);
+        throw error;
+      }
+    } else {
+      handleFirestoreError(error, OperationType.WRITE, snapPath);
+      throw error;
+    }
   }
 
   let confirmedUpdatedAtMs = txResult.cloudUpdatedAtMs;

@@ -719,7 +719,7 @@ export function useHealthSensors({
       requestPermission?: () => Promise<'granted' | 'denied'>;
     };
 
-    if (typeof dm.requestPermission === 'function') {
+    if (typeof dm.requestPermission === 'function' && !isBrowserMotionGrantedInSession()) {
       try {
         const res = await dm.requestPermission();
         if (res !== 'granted') {

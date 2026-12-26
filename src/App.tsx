@@ -73,6 +73,7 @@ import {
   AuthActionError,
   checkAuthRedirectResult,
   deleteCurrentAuthAccount,
+  ensureFreshVerifiedToken,
   reloadCurrentUser,
   resendVerificationEmail,
   setOrUpdateAccountPassword,
@@ -427,6 +428,15 @@ function formatFriendlySyncError(err: unknown, fallback: string): string {
     lower.includes('failed to get document because')
   ) {
     return 'Cloud Firestore is temporarily unreachable from this network. Your changes stay saved on this device and will sync automatically when connected.';
+  }
+  if (
+    lower.includes('aborted') ||
+    lower.includes('deadline-exceeded') ||
+    lower.includes('deadline exceeded') ||
+    lower.includes('failed-precondition') ||
+    lower.includes('resource-exhausted')
+  ) {
+    return 'Cloud sync was briefly interrupted while updating. Your steps stay saved on this device and will retry automatically.';
   }
   return friendlyMsg;
 }
@@ -877,6 +887,8 @@ function DashboardShell() {
   const sleepEditSeqRef = useRef<Map<string, number>>(new Map());
   const stage12ReplayInFlightRef = useRef(false);
   const snapshotReplayInFlightRef = useRef(false);
+  const snapshotFlushInFlightRef = useRef<Set<string>>(new Set());
+  const snapshotFlushRerunRef = useRef<Set<string>>(new Set());
   const manualSyncInFlightRef = useRef(false);
   const lastAuthUidRef = useRef<string | null>(null);
   const syncMetaRef = useRef<LocalSyncMetadata>(stage12SyncMeta);
@@ -1184,11 +1196,8 @@ function DashboardShell() {
     async (task: (uid: string) => Promise<void>): Promise<boolean> => {
       if (!user || !user.emailVerified) return false;
       try {
-        // Ensure Firestore receives a fresh JWT with email_verified claim
-        const tokenRes = await user.getIdTokenResult().catch(() => null);
-        if (!tokenRes || tokenRes.claims.email_verified !== true) {
-          await user.getIdToken(true).catch(() => {});
-        }
+        // Ensure Firestore receives a fresh, unexpired JWT with email_verified claim
+        await ensureFreshVerifiedToken(user).catch(() => false);
         await task(user.uid);
         setSyncStatus((s) => ({
           ...s,
@@ -1343,23 +1352,64 @@ function DashboardShell() {
       dateKey: string,
       snapOverride?: DailySnapshot
     ): Promise<boolean> => {
-      const targetSnap = snapOverride ?? latestStateRef.current.snapshots[dateKey];
-      if (!targetSnap) return true;
-      const metaEntry = snapshotMetaRef.current[dateKey];
-      const preWriteLocalMs = metaEntry?.updatedAtMs ?? 0;
+      if (snapshotFlushInFlightRef.current.has(dateKey)) {
+        snapshotFlushRerunRef.current.add(dateKey);
+        return true;
+      }
+      snapshotFlushInFlightRef.current.add(dateKey);
+      let ok = true;
+      let nextOverride = snapOverride;
 
       try {
-        const result = await syncDailySnapshotSafely(uid, targetSnap, {
-          localMeta: metaEntry,
-          fallbackSettings: latestStateRef.current.settings,
-          allowZeroOverwrite:
-            metaEntry?.changeKind === 'authoritative' && targetSnap.totalSteps === 0,
-        });
+        while (true) {
+          snapshotFlushRerunRef.current.delete(dateKey);
+          const targetSnap = nextOverride ?? latestStateRef.current.snapshots[dateKey];
+          nextOverride = undefined;
+          if (!targetSnap) break;
+          const metaEntry = snapshotMetaRef.current[dateKey];
+          const preWriteLocalMs = metaEntry?.updatedAtMs ?? 0;
 
-        if (result.status === 'conflict_cloud_kept') {
-          // Only apply cloud winner if no even-newer local edit arrived while in flight
-          if ((snapshotMetaRef.current[dateKey]?.updatedAtMs ?? 0) <= preWriteLocalMs) {
-            setSnapshots((prev) => ({ ...prev, [dateKey]: result.resolvedSnap }));
+          await ensureFreshVerifiedToken().catch(() => false);
+          const result = await syncDailySnapshotSafely(uid, targetSnap, {
+            localMeta: metaEntry,
+            fallbackSettings: latestStateRef.current.settings,
+            allowZeroOverwrite:
+              metaEntry?.changeKind === 'authoritative' && targetSnap.totalSteps === 0,
+          });
+
+          if (result.status === 'conflict_cloud_kept') {
+            // Only apply cloud winner if no even-newer local edit arrived while in flight
+            if ((snapshotMetaRef.current[dateKey]?.updatedAtMs ?? 0) <= preWriteLocalMs) {
+              setSnapshots((prev) => ({ ...prev, [dateKey]: result.resolvedSnap }));
+              applySnapshotSyncMeta((prev) =>
+                markSnapshotSynced({
+                  prevMeta: prev,
+                  dateKey,
+                  syncedSnap: result.resolvedSnap,
+                  syncedLocalUpdatedAtMs: preWriteLocalMs,
+                  cloudUpdatedAtMs: result.cloudUpdatedAtMs,
+                })
+              );
+            }
+            setSyncStatus((s) => ({
+              ...s,
+              lastSyncedAt: stampSyncTime(),
+              error: null,
+            }));
+          } else if (result.status !== 'skipped_zero') {
+            if (result.status === 'rebased_written') {
+              if ((snapshotMetaRef.current[dateKey]?.updatedAtMs ?? 0) <= preWriteLocalMs) {
+                setSnapshots((prev) => ({ ...prev, [dateKey]: result.resolvedSnap }));
+              }
+            }
+
+            if (result.cloudUpdatedAtMs && result.cloudUpdatedAtMs > 0) {
+              const offset = result.cloudUpdatedAtMs - Date.now();
+              if (Number.isFinite(offset) && Math.abs(offset) <= 24 * 60 * 60 * 1000) {
+                serverClockOffsetRef.current = offset;
+              }
+            }
+
             applySnapshotSyncMeta((prev) =>
               markSnapshotSynced({
                 prevMeta: prev,
@@ -1369,38 +1419,17 @@ function DashboardShell() {
                 cloudUpdatedAtMs: result.cloudUpdatedAtMs,
               })
             );
+            setSyncStatus((s) => ({
+              ...s,
+              lastSyncedAt: stampSyncTime(),
+              error: null,
+            }));
           }
-          return true;
-        }
 
-        if (result.status === 'skipped_zero') {
-          return true;
+          if (!snapshotFlushRerunRef.current.has(dateKey)) break;
         }
-
-        if (result.status === 'rebased_written') {
-          if ((snapshotMetaRef.current[dateKey]?.updatedAtMs ?? 0) <= preWriteLocalMs) {
-            setSnapshots((prev) => ({ ...prev, [dateKey]: result.resolvedSnap }));
-          }
-        }
-
-        if (result.cloudUpdatedAtMs && result.cloudUpdatedAtMs > 0) {
-          const offset = result.cloudUpdatedAtMs - Date.now();
-          if (Number.isFinite(offset) && Math.abs(offset) <= 24 * 60 * 60 * 1000) {
-            serverClockOffsetRef.current = offset;
-          }
-        }
-
-        applySnapshotSyncMeta((prev) =>
-          markSnapshotSynced({
-            prevMeta: prev,
-            dateKey,
-            syncedSnap: result.resolvedSnap,
-            syncedLocalUpdatedAtMs: preWriteLocalMs,
-            cloudUpdatedAtMs: result.cloudUpdatedAtMs,
-          })
-        );
-        return true;
       } catch (err) {
+        ok = false;
         setSyncStatus((s) => ({
           ...s,
           error: formatFriendlySyncError(
@@ -1408,8 +1437,11 @@ function DashboardShell() {
             'Daily steps saved on this device and will sync when connected.'
           ),
         }));
-        return false;
+      } finally {
+        snapshotFlushInFlightRef.current.delete(dateKey);
+        snapshotFlushRerunRef.current.delete(dateKey);
       }
+      return ok;
     },
     [applySnapshotSyncMeta]
   );
@@ -2962,10 +2994,16 @@ function DashboardShell() {
   }, [refreshPhoneIntegrationAndSync]);
 
   const handlePermitBackgroundSteps = useCallback(async () => {
-    const res = await requestPhoneMotionPermission();
+    const res = await requestPhoneMotionPermission(user?.uid);
     setPhonePermMessage(res.message);
     if (res.granted) {
       setRememberedStepPermission(true, user?.uid);
+      // Activate accelerometer immediately before any network write so sensor tracking starts right away
+      try {
+        await enableAccelerometer(false);
+      } catch {
+        // Ignore accelerometer init errors
+      }
       if (!latestStateRef.current.settings.sensorAutoSync) {
         const nextSettings: UserSettings = {
           ...latestStateRef.current.settings,
@@ -2979,11 +3017,6 @@ function DashboardShell() {
             // Safeguard against network interruption during iOS system permission dialog
           }
         }
-      }
-      try {
-        await enableAccelerometer(false);
-      } catch {
-        // Ignore accelerometer init errors
       }
       if (isNativeMobile()) {
         try {

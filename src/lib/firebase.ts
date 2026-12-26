@@ -342,16 +342,37 @@ export async function checkAuthRedirectResult(): Promise<UserCredential | null> 
 }
 
 export async function ensureFreshVerifiedToken(
-  targetUser: User | null = auth.currentUser
+  targetUser: User | null = auth.currentUser,
+  options?: { forceRefresh?: boolean }
 ): Promise<boolean> {
   if (!targetUser) return false;
-  if (!targetUser.emailVerified) {
+  if (!targetUser.emailVerified || options?.forceRefresh) {
     await targetUser.reload().catch(() => {});
   }
   if (!targetUser.emailVerified) return false;
-  const tokenRes = await targetUser.getIdTokenResult().catch(() => null);
-  if (!tokenRes || tokenRes.claims.email_verified !== true) {
-    await targetUser.getIdToken(true).catch(() => {});
+  let needsRefresh = Boolean(options?.forceRefresh);
+  if (!needsRefresh) {
+    const tokenRes = await targetUser.getIdTokenResult(false).catch(() => null);
+    const expiresAtMs = tokenRes?.expirationTime
+      ? Date.parse(tokenRes.expirationTime)
+      : 0;
+    if (
+      !tokenRes ||
+      tokenRes.claims.email_verified !== true ||
+      !expiresAtMs ||
+      expiresAtMs - Date.now() < 60_000
+    ) {
+      needsRefresh = true;
+    }
+  }
+  if (needsRefresh) {
+    try {
+      await targetUser.getIdToken(true);
+    } catch {
+      return false;
+    }
+    const refreshedRes = await targetUser.getIdTokenResult(false).catch(() => null);
+    return refreshedRes?.claims.email_verified === true;
   }
   return true;
 }
@@ -556,6 +577,7 @@ export async function setOrUpdateAccountPassword(
       const credential = EmailAuthProvider.credential(email, newPassword);
       await linkWithCredential(currentUser, credential);
       await currentUser.reload().catch(() => {});
+      await currentUser.getIdToken(true).catch(() => {});
       return 'linked';
     } catch (err) {
       const code =
