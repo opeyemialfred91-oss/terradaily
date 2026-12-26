@@ -141,10 +141,10 @@ export function HydrationVessel({
       className="relative w-20 h-32 shrink-0 flex items-end justify-center pt-3"
     >
       {shape === 'beaker' ? (
-        <div className="relative w-16 h-28 rounded-b-[22px] rounded-t-[10px] border border-[#284B38]/25 dark:border-[#91AD94]/35 bg-[#F6F5EF]/65 dark:bg-[#0C1510]/65 overflow-hidden">
+        <div className="relative w-16 h-28 rounded-b-[22px] rounded-t-[10px] border border-[#2A688A]/30 dark:border-[#7BB8DA]/35 bg-[#F2F8FB]/75 dark:bg-[#0B1720]/70 overflow-hidden">
           {/* Rising water fill (compositor transform only; truly empty at 0) */}
           <div
-            className="absolute inset-x-0 bottom-0 h-full bg-[#78977B]/65 dark:bg-[#78977B]/55 origin-bottom transition-transform duration-300 ease-out"
+            className="absolute inset-x-0 bottom-0 h-full bg-[#4B91B8]/65 dark:bg-[#5BA8D1]/55 origin-bottom transition-transform duration-300 ease-out"
             style={{ transform: `scaleY(${safeRatio})` }}
           />
           {/* Soft surface crest line */}
@@ -154,7 +154,7 @@ export function HydrationVessel({
               aria-hidden="true"
             >
               <div
-                className="absolute inset-x-0 h-[2px] bg-[#284B38]/40 dark:bg-[#C8DEC7]/60"
+                className="absolute inset-x-0 h-[2px] bg-[#1F5E82]/50 dark:bg-[#B8E1F5]/70"
                 style={{ bottom: `${vesselFillPercent}%` }}
               />
             </div>
@@ -164,9 +164,9 @@ export function HydrationVessel({
             aria-hidden="true"
             className="absolute right-2 inset-y-4 flex flex-col justify-between pointer-events-none"
           >
-            <span className="w-2.5 h-px bg-[#284B38]/25 dark:bg-[#D5DFD4]/25" />
-            <span className="w-1.5 h-px bg-[#284B38]/20 dark:bg-[#D5DFD4]/20" />
-            <span className="w-2.5 h-px bg-[#284B38]/25 dark:bg-[#D5DFD4]/25" />
+            <span className="w-2.5 h-px bg-[#2A688A]/25 dark:bg-[#B8E1F5]/25" />
+            <span className="w-1.5 h-px bg-[#2A688A]/20 dark:bg-[#B8E1F5]/20" />
+            <span className="w-2.5 h-px bg-[#2A688A]/25 dark:bg-[#B8E1F5]/25" />
           </div>
         </div>
       ) : (
@@ -182,10 +182,10 @@ export function HydrationVessel({
             </clipPath>
           </defs>
 
-          {/* Translucent vessel cavity matching original beaker */}
+          {/* Translucent vessel cavity with cool water-glass tint */}
           <path
             d={HYDRATION_VESSEL_PATHS[shape]}
-            className="fill-[#F6F5EF]/65 dark:fill-[#0C1510]/65"
+            className="fill-[#F2F8FB]/75 dark:fill-[#0B1720]/70"
           />
 
           {/* Rising water fill & crest clipped to silhouette */}
@@ -195,7 +195,7 @@ export function HydrationVessel({
               y={FIGURE_TOP_Y}
               width={SVG_WIDTH}
               height={FIGURE_HEIGHT}
-              className="fill-[#78977B]/65 dark:fill-[#78977B]/55 transition-transform duration-300 ease-out"
+              className="fill-[#4B91B8]/65 dark:fill-[#5BA8D1]/55 transition-transform duration-300 ease-out"
               style={{
                 transformBox: 'fill-box',
                 transformOrigin: '50% 100%',
@@ -209,18 +209,18 @@ export function HydrationVessel({
                 x2={SVG_WIDTH}
                 y2={crestY}
                 strokeWidth={2}
-                className="stroke-[#284B38]/40 dark:stroke-[#C8DEC7]/60"
+                className="stroke-[#1F5E82]/50 dark:stroke-[#B8E1F5]/70"
               />
             )}
           </g>
 
-          {/* Subtle outline matching original beaker border weight and color */}
+          {/* Subtle outline matching beaker border weight in water-glass blue */}
           <path
             d={HYDRATION_VESSEL_PATHS[shape]}
             fill="none"
             strokeWidth={1}
             strokeLinejoin="round"
-            className="stroke-[#284B38]/25 dark:stroke-[#91AD94]/35"
+            className="stroke-[#2A688A]/30 dark:stroke-[#7BB8DA]/35"
           />
 
           {/* Subtle measurement ticks preserved alongside the silhouette */}
@@ -230,7 +230,7 @@ export function HydrationVessel({
             x2={61}
             y2={16}
             strokeWidth={1}
-            className="stroke-[#284B38]/25 dark:stroke-[#D5DFD4]/25"
+            className="stroke-[#2A688A]/25 dark:stroke-[#B8E1F5]/25"
           />
           <line
             x1={55}
@@ -238,7 +238,7 @@ export function HydrationVessel({
             x2={61}
             y2={50}
             strokeWidth={1}
-            className="stroke-[#284B38]/20 dark:stroke-[#D5DFD4]/20"
+            className="stroke-[#2A688A]/20 dark:stroke-[#B8E1F5]/20"
           />
           <line
             x1={52}
@@ -246,11 +246,11 @@ export function HydrationVessel({
             x2={61}
             y2={84}
             strokeWidth={1}
-            className="stroke-[#284B38]/25 dark:stroke-[#D5DFD4]/25"
+            className="stroke-[#2A688A]/25 dark:stroke-[#B8E1F5]/25"
           />
         </svg>
       )}
-      <span className="absolute -bottom-1 inset-x-0 text-center font-mono text-[10px] font-medium text-[#284B38] dark:text-[#A8C2AA] tabular-nums">
+      <span className="absolute -bottom-1 inset-x-0 text-center font-mono text-[10px] font-medium text-[#1F5E82] dark:text-[#9FD0EB] tabular-nums">
         {waterPct}%
       </span>
     </div>

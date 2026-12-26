@@ -48,7 +48,7 @@ test('CalorieEnergyVessel reuses gender-adaptive silhouettes and falls back to b
   assert.match(maleLow, /data-energy-band="low"/);
   assert.match(maleLow, /role="meter"/);
   assert.ok(maleLow.includes(HYDRATION_VESSEL_PATHS.male));
-  assert.match(maleLow, /amber-600/);
+  assert.match(maleLow, /red-600/);
   assert.match(maleLow, />Low</);
 
   const femaleHigh = renderToStaticMarkup(
@@ -57,7 +57,7 @@ test('CalorieEnergyVessel reuses gender-adaptive silhouettes and falls back to b
   assert.match(femaleHigh, /data-vessel-shape="female"/);
   assert.match(femaleHigh, /data-energy-band="high"/);
   assert.ok(femaleHigh.includes(HYDRATION_VESSEL_PATHS.female));
-  assert.match(femaleHigh, /#C46B48/);
+  assert.match(femaleHigh, /orange-600/);
   assert.match(femaleHigh, />High</);
 
   const beakerBalanced = renderToStaticMarkup(
@@ -66,7 +66,7 @@ test('CalorieEnergyVessel reuses gender-adaptive silhouettes and falls back to b
   assert.match(beakerBalanced, /data-vessel-shape="beaker"/);
   assert.match(beakerBalanced, /data-energy-band="balanced"/);
   assert.doesNotMatch(beakerBalanced, /<svg/);
-  assert.match(beakerBalanced, /#78977B/);
+  assert.match(beakerBalanced, /amber-500/);
   assert.match(beakerBalanced, />Balanced</);
 });
 

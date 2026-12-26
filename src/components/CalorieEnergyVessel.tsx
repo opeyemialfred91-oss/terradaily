@@ -26,8 +26,8 @@ export interface CalorieEnergyVisualState {
 }
 
 /**
- * Maps net calories (intake minus total burn) onto a calm, understated
- * botanical color & fill-level scale inside the shared vessel silhouette.
+ * Maps net calories (intake minus total burn) onto a warm energy scale
+ * inside the shared vessel silhouette (red for low, amber for balanced, orange for high).
  */
 export function resolveCalorieEnergyState(
   netCalories: number,
@@ -39,8 +39,8 @@ export function resolveCalorieEnergyState(
       label: 'No energy data yet',
       shortLabel: '—',
       fillRatio: 0,
-      fillClass: 'bg-[#78977B]/35 fill-[#78977B]/35',
-      crestClass: 'bg-[#284B38]/30 stroke-[#284B38]/30',
+      fillClass: 'bg-[#9A8B7A]/30 fill-[#9A8B7A]/30',
+      crestClass: 'bg-[#6E6050]/30 stroke-[#6E6050]/30',
       textClass: 'text-[#525F54] dark:text-[#A9B7AA]',
     };
   }
@@ -65,10 +65,10 @@ export function resolveCalorieEnergyState(
       shortLabel: 'Low',
       fillRatio,
       fillClass:
-        'bg-amber-600/55 dark:bg-amber-400/50 fill-amber-600/55 dark:fill-amber-400/50',
+        'bg-red-600/65 dark:bg-red-500/60 fill-red-600/65 dark:fill-red-500/60',
       crestClass:
-        'bg-amber-800/45 dark:bg-amber-200/60 stroke-amber-800/45 dark:stroke-amber-200/60',
-      textClass: 'text-amber-800 dark:text-amber-300',
+        'bg-red-800/55 dark:bg-red-200/70 stroke-red-800/55 dark:stroke-red-200/70',
+      textClass: 'text-red-700 dark:text-red-300',
     };
   }
 
@@ -79,10 +79,10 @@ export function resolveCalorieEnergyState(
       shortLabel: 'High',
       fillRatio,
       fillClass:
-        'bg-[#C46B48]/60 dark:bg-[#D9825B]/55 fill-[#C46B48]/60 dark:fill-[#D9825B]/55',
+        'bg-orange-600/70 dark:bg-orange-500/60 fill-orange-600/70 dark:fill-orange-500/60',
       crestClass:
-        'bg-[#8F4429]/50 dark:bg-[#F0B093]/65 stroke-[#8F4429]/50 dark:stroke-[#F0B093]/65',
-      textClass: 'text-[#9A4B2E] dark:text-[#E7A283]',
+        'bg-orange-800/55 dark:bg-orange-200/70 stroke-orange-800/55 dark:stroke-orange-200/70',
+      textClass: 'text-orange-700 dark:text-orange-300',
     };
   }
 
@@ -92,10 +92,10 @@ export function resolveCalorieEnergyState(
     shortLabel: 'Balanced',
     fillRatio,
     fillClass:
-      'bg-[#78977B]/65 dark:bg-[#78977B]/55 fill-[#78977B]/65 dark:fill-[#78977B]/55',
+      'bg-amber-500/70 dark:bg-amber-400/60 fill-amber-500/70 dark:fill-amber-400/60',
     crestClass:
-      'bg-[#284B38]/40 dark:bg-[#C8DEC7]/60 stroke-[#284B38]/40 dark:stroke-[#C8DEC7]/60',
-    textClass: 'text-[#284B38] dark:text-[#A8C2AA]',
+      'bg-amber-700/55 dark:bg-amber-200/70 stroke-amber-700/55 dark:stroke-amber-200/70',
+    textClass: 'text-amber-700 dark:text-amber-300',
   };
 }
 
@@ -145,7 +145,7 @@ export function CalorieEnergyVessel({
       className="relative w-20 h-32 shrink-0 flex items-end justify-center pt-3"
     >
       {shape === 'beaker' ? (
-        <div className="relative w-16 h-28 rounded-b-[22px] rounded-t-[10px] border border-[#284B38]/25 dark:border-[#91AD94]/35 bg-[#F6F5EF]/65 dark:bg-[#0C1510]/65 overflow-hidden">
+        <div className="relative w-16 h-28 rounded-b-[22px] rounded-t-[10px] border border-[#9A6A38]/30 dark:border-[#D9A76A]/35 bg-[#FBF7F1]/75 dark:bg-[#19140E]/65 overflow-hidden">
           <div
             className={`absolute inset-x-0 bottom-0 h-full origin-bottom transition-transform duration-300 ease-out ${state.fillClass}`}
             style={{ transform: `scaleY(${state.fillRatio})` }}
@@ -165,9 +165,9 @@ export function CalorieEnergyVessel({
             aria-hidden="true"
             className="absolute right-2 inset-y-4 flex flex-col justify-between pointer-events-none"
           >
-            <span className="w-2.5 h-px bg-[#284B38]/25 dark:bg-[#D5DFD4]/25" />
-            <span className="w-1.5 h-px bg-[#284B38]/20 dark:bg-[#D5DFD4]/20" />
-            <span className="w-2.5 h-px bg-[#284B38]/25 dark:bg-[#D5DFD4]/25" />
+            <span className="w-2.5 h-px bg-[#9A6A38]/25 dark:bg-[#E7C9A2]/25" />
+            <span className="w-1.5 h-px bg-[#9A6A38]/20 dark:bg-[#E7C9A2]/20" />
+            <span className="w-2.5 h-px bg-[#9A6A38]/25 dark:bg-[#E7C9A2]/25" />
           </div>
         </div>
       ) : (
@@ -185,7 +185,7 @@ export function CalorieEnergyVessel({
 
           <path
             d={HYDRATION_VESSEL_PATHS[shape]}
-            className="fill-[#F6F5EF]/65 dark:fill-[#0C1510]/65"
+            className="fill-[#FBF7F1]/75 dark:fill-[#19140E]/65"
           />
 
           <g clipPath={`url(#${clipId})`}>
@@ -218,7 +218,7 @@ export function CalorieEnergyVessel({
             fill="none"
             strokeWidth={1}
             strokeLinejoin="round"
-            className="stroke-[#284B38]/25 dark:stroke-[#91AD94]/35"
+            className="stroke-[#9A6A38]/30 dark:stroke-[#D9A76A]/35"
           />
 
           <line
@@ -227,7 +227,7 @@ export function CalorieEnergyVessel({
             x2={61}
             y2={16}
             strokeWidth={1}
-            className="stroke-[#284B38]/25 dark:stroke-[#D5DFD4]/25"
+            className="stroke-[#9A6A38]/25 dark:stroke-[#E7C9A2]/25"
           />
           <line
             x1={55}
@@ -235,7 +235,7 @@ export function CalorieEnergyVessel({
             x2={61}
             y2={50}
             strokeWidth={1}
-            className="stroke-[#284B38]/20 dark:stroke-[#D5DFD4]/20"
+            className="stroke-[#9A6A38]/20 dark:stroke-[#E7C9A2]/20"
           />
           <line
             x1={52}
@@ -243,7 +243,7 @@ export function CalorieEnergyVessel({
             x2={61}
             y2={84}
             strokeWidth={1}
-            className="stroke-[#284B38]/25 dark:stroke-[#D5DFD4]/25"
+            className="stroke-[#9A6A38]/25 dark:stroke-[#E7C9A2]/25"
           />
         </svg>
       )}

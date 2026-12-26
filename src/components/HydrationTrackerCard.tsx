@@ -384,15 +384,15 @@ export function HydrationTrackerCard({
     bmiWhrBand.status === 'too_much'
       ? 'text-[#8F3F3F] dark:text-[#E2A9A9]'
       : bmiWhrBand.status === 'optimal'
-      ? 'text-[#284B38] dark:text-[#A8C2AA]'
+      ? 'text-[#1F5E82] dark:text-[#9FD0EB]'
       : 'text-[#7E622B] dark:text-[#DBC189]';
 
   const progressFillClass =
     bmiWhrBand.status === 'too_much'
       ? 'bg-[#8F3F3F] dark:bg-[#B87B7B]'
       : bmiWhrBand.status === 'optimal'
-      ? 'bg-[#284B38] dark:bg-[#78977B]'
-      : 'bg-[#78977B] dark:bg-[#91AD94]';
+      ? 'bg-[#2D769E] dark:bg-[#5BA8D1]'
+      : 'bg-[#4B91B8] dark:bg-[#72B6D9]';
 
   const handleSubmitFluid = (e: React.FormEvent) => {
     e.preventDefault();
@@ -745,7 +745,7 @@ export function HydrationTrackerCard({
                   left: `${minZoneStartPct}%`,
                   width: `${Math.max(8, maxZoneEndPct - minZoneStartPct)}%`,
                 }}
-                className="absolute inset-y-0 bg-[#78977B]/25 border-x border-[#78977B]/60"
+                className="absolute inset-y-0 bg-[#4B91B8]/20 border-x border-[#4B91B8]/55"
               />
               {/* Daily goal tick */}
               <div
@@ -761,7 +761,7 @@ export function HydrationTrackerCard({
 
             <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
               <span>0 L</span>
-              <span className="font-medium text-[#284B38] dark:text-[#A8C2AA]">
+              <span className="font-medium text-[#1F5E82] dark:text-[#9FD0EB]">
                 Optimal {bmiWhrBand.minL.toFixed(2)}–{bmiWhrBand.maxL.toFixed(2)} L
               </span>
               <span>{bmiWhrBand.scaleMaxL.toFixed(1)} L</span>
@@ -798,9 +798,9 @@ export function HydrationTrackerCard({
                   onClick={() => handleInstantWater(preset.amountMl)}
                   className={`min-h-[48px] px-3 py-2.5 rounded-2xl border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:border-[#284B38] dark:hover:border-[#91AD94] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-60 transition-colors flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 ${FOCUS_RING}`}
                 >
-                  <span className="inline-flex items-center gap-1 text-sm font-mono font-semibold tabular-nums text-[#284B38] dark:text-[#F2F0E8]">
+                  <span className="inline-flex items-center gap-1 text-sm font-mono font-semibold tabular-nums text-[#1F5E82] dark:text-[#D5EAF5]">
                     <Droplets
-                      className="w-3.5 h-3.5 text-[#78977B] shrink-0"
+                      className="w-3.5 h-3.5 text-[#2D769E] dark:text-[#7BB8DA] shrink-0"
                       aria-hidden="true"
                     />
                     {preset.label}

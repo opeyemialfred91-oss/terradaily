@@ -357,7 +357,7 @@ export function HomeHubView({
                 Hydration
               </p>
               <div className="flex items-baseline gap-1.5 tabular-nums">
-                <span className="font-[family-name:var(--font-botanical)] text-4xl sm:text-[2.75rem] font-medium tracking-[-0.03em] text-[#284B38] dark:text-[#F2F0E8] leading-none">
+                <span className="font-[family-name:var(--font-botanical)] text-4xl sm:text-[2.75rem] font-medium tracking-[-0.03em] text-[#1F5E82] dark:text-[#D5EAF5] leading-none">
                   {waterConsumedL}
                 </span>
                 <span className="font-sans text-sm text-[#525F54] dark:text-[#A9B7AA]">
@@ -369,7 +369,7 @@ export function HomeHubView({
               </p>
             </div>
 
-            {/* Minimal botanical hydration vessel (adapts outline to profile gender) */}
+            {/* Minimal water hydration vessel (adapts outline to profile gender) */}
             <HydrationVessel
               waterRatio={waterRatio}
               waterPct={waterPct}
@@ -384,7 +384,7 @@ export function HomeHubView({
                   key={ml}
                   type="button"
                   onClick={() => handleQuickWater(ml)}
-                  className="min-h-[44px] flex-1 sm:flex-initial px-4 py-2 rounded-full bg-[#F6F5EF] dark:bg-[#1A2B21] hover:bg-[#FFFFFF] dark:hover:bg-[#22372A] text-[#284B38] dark:text-[#E8EFE7] font-mono tabular-nums text-xs font-semibold whitespace-nowrap transition-colors duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                  className="min-h-[44px] flex-1 sm:flex-initial px-4 py-2 rounded-full bg-[#F6F5EF] dark:bg-[#1A2B21] hover:bg-[#EDF6FA] dark:hover:bg-[#1A303D] text-[#1F5E82] dark:text-[#A9D5EC] font-mono tabular-nums text-xs font-semibold whitespace-nowrap transition-colors duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2A688A] dark:focus-visible:ring-[#7BB8DA]"
                 >
                   +{ml} ml
                 </button>
@@ -393,7 +393,7 @@ export function HomeHubView({
               <button
                 type="button"
                 onClick={onLogWater}
-                className="min-h-[44px] px-3 py-2 font-sans text-xs font-semibold text-[#284B38] dark:text-[#B9CEBA] hover:underline underline-offset-4 inline-flex items-center gap-1 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-sm"
+                className="min-h-[44px] px-3 py-2 font-sans text-xs font-semibold text-[#1F5E82] dark:text-[#9FD0EB] hover:underline underline-offset-4 inline-flex items-center gap-1 whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2A688A] dark:focus-visible:ring-[#7BB8DA] rounded-sm"
               >
                 <span>More drinks</span>
                 <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
