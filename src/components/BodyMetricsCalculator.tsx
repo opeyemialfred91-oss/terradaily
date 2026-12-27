@@ -25,6 +25,7 @@ import {
   clearSilentMealTimingForFood,
   recordSilentMealTimingIfCurrent,
 } from '../lib/silentMealTiming';
+import { parseSmartMealInput } from '../lib/smartMealParser';
 import { SAGE_PORTRAIT_IMAGE } from '../lib/toolImages';
 import {
   BatchCalorieRequestItem,
@@ -1095,10 +1096,81 @@ export function BodyMetricsCalculator({
     setEntryCalories('');
   };
 
+  const parsedIntakePreview = useMemo(
+    () =>
+      parseSmartMealInput({
+        rawText: entryLabel,
+        mainPortionCount: portionCount,
+        mainPortionUnit: portionUnit,
+        mainCustomUnit: customPortionUnit,
+      }),
+    [entryLabel, portionCount, portionUnit, customPortionUnit]
+  );
+
   const handleQueueCurrentItem = () => {
     const food = entryLabel.trim();
     if (!food) {
       setEstimateError('Please enter what you ate before adding it to your meal queue.');
+      return;
+    }
+
+    const timing = resolveCurrentFormTiming();
+    const rawKnownKcal = entryCalories.trim();
+    if (rawKnownKcal && (!Number.isFinite(Number(rawKnownKcal)) || Number(rawKnownKcal) <= 0)) {
+      setEstimateError(
+        'Leave calories blank for Sage to calculate, or enter a valid number above 0.'
+      );
+      return;
+    }
+
+    if (parsedIntakePreview.isSplit) {
+      if (parsedIntakePreview.needsMainPortion) {
+        const mainInfo = formatPortionParts(
+          portionCount,
+          portionUnit,
+          customPortionUnit
+        );
+        if (!mainInfo) {
+          setEstimateError(
+            portionUnit === 'custom' && !customPortionUnit.trim()
+              ? 'Please enter your portion unit (e.g. ladles, handfuls) and how many portions you had for the main dish.'
+              : 'Portion is required for items without their own count (e.g. enter 4 for 4 serving spoons of Jollof rice).'
+          );
+          return;
+        }
+      }
+
+      if (rawKnownKcal) {
+        setEstimateError(
+          'Clear the single calorie label field when adding multiple foods together so each food is calculated accurately.'
+        );
+        return;
+      }
+
+      const nowId = Date.now();
+      const newItems: StagedIntakeItem[] = parsedIntakePreview.items.map((item, idx) => ({
+        id: `q_${nowId}_${idx}_${Math.random().toString(36).slice(2, 5)}`,
+        food: item.food,
+        portionCount: item.portionCount !== null ? String(item.portionCount) : '',
+        portionUnit: item.portionUnit,
+        customUnit: item.customUnit,
+        dateKey: timing.dateKey,
+        category: mealSlot,
+        intakeStage: timing.intakeStage,
+        timingLabel: timing.timingLabel,
+        knownCalories: '',
+        caloriesScope: 'total',
+        needsPortion: item.portionCount === null,
+      }));
+
+      setStagedItems((prev) => [...prev, ...newItems]);
+      setEstimateError(null);
+      setEstimateAuthAction(null);
+      setLastSageEstimate(null);
+      setOrganizationNote(
+        `Split into ${newItems.length} separate foods below. Add more foods or click Calculate & Log All when ready.`
+      );
+      resetIntakeFields();
       return;
     }
 
@@ -1116,15 +1188,6 @@ export function BodyMetricsCalculator({
       return;
     }
 
-    const rawKnownKcal = entryCalories.trim();
-    if (rawKnownKcal && (!Number.isFinite(Number(rawKnownKcal)) || Number(rawKnownKcal) <= 0)) {
-      setEstimateError(
-        'Leave calories blank for Sage to calculate, or enter a valid number above 0.'
-      );
-      return;
-    }
-
-    const timing = resolveCurrentFormTiming();
     const newItem: StagedIntakeItem = {
       id: `q_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       food,
@@ -1444,6 +1507,122 @@ export function BodyMetricsCalculator({
       return;
     }
 
+    const timing = resolveCurrentFormTiming();
+    const notePrefix =
+      timing.intakeStage === 'previous' ? `[${timing.timingLabel}] ` : '';
+    const rawKnownKcal = entryCalories.trim();
+
+    if (parsedIntakePreview.isSplit) {
+      if (parsedIntakePreview.needsMainPortion) {
+        const mainInfo = formatPortionParts(
+          portionCount,
+          portionUnit,
+          customPortionUnit
+        );
+        if (!mainInfo) {
+          setEstimateError(
+            portionUnit === 'custom' && !customPortionUnit.trim()
+              ? 'Please enter your portion unit (e.g. ladles, handfuls) and how many portions you had for the main dish.'
+              : 'Portion is required for items without their own count (e.g. enter 4 for 4 serving spoons of Jollof rice).'
+          );
+          return;
+        }
+      }
+
+      if (rawKnownKcal) {
+        setEstimateError(
+          'Single label calories only apply to one food at a time. Clear the calories field so Sage can calculate each item separately.'
+        );
+        return;
+      }
+
+      const nowId = Date.now();
+      const batchPayload: BatchCalorieRequestItem[] = [];
+      const portionById = new Map<string, string>();
+      for (let idx = 0; idx < parsedIntakePreview.items.length; idx++) {
+        const item = parsedIntakePreview.items[idx];
+        const info = formatPortionParts(
+          item.portionCount ?? '',
+          item.portionUnit,
+          item.customUnit
+        );
+        if (!info) {
+          setEstimateError(`Could not read portion for "${item.food}". Please check its quantity.`);
+          return;
+        }
+        const id = `split_${nowId}_${idx}`;
+        batchPayload.push({
+          id,
+          food: item.food,
+          portion: info.text,
+          portionCount: info.count,
+          portionUnit: info.unit,
+          category: mealSlot,
+          dateKey: timing.dateKey,
+          timingLabel: timing.timingLabel,
+          caloriesScope: 'total',
+        });
+        portionById.set(id, info.text);
+      }
+
+      setEstimateError(null);
+      setEstimateAuthAction(null);
+      setLastSageEstimate(null);
+      setEstimatingCalories(true);
+      try {
+        const results = await estimateBatchCaloriesWithSage(batchPayload);
+        let totalKcal = 0;
+        const summaryParts: string[] = [];
+
+        for (const resItem of results) {
+          const itemPortion = portionById.get(resItem.id) || '';
+          const cleanLabel = resItem.normalizedFoodLabel.slice(0, 80);
+          recordSilentMealTimingIfCurrent({
+            dateKey: timing.dateKey,
+            food: cleanLabel,
+            category: mealSlot,
+            intakeStage: timing.intakeStage,
+          });
+          onAddCalorieLog({
+            dateKey: timing.dateKey,
+            label: cleanLabel,
+            entryType: 'intake',
+            calories: resItem.estimatedCalories,
+            category: mealSlot,
+            portion: itemPortion.slice(0, 100),
+            notes: `${notePrefix}${resItem.portionSummary}`.slice(0, 240),
+          });
+          totalKcal += resItem.estimatedCalories;
+          summaryParts.push(`${cleanLabel}: ${resItem.estimatedCalories} kcal`);
+        }
+
+        const breakdownText = summaryParts.join(' · ');
+        setLastSageEstimate({
+          label: `${results.length} separate foods logged`,
+          calories: totalKcal,
+          summary:
+            timing.dateKey !== selectedDate
+              ? `Saved to ${timing.dateKey} (${timing.timingLabel}) — ${breakdownText}`
+              : breakdownText,
+          confidence: 'high',
+        });
+        triggerAddedFeedback('intake', 'Added');
+        resetIntakeFields();
+      } catch (err) {
+        if (err instanceof SageAuthRequiredError) {
+          setEstimateAuthAction(err.reason);
+        }
+        setEstimateError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to calculate these foods separately right now.'
+        );
+      } finally {
+        setEstimatingCalories(false);
+      }
+      return;
+    }
+
     const portionInfo = formatPortionParts(
       portionCount,
       portionUnit,
@@ -1458,15 +1637,10 @@ export function BodyMetricsCalculator({
       return;
     }
 
-    const timing = resolveCurrentFormTiming();
-    const notePrefix =
-      timing.intakeStage === 'previous' ? `[${timing.timingLabel}] ` : '';
-
     setEstimateError(null);
     setEstimateAuthAction(null);
     setLastSageEstimate(null);
 
-    const rawKnownKcal = entryCalories.trim();
     if (rawKnownKcal) {
       const parsedKnown = Number(rawKnownKcal);
       if (!Number.isFinite(parsedKnown) || parsedKnown <= 0) {
@@ -2032,7 +2206,10 @@ export function BodyMetricsCalculator({
                   </span>
                   <input
                     type="number"
-                    required={stagedItems.length === 0 || Boolean(entryLabel.trim())}
+                    required={
+                      (stagedItems.length === 0 || Boolean(entryLabel.trim())) &&
+                      !(parsedIntakePreview.isSplit && parsedIntakePreview.allHaveInlinePortions)
+                    }
                     min={0.25}
                     max={5000}
                     step="any"
@@ -2084,6 +2261,29 @@ export function BodyMetricsCalculator({
                 )}
               </div>
 
+              {parsedIntakePreview.isSplit && (
+                <div
+                  role="status"
+                  aria-live="polite"
+                  className="rounded-xl border border-[#78977B]/45 bg-[#78977B]/10 px-3.5 py-2.5 text-xs text-[#284B38] dark:text-[#A8C2AA] space-y-1"
+                >
+                  <div className="font-semibold">
+                    Detected {parsedIntakePreview.items.length} separate foods — each will be calculated and saved separately:
+                  </div>
+                  <div className="flex flex-wrap gap-x-3 gap-y-1 text-[#343B35] dark:text-[#F2F0E8]">
+                    {parsedIntakePreview.items.map((item, idx) => (
+                      <span key={`${item.food}_${idx}`} className="tabular-nums">
+                        <span className="font-medium">{item.food}</span>
+                        <span className="text-[#525F54] dark:text-[#A9B7AA]">
+                          {' · '}
+                          {item.portionText || 'needs portion'}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                 <button
                   type="submit"
@@ -2098,9 +2298,13 @@ export function BodyMetricsCalculator({
                   ) : stagedItems.length > 0 && entryLabel.trim() ? (
                     <>
                       <Plus className="w-4 h-4" />
-                      <span>Add to Queue</span>
+                      <span>
+                        {parsedIntakePreview.isSplit
+                          ? `Add ${parsedIntakePreview.items.length} items to Queue`
+                          : 'Add to Queue'}
+                      </span>
                     </>
-                  ) : entryCalories.trim() && Number(entryCalories) > 0 ? (
+                  ) : !parsedIntakePreview.isSplit && entryCalories.trim() && Number(entryCalories) > 0 ? (
                     <>
                       <Plus className="w-4 h-4" />
                       <span>
@@ -2126,7 +2330,11 @@ export function BodyMetricsCalculator({
                         referrerPolicy="no-referrer"
                         className="w-4 h-4 rounded-full object-cover ring-1 ring-white/50 shrink-0"
                       />
-                      <span>Calculate &amp; Log</span>
+                      <span>
+                        {parsedIntakePreview.isSplit
+                          ? `Calculate & Log ${parsedIntakePreview.items.length} items`
+                          : 'Calculate & Log'}
+                      </span>
                     </>
                   )}
                 </button>

@@ -1,5 +1,6 @@
 import { ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, Droplets, Plus, X } from 'lucide-react';
+import { formatFluidVolumeDisplay } from '../lib/fluidVolumeUnits';
 import { formatDateShort } from '../lib/formatters';
 import { buildStatusTickerQueue, StatusTickerTarget } from '../lib/statusTicker';
 import { TOOL_IMAGES } from '../lib/toolImages';
@@ -388,10 +389,11 @@ export function HomeHubView({
     }
     const seq = (quickWaterSeqRef.current += 1);
     const maybeResult = onQuickAddWater(amountMl);
+    const volLabel = formatFluidVolumeDisplay(amountMl, 'cl');
     if (maybeResult && typeof (maybeResult as Promise<QuickWaterResult>).then === 'function') {
       setQuickWaterNotice({
         status: 'pending',
-        message: `Added ${amountMl} ml locally — syncing…`,
+        message: `Added ${volLabel} locally — syncing…`,
       });
       void (maybeResult as Promise<QuickWaterResult>).then((result) => {
         if (quickWaterSeqRef.current !== seq) return;
@@ -401,7 +403,7 @@ export function HomeHubView({
     }
     setQuickWaterNotice({
       status: 'saved_local',
-      message: `Saved ${amountMl} ml locally${isToday ? ' today' : ` for ${formatDateShort(selectedDate)}`}.`,
+      message: `Saved ${volLabel} locally${isToday ? ' today' : ` for ${formatDateShort(selectedDate)}`}.`,
     });
   };
 
@@ -517,7 +519,7 @@ export function HomeHubView({
                   onClick={() => handleQuickWater(ml)}
                   className="min-h-[44px] flex-1 sm:flex-initial px-4 py-2 rounded-full bg-[#F6F5EF] dark:bg-[#1A2B21] hover:bg-[#EDF6FA] dark:hover:bg-[#1A303D] text-[#1F5E82] dark:text-[#A9D5EC] font-mono tabular-nums text-xs font-semibold whitespace-nowrap transition-colors duration-150 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2A688A] dark:focus-visible:ring-[#7BB8DA]"
                 >
-                  +{ml} ml
+                  +{formatFluidVolumeDisplay(ml, 'cl')}
                 </button>
               ))}
 
@@ -548,7 +550,7 @@ export function HomeHubView({
             ) : (
               <p className="font-sans text-xs text-[#525F54] dark:text-[#98A89A] tabular-nums">
                 {waterLogCount === 0
-                  ? 'Tap +250 ml or +500 ml to record plain water immediately.'
+                  ? 'Tap +25 cl or +50 cl to record plain water immediately.'
                   : `${waterLogCount} ${waterLogCount === 1 ? 'drink' : 'drinks'} recorded ${isToday ? 'today' : `on ${formatDateShort(selectedDate)}`}.`}
               </p>
             )}

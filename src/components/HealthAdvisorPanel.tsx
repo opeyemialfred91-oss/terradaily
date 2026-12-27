@@ -43,11 +43,13 @@ import {
   SageProposedAction,
   SavedSageChatSession,
 } from '../types/telemetry';
+import type { SageReportFreshness } from '../lib/sageReportFreshness';
 import { SageLoadingMotion } from './SageLoadingMotion';
 
 interface HealthAdvisorPanelProps {
   telemetry: HealthAdvisorTelemetry;
   analysis: HealthAdvisorAnalysis | null;
+  reportFreshness?: SageReportFreshness;
   analyzing: boolean;
   analyzeError: string | null;
   chatMessages: AdvisorChatMessage[];
@@ -187,6 +189,7 @@ async function blobToBase64(blob: Blob): Promise<string> {
 export function HealthAdvisorPanel({
   telemetry,
   analysis,
+  reportFreshness,
   analyzing,
   analyzeError,
   chatMessages,
@@ -725,7 +728,11 @@ export function HealthAdvisorPanel({
           'border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611]';
 
         const previewLine = analysis
-          ? analysis.headline
+          ? reportFreshness?.status === 'stale_telemetry' && reportFreshness.reason
+            ? reportFreshness.reason
+            : analysis.headline
+          : reportFreshness?.reason
+          ? reportFreshness.reason
           : telemetry.flaggedMetrics[0] || 'A gentle note from Sage for your review';
 
         return (
@@ -796,6 +803,22 @@ export function HealthAdvisorPanel({
 
                 {analysis ? (
                   <div className="space-y-4">
+                    {reportFreshness && reportFreshness.status !== 'fresh' && reportFreshness.reason && (
+                      <div className="rounded-xl border border-[#B6985A]/55 bg-[#F6F5EF] dark:bg-[#0D1611] px-4 py-3 flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                        <span className="text-[#7E622B] dark:text-[#DBC189] font-medium">
+                          {reportFreshness.reason}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={onRunAnalysis}
+                          disabled={analyzing}
+                          className="min-h-[36px] px-3.5 rounded-full bg-[#284B38] dark:bg-[#78977B] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold inline-flex items-center gap-1.5 disabled:opacity-60"
+                        >
+                          <RefreshCw className={`w-3.5 h-3.5 ${analyzing ? 'animate-spin' : ''}`} />
+                          <span>Refresh Update</span>
+                        </button>
+                      </div>
+                    )}
                     <div className={`rounded-xl border p-4 space-y-1.5 ${innerSurfaceTone}`}>
                       <h3 className="font-[family-name:var(--font-botanical)] text-base font-medium text-[#343B35] dark:text-[#F2F0E8]">
                         {analysis.headline}
@@ -873,7 +896,8 @@ export function HealthAdvisorPanel({
                 ) : (
                   <div className={`rounded-xl border p-3.5 flex flex-wrap items-center justify-between gap-3 ${innerSurfaceTone}`}>
                     <span className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
-                      Run a full Sage check-up to get tailored What You Should Do More &amp; Do Less advice here.
+                      {reportFreshness?.reason ||
+                        'Run a full Sage check-up to get tailored What You Should Do More & Do Less advice here.'}
                     </span>
                     <button
                       type="button"

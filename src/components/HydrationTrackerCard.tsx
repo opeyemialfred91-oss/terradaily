@@ -24,6 +24,18 @@ import {
   getFluidClassification,
   summarizeDailyHydrationHomeostasis,
 } from '../lib/fluidClassification';
+import {
+  FLUID_VOLUME_UNITS,
+  FluidVolumeUnit,
+  formatFluidVolumeDisplay,
+  formatFluidVolumePair,
+  formatMlAsUnitValue,
+  getPreferredFluidVolumeUnit,
+  getQuickVolumePresetsForDrink,
+  getVolumeInputProps,
+  getVolumeRangeError,
+  parseFluidVolumeToMl,
+} from '../lib/fluidVolumeUnits';
 import { formatDateShort } from '../lib/formatters';
 import { SAGE_PORTRAIT_IMAGE } from '../lib/toolImages';
 import { computeMedicalFluidModifiers } from '../lib/medicalRecords';
@@ -51,16 +63,9 @@ interface HydrationTrackerCardProps {
 const GOAL_PRESETS_ML = [2000, 2500, 3000, 3500];
 
 const INSTANT_WATER_PRESETS = [
-  { amountMl: 250, label: '+250 ml', sublabel: 'Glass' },
-  { amountMl: 500, label: '+500 ml', sublabel: 'Bottle' },
-  { amountMl: 750, label: '+750 ml', sublabel: 'Flask' },
-];
-
-const QUICK_VOLUME_PRESETS = [
-  { amountMl: 250, litres: '0.25', label: '0.25 L' },
-  { amountMl: 500, litres: '0.50', label: '0.50 L' },
-  { amountMl: 750, litres: '0.75', label: '0.75 L' },
-  { amountMl: 1000, litres: '1.00', label: '1.00 L' },
+  { amountMl: 250, label: '+25 cl', sublabel: 'Glass' },
+  { amountMl: 500, label: '+50 cl', sublabel: 'Bottle' },
+  { amountMl: 750, label: '+75 cl', sublabel: 'Flask' },
 ];
 
 const QUICK_TIME_SLOTS = [
@@ -88,14 +93,6 @@ function getCurrentTimeHHMM(): string {
   return `${String(now.getHours()).padStart(2, '0')}:${String(
     now.getMinutes()
   ).padStart(2, '0')}`;
-}
-
-function parseVolumeToMl(rawValue: string, unit: 'L' | 'ml'): number | null {
-  const n = Number(rawValue);
-  if (!Number.isFinite(n)) return null;
-  const ml = unit === 'L' ? Math.round(n * 1000) : Math.round(n);
-  if (ml < 10 || ml > 5000) return null;
-  return ml;
 }
 
 function OptionButton({
@@ -163,8 +160,9 @@ export function HydrationTrackerCard({
   const [abvInput, setAbvInput] = useState(
     String(DEFAULT_FLUID_SPECIFIC_ANSWERS.alcoholAbvPct)
   );
-  const [volumeUnit, setVolumeUnit] = useState<'L' | 'ml'>('L');
-  const [volumeInput, setVolumeInput] = useState('0.50');
+  const [volumeUnit, setVolumeUnit] = useState<FluidVolumeUnit>('cl');
+  const [volumeUnitManualOverride, setVolumeUnitManualOverride] = useState(false);
+  const [volumeInput, setVolumeInput] = useState('50');
   const [drinkLabelInput, setDrinkLabelInput] = useState(
     FLUID_CLASSIFICATION_MAP.plain_water.defaultDrinkLabel
   );
@@ -182,8 +180,8 @@ export function HydrationTrackerCard({
   const [editFluidId, setEditFluidId] =
     useState<FluidCategoryId>('plain_water');
   const [editDrinkLabel, setEditDrinkLabel] = useState('Water');
-  const [editUnit, setEditUnit] = useState<'L' | 'ml'>('L');
-  const [editVolumeValue, setEditVolumeValue] = useState('0.25');
+  const [editUnit, setEditUnit] = useState<FluidVolumeUnit>('cl');
+  const [editVolumeValue, setEditVolumeValue] = useState('25');
   const [editAlcoholAbv, setEditAlcoholAbv] = useState('5.0');
   const [editCaffeineMg, setEditCaffeineMg] = useState('0');
   const [editSugarPer100, setEditSugarPer100] = useState('0');
@@ -266,6 +264,7 @@ export function HydrationTrackerCard({
 
   const handleInstantWater = (amountMl: number) => {
     setFormError(null);
+    const volLabel = formatFluidVolumeDisplay(amountMl, 'cl');
     dispatchWaterLog(
       {
         dateKey: selectedDate,
@@ -275,8 +274,8 @@ export function HydrationTrackerCard({
         timeHHMM: getCurrentTimeHHMM(),
         notes: '',
       },
-      `Added ${amountMl} ml of water — syncing...`,
-      `Added ${amountMl} ml of water.`
+      `Added ${volLabel} of water — syncing...`,
+      `Added ${volLabel} of water.`
     );
   };
 
@@ -286,36 +285,71 @@ export function HydrationTrackerCard({
     [selectedFluidId, fluidAnswers]
   );
 
-  const handleSelectFluidClass = (id: FluidCategoryId) => {
-    setSelectedFluidId(id);
-    setFormError(null);
-    if (!drinkLabelCustomEdited) {
-      setDrinkLabelInput(FLUID_CLASSIFICATION_MAP[id].defaultDrinkLabel);
-    }
-    if (id === 'alcohol' && fluidAnswers.alcoholAbvPct <= 0) {
-      setFluidAnswers((prev) => ({ ...prev, alcoholAbvPct: 5.0 }));
-      setAbvInput('5.0');
-    }
-  };
+  const quickVolumePresets = useMemo(
+    () =>
+      getQuickVolumePresetsForDrink({
+        category: selectedFluidId,
+        drinkLabel: drinkLabelInput,
+        alcoholAbvPct: fluidAnswers.alcoholAbvPct,
+        displayUnit: volumeUnit,
+      }),
+    [selectedFluidId, drinkLabelInput, fluidAnswers.alcoholAbvPct, volumeUnit]
+  );
 
-  const handleSwitchVolumeUnit = (nextUnit: 'L' | 'ml') => {
-    if (nextUnit === volumeUnit) return;
-    const currentMl = parseVolumeToMl(volumeInput, volumeUnit);
+  const applyUnitAndConvert = (
+    nextUnit: FluidVolumeUnit,
+    currentVal: string,
+    currentUnit: FluidVolumeUnit,
+    fallbackMl?: number
+  ) => {
+    if (nextUnit === currentUnit) return;
+    const currentMl = parseFluidVolumeToMl(currentVal, currentUnit);
     if (currentMl !== null) {
-      setVolumeInput(
-        nextUnit === 'L' ? (currentMl / 1000).toFixed(2) : String(currentMl)
-      );
+      setVolumeInput(formatMlAsUnitValue(currentMl, nextUnit));
+    } else if (typeof fallbackMl === 'number') {
+      setVolumeInput(formatMlAsUnitValue(fallbackMl, nextUnit));
     } else {
-      setVolumeInput(nextUnit === 'L' ? '0.50' : '500');
+      setVolumeInput(getVolumeInputProps(nextUnit).defaultValue);
     }
     setVolumeUnit(nextUnit);
   };
 
-  const handlePickVolumePreset = (
-    preset: (typeof QUICK_VOLUME_PRESETS)[number]
-  ) => {
+  const handleSelectFluidClass = (id: FluidCategoryId) => {
+    setSelectedFluidId(id);
     setFormError(null);
-    setVolumeInput(volumeUnit === 'L' ? preset.litres : String(preset.amountMl));
+    setVolumeUnitManualOverride(false);
+    const nextLabel = drinkLabelCustomEdited
+      ? drinkLabelInput
+      : FLUID_CLASSIFICATION_MAP[id].defaultDrinkLabel;
+    if (!drinkLabelCustomEdited) {
+      setDrinkLabelInput(nextLabel);
+    }
+    const nextAbv =
+      id === 'alcohol' && fluidAnswers.alcoholAbvPct <= 0
+        ? 5.0
+        : fluidAnswers.alcoholAbvPct;
+    if (id === 'alcohol' && fluidAnswers.alcoholAbvPct <= 0) {
+      setFluidAnswers((prev) => ({ ...prev, alcoholAbvPct: 5.0 }));
+      setAbvInput('5.0');
+    }
+    const preferredUnit = getPreferredFluidVolumeUnit({
+      category: id,
+      drinkLabel: nextLabel,
+      alcoholAbvPct: nextAbv,
+    });
+    if (preferredUnit !== volumeUnit) {
+      applyUnitAndConvert(preferredUnit, volumeInput, volumeUnit, preferredUnit === 'ml' ? 150 : 500);
+    }
+  };
+
+  const handleSwitchVolumeUnit = (nextUnit: FluidVolumeUnit) => {
+    setVolumeUnitManualOverride(true);
+    applyUnitAndConvert(nextUnit, volumeInput, volumeUnit);
+  };
+
+  const handlePickVolumePreset = (amountMl: number) => {
+    setFormError(null);
+    setVolumeInput(formatMlAsUnitValue(amountMl, volumeUnit));
   };
 
   const medicalModifiers = useMemo(
@@ -409,13 +443,9 @@ export function HydrationTrackerCard({
 
   const handleSubmitFluid = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsedMl = parseVolumeToMl(volumeInput, volumeUnit);
+    const parsedMl = parseFluidVolumeToMl(volumeInput, volumeUnit);
     if (parsedMl === null) {
-      setFormError(
-        volumeUnit === 'L'
-          ? 'Enter a fluid volume between 0.01 L and 5.00 L.'
-          : 'Enter a fluid volume between 10 ml and 5,000 ml.'
-      );
+      setFormError(getVolumeRangeError(volumeUnit));
       return;
     }
     if (selectedFluidId === 'alcohol') {
@@ -448,8 +478,8 @@ export function HydrationTrackerCard({
         timeHHMM: cleanTime,
         notes: cleanNotes,
       },
-      `Added ${parsedMl} ml of ${cleanLabel} — syncing...`,
-      `Added ${parsedMl} ml of ${cleanLabel}.`
+      `Added ${formatFluidVolumeDisplay(parsedMl, volumeUnit)} of ${cleanLabel} — syncing...`,
+      `Added ${formatFluidVolumeDisplay(parsedMl, volumeUnit)} of ${cleanLabel}.`
     );
     setNotesInput('');
     setDrinkLabelCustomEdited(false);
@@ -475,8 +505,13 @@ export function HydrationTrackerCard({
     setEditTimeHHMM(log.timeHHMM || '12:00');
     setEditFluidId(cls.id);
     setEditDrinkLabel(log.drinkLabel);
-    setEditUnit('L');
-    setEditVolumeValue((log.amountMl / 1000).toFixed(2));
+    const preferredUnit = getPreferredFluidVolumeUnit({
+      category: cls.id,
+      drinkLabel: log.drinkLabel,
+      alcoholAbvPct: log.alcoholAbvPct,
+    });
+    setEditUnit(preferredUnit);
+    setEditVolumeValue(formatMlAsUnitValue(log.amountMl, preferredUnit));
     setEditAlcoholAbv(
       String(
         typeof log.alcoholAbvPct === 'number'
@@ -507,26 +542,20 @@ export function HydrationTrackerCard({
     setEditError(null);
   };
 
-  const handleSwitchEditUnit = (nextUnit: 'L' | 'ml') => {
+  const handleSwitchEditUnit = (nextUnit: FluidVolumeUnit) => {
     if (nextUnit === editUnit) return;
-    const currentMl = parseVolumeToMl(editVolumeValue, editUnit);
+    const currentMl = parseFluidVolumeToMl(editVolumeValue, editUnit);
     if (currentMl !== null) {
-      setEditVolumeValue(
-        nextUnit === 'L' ? (currentMl / 1000).toFixed(2) : String(currentMl)
-      );
+      setEditVolumeValue(formatMlAsUnitValue(currentMl, nextUnit));
     }
     setEditUnit(nextUnit);
   };
 
   const handleSaveEditedRecord = (e: React.FormEvent, originalLog: WaterLog) => {
     e.preventDefault();
-    const parsedMl = parseVolumeToMl(editVolumeValue, editUnit);
+    const parsedMl = parseFluidVolumeToMl(editVolumeValue, editUnit);
     if (parsedMl === null) {
-      setEditError(
-        editUnit === 'L'
-          ? 'Enter a valid volume between 0.01 L and 5.00 L.'
-          : 'Enter a valid volume between 10 ml and 5,000 ml.'
-      );
+      setEditError(getVolumeRangeError(editUnit));
       return;
     }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(editDateKey)) {
@@ -713,7 +742,7 @@ export function HydrationTrackerCard({
                 </span>
               </span>
               <span className="text-xs sm:text-sm font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
-                {homeostasis.totalRawMl.toLocaleString()} ml logged
+                {formatMlAsUnitValue(homeostasis.totalRawMl, 'cl')} cl logged
               </span>
               {showNetEffective && (
                 <span className="text-xs sm:text-sm text-[#525F54] dark:text-[#A9B7AA]">
@@ -1616,6 +1645,20 @@ export function HydrationTrackerCard({
                               ...p,
                               alcoholAbvPct: preset.abv,
                             }));
+                            setVolumeUnitManualOverride(false);
+                            const preferred = getPreferredFluidVolumeUnit({
+                              category: 'alcohol',
+                              drinkLabel: drinkLabelInput,
+                              alcoholAbvPct: preset.abv,
+                            });
+                            if (preferred !== volumeUnit) {
+                              applyUnitAndConvert(
+                                preferred,
+                                volumeInput,
+                                volumeUnit,
+                                preferred === 'ml' ? 150 : 500
+                              );
+                            }
                           }}
                         >
                           {preset.label}
@@ -1722,14 +1765,14 @@ export function HydrationTrackerCard({
                   <span className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
                     Size:
                   </span>
-                  {QUICK_VOLUME_PRESETS.map((opt) => {
-                    const currentMl = parseVolumeToMl(volumeInput, volumeUnit);
+                  {quickVolumePresets.map((opt) => {
+                    const currentMl = parseFluidVolumeToMl(volumeInput, volumeUnit);
                     const isSelectedSize = currentMl === opt.amountMl;
                     return (
                       <OptionButton
                         key={opt.amountMl}
                         active={isSelectedSize}
-                        onClick={() => handlePickVolumePreset(opt)}
+                        onClick={() => handlePickVolumePreset(opt.amountMl)}
                       >
                         <span className="font-mono tabular-nums">
                           {opt.label}
@@ -1784,37 +1827,28 @@ export function HydrationTrackerCard({
                       Volume ({volumeUnit})
                     </span>
                     <div className="inline-flex rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={() => handleSwitchVolumeUnit('L')}
-                        aria-pressed={volumeUnit === 'L'}
-                        className={`min-h-[44px] min-w-[44px] px-3 text-xs font-semibold transition-colors ${FOCUS_RING} ${
-                          volumeUnit === 'L'
-                            ? 'bg-[#284B38] text-[#F6F5EF] dark:bg-[#78977B] dark:text-[#0D1611]'
-                            : 'bg-[#F6F5EF] dark:bg-[#0D1611] text-[#525F54] dark:text-[#A9B7AA]'
-                        }`}
-                      >
-                        L
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleSwitchVolumeUnit('ml')}
-                        aria-pressed={volumeUnit === 'ml'}
-                        className={`min-h-[44px] min-w-[44px] px-3 text-xs font-semibold transition-colors ${FOCUS_RING} ${
-                          volumeUnit === 'ml'
-                            ? 'bg-[#284B38] text-[#F6F5EF] dark:bg-[#78977B] dark:text-[#0D1611]'
-                            : 'bg-[#F6F5EF] dark:bg-[#0D1611] text-[#525F54] dark:text-[#A9B7AA]'
-                        }`}
-                      >
-                        ml
-                      </button>
+                      {FLUID_VOLUME_UNITS.map((unit) => (
+                        <button
+                          key={unit}
+                          type="button"
+                          onClick={() => handleSwitchVolumeUnit(unit)}
+                          aria-pressed={volumeUnit === unit}
+                          className={`min-h-[44px] min-w-[44px] px-2.5 text-xs font-semibold transition-colors ${FOCUS_RING} ${
+                            volumeUnit === unit
+                              ? 'bg-[#284B38] text-[#F6F5EF] dark:bg-[#78977B] dark:text-[#0D1611]'
+                              : 'bg-[#F6F5EF] dark:bg-[#0D1611] text-[#525F54] dark:text-[#A9B7AA]'
+                          }`}
+                        >
+                          {unit}
+                        </button>
+                      ))}
                     </div>
                   </div>
                   <input
                     type="number"
-                    min={volumeUnit === 'L' ? 0.01 : 10}
-                    max={volumeUnit === 'L' ? 5 : 5000}
-                    step={volumeUnit === 'L' ? 'any' : 10}
+                    min={getVolumeInputProps(volumeUnit).min}
+                    max={getVolumeInputProps(volumeUnit).max}
+                    step={getVolumeInputProps(volumeUnit).step}
                     value={volumeInput}
                     onChange={(e) => setVolumeInput(e.target.value)}
                     aria-label={`Fluid volume in ${volumeUnit}`}
@@ -1831,8 +1865,24 @@ export function HydrationTrackerCard({
                     maxLength={60}
                     value={drinkLabelInput}
                     onChange={(e) => {
+                      const nextName = e.target.value;
                       setDrinkLabelCustomEdited(true);
-                      setDrinkLabelInput(e.target.value);
+                      setDrinkLabelInput(nextName);
+                      if (!volumeUnitManualOverride) {
+                        const preferred = getPreferredFluidVolumeUnit({
+                          category: selectedFluidId,
+                          drinkLabel: nextName,
+                          alcoholAbvPct: fluidAnswers.alcoholAbvPct,
+                        });
+                        if (preferred !== volumeUnit) {
+                          applyUnitAndConvert(
+                            preferred,
+                            volumeInput,
+                            volumeUnit,
+                            preferred === 'ml' ? 150 : 500
+                          );
+                        }
+                      }
                     }}
                     placeholder={activeFluidMeta.defaultDrinkLabel}
                     className={INPUT_CLASS}
@@ -1973,8 +2023,8 @@ export function HydrationTrackerCard({
 
         {dayLogs.length === 0 ? (
           <p className="py-6 text-sm text-[#525F54] dark:text-[#A9B7AA] border-y border-dashed border-[#DEDCCF] dark:border-[#24352B]">
-            No fluids recorded for {formatDateShort(selectedDate)} yet. Use +250 ml,
-            +500 ml, or +750 ml above to log water in one tap.
+            No fluids recorded for {formatDateShort(selectedDate)} yet. Use +25 cl,
+            +50 cl, or +75 cl above to log water in one tap.
           </p>
         ) : (
           <ol className="divide-y divide-[#DEDCCF] dark:divide-[#24352B] border-y border-[#DEDCCF] dark:border-[#24352B]">
@@ -2084,37 +2134,28 @@ export function HydrationTrackerCard({
                               Volume ({editUnit})
                             </span>
                             <div className="inline-flex rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] overflow-hidden">
-                              <button
-                                type="button"
-                                onClick={() => handleSwitchEditUnit('L')}
-                                aria-pressed={editUnit === 'L'}
-                                className={`min-h-[44px] min-w-[44px] text-xs font-semibold ${FOCUS_RING} ${
-                                  editUnit === 'L'
-                                    ? 'bg-[#284B38] text-[#F6F5EF] dark:bg-[#78977B] dark:text-[#0D1611]'
-                                    : 'bg-[#F6F5EF] dark:bg-[#0D1611] text-[#525F54] dark:text-[#A9B7AA]'
-                                }`}
-                              >
-                                L
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => handleSwitchEditUnit('ml')}
-                                aria-pressed={editUnit === 'ml'}
-                                className={`min-h-[44px] min-w-[44px] text-xs font-semibold ${FOCUS_RING} ${
-                                  editUnit === 'ml'
-                                    ? 'bg-[#284B38] text-[#F6F5EF] dark:bg-[#78977B] dark:text-[#0D1611]'
-                                    : 'bg-[#F6F5EF] dark:bg-[#0D1611] text-[#525F54] dark:text-[#A9B7AA]'
-                                }`}
-                              >
-                                ml
-                              </button>
+                              {FLUID_VOLUME_UNITS.map((unit) => (
+                                <button
+                                  key={unit}
+                                  type="button"
+                                  onClick={() => handleSwitchEditUnit(unit)}
+                                  aria-pressed={editUnit === unit}
+                                  className={`min-h-[44px] min-w-[44px] text-xs font-semibold ${FOCUS_RING} ${
+                                    editUnit === unit
+                                      ? 'bg-[#284B38] text-[#F6F5EF] dark:bg-[#78977B] dark:text-[#0D1611]'
+                                      : 'bg-[#F6F5EF] dark:bg-[#0D1611] text-[#525F54] dark:text-[#A9B7AA]'
+                                  }`}
+                                >
+                                  {unit}
+                                </button>
+                              ))}
                             </div>
                           </div>
                           <input
                             type="number"
-                            min={editUnit === 'L' ? 0.01 : 10}
-                            max={editUnit === 'L' ? 5 : 5000}
-                            step={editUnit === 'L' ? 'any' : 10}
+                            min={getVolumeInputProps(editUnit).min}
+                            max={getVolumeInputProps(editUnit).max}
+                            step={getVolumeInputProps(editUnit).step}
                             value={editVolumeValue}
                             onChange={(e) => setEditVolumeValue(e.target.value)}
                             className={`${INPUT_CLASS} font-mono tabular-nums text-xs`}
@@ -2302,33 +2343,43 @@ export function HydrationTrackerCard({
                     </div>
                   </div>
 
-                  <div className="flex items-center justify-between sm:justify-end gap-2 pl-[60px] sm:pl-0 shrink-0">
-                    <span className="font-mono tabular-nums text-sm font-semibold text-[#284B38] dark:text-[#F2F0E8] mr-1">
-                      {(log.amountMl / 1000).toFixed(2)} L
-                      <span className="ml-1.5 text-xs font-normal text-[#525F54] dark:text-[#A9B7AA]">
-                        ({log.amountMl} ml)
-                      </span>
-                    </span>
+                  {(() => {
+                    const preferredRowUnit = getPreferredFluidVolumeUnit({
+                      category: cls.id,
+                      drinkLabel: log.drinkLabel,
+                      alcoholAbvPct: log.alcoholAbvPct,
+                    });
+                    const volumePair = formatFluidVolumePair(log.amountMl, preferredRowUnit);
+                    return (
+                      <div className="flex items-center justify-between sm:justify-end gap-2 pl-[60px] sm:pl-0 shrink-0">
+                        <span className="font-mono tabular-nums text-sm font-semibold text-[#284B38] dark:text-[#F2F0E8] mr-1">
+                          {volumePair.primary}
+                          <span className="ml-1.5 text-xs font-normal text-[#525F54] dark:text-[#A9B7AA]">
+                            ({volumePair.secondary})
+                          </span>
+                        </span>
 
-                    <button
-                      type="button"
-                      onClick={() => openEditRecord(log)}
-                      aria-label={`Edit ${log.drinkLabel} at ${log.timeHHMM}`}
-                      className={`min-h-[44px] min-w-[44px] px-3 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] text-xs font-medium text-[#343B35] dark:text-[#F2F0E8] hover:border-[#78977B] inline-flex items-center justify-center gap-1.5 transition-colors ${FOCUS_RING}`}
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                      <span>Edit</span>
-                    </button>
+                        <button
+                          type="button"
+                          onClick={() => openEditRecord(log)}
+                          aria-label={`Edit ${log.drinkLabel} at ${log.timeHHMM}`}
+                          className={`min-h-[44px] min-w-[44px] px-3 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] text-xs font-medium text-[#343B35] dark:text-[#F2F0E8] hover:border-[#78977B] inline-flex items-center justify-center gap-1.5 transition-colors ${FOCUS_RING}`}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                          <span>Edit</span>
+                        </button>
 
-                    <button
-                      type="button"
-                      onClick={() => onDeleteWaterLog(log.logId)}
-                      aria-label={`Delete ${log.amountMl} ml ${log.drinkLabel} entry`}
-                      className={`min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center text-[#525F54] dark:text-[#A9B7AA] hover:text-[#8F3F3F] dark:hover:text-[#E2A9A9] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors ${FOCUS_RING}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                        <button
+                          type="button"
+                          onClick={() => onDeleteWaterLog(log.logId)}
+                          aria-label={`Delete ${volumePair.primary} ${log.drinkLabel} entry`}
+                          className={`min-h-[44px] min-w-[44px] rounded-full flex items-center justify-center text-[#525F54] dark:text-[#A9B7AA] hover:text-[#8F3F3F] dark:hover:text-[#E2A9A9] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] transition-colors ${FOCUS_RING}`}
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </li>
               );
             })}

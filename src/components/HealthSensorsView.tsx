@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { SensorErrorSource } from '../hooks/useHealthSensors';
 import { AppleHealthImportSummary, parseAppleHealthExport } from '../lib/appleHealthImport';
+import { formatFluidVolumeDisplay } from '../lib/fluidVolumeUnits';
 import { formatDateShort, formatHourLabel } from '../lib/formatters';
 import { isNativeMobile } from '../lib/nativeBridge';
 import { formatSleepMinutes } from '../lib/sleepFormUtils';
@@ -47,6 +48,7 @@ import {
   WellnessProfile,
 } from '../types/telemetry';
 import { DEFAULT_MEDICAL_RECORD, deriveEffectiveEgfr, hasMedicalRecordData } from '../lib/medicalRecords';
+import type { SageReportFreshness } from '../lib/sageReportFreshness';
 import { MealTimetableActionResult } from './MealTimetableCard';
 import { BodyMetricsCalculator } from './BodyMetricsCalculator';
 import { HealthAdvisorPanel } from './HealthAdvisorPanel';
@@ -98,6 +100,7 @@ interface HealthSensorsViewProps {
   calorieLogs: CalorieLog[];
   advisorTelemetry: HealthAdvisorTelemetry;
   advisorAnalysis: HealthAdvisorAnalysis | null;
+  advisorReportFreshness?: SageReportFreshness;
   advisorAnalyzing: boolean;
   advisorError: string | null;
   advisorMessages: AdvisorChatMessage[];
@@ -229,6 +232,7 @@ export function HealthSensorsView({
   calorieLogs,
   advisorTelemetry,
   advisorAnalysis,
+  advisorReportFreshness,
   advisorAnalyzing,
   advisorError,
   advisorMessages,
@@ -353,7 +357,7 @@ export function HealthSensorsView({
       setQuickWaterBusy(true);
       setQuickWaterNotice({
         status: 'pending',
-        message: `Added ${amountMl} ml — saving...`,
+        message: `Added ${formatFluidVolumeDisplay(amountMl, 'cl')} — saving...`,
       });
       void (maybeResult as Promise<QuickWaterResult>).then((result) => {
         if (quickWaterSeqRef.current !== seq) return;
@@ -368,7 +372,7 @@ export function HealthSensorsView({
     } else {
       setQuickWaterNotice({
         status: 'saved_local',
-        message: `Added ${amountMl} ml.`,
+        message: `Added ${formatFluidVolumeDisplay(amountMl, 'cl')}.`,
       });
       quickWaterTimerRef.current = window.setTimeout(() => {
         if (quickWaterSeqRef.current === seq) {
@@ -670,6 +674,7 @@ export function HealthSensorsView({
               displayMode="chat"
               telemetry={advisorTelemetry}
               analysis={advisorAnalysis}
+              reportFreshness={advisorReportFreshness}
               analyzing={advisorAnalyzing}
               analyzeError={advisorError}
               chatMessages={advisorMessages}
@@ -1472,7 +1477,7 @@ export function HealthSensorsView({
                   className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-60 text-xs font-semibold text-[#284B38] dark:text-[#F2F0E8] inline-flex items-center gap-1.5 tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   <Droplets className="w-3.5 h-3.5 text-[#78977B] shrink-0" />
-                  <span>+250 ml</span>
+                  <span>+25 cl</span>
                 </button>
                 <button
                   type="button"
@@ -1481,7 +1486,7 @@ export function HealthSensorsView({
                   className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] disabled:opacity-60 text-xs font-semibold text-[#284B38] dark:text-[#F2F0E8] inline-flex items-center gap-1.5 tabular-nums transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >
                   <Droplets className="w-3.5 h-3.5 text-[#78977B] shrink-0" />
-                  <span>+500 ml</span>
+                  <span>+50 cl</span>
                 </button>
                 {quickWaterAdded && (
                   <span
@@ -1531,6 +1536,7 @@ export function HealthSensorsView({
               displayMode="summary"
               telemetry={advisorTelemetry}
               analysis={advisorAnalysis}
+              reportFreshness={advisorReportFreshness}
               analyzing={advisorAnalyzing}
               analyzeError={advisorError}
               chatMessages={advisorMessages}

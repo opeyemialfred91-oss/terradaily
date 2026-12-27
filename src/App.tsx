@@ -91,6 +91,10 @@ import {
   computeBmiWhrFluidTargetBand,
   inferFluidCategory,
 } from './lib/fluidClassification';
+import {
+  formatFluidVolumeDisplay,
+  getPreferredFluidVolumeUnit,
+} from './lib/fluidVolumeUnits';
 import { sortCalorieLogsNewestFirst } from './lib/formatters';
 import {
   getPalCompanionLine,
@@ -208,6 +212,12 @@ import {
 } from './lib/medicalRecords';
 import type { MealTimetableActionResult } from './components/MealTimetableCard';
 import type { MedicalRecordActionResult } from './components/MedicalRecordsCard';
+import {
+  buildSageReportSnapshotMeta,
+  evaluateSageReportFreshness,
+  loadSageReportMeta,
+  saveSageReportMeta,
+} from './lib/sageReportFreshness';
 import {
   buildPriorityDateKeys,
   getPendingSnapshotDateKeys,
@@ -870,6 +880,7 @@ function DashboardShell() {
     useState<HealthAdvisorAnalysis | null>(
       () => initial.sageReports?.[initial.sageReports.length - 1]?.analysis ?? null
     );
+  const [sageReportMetaVersion, setSageReportMetaVersion] = useState(0);
   const [advisorAnalyzing, setAdvisorAnalyzing] = useState(false);
   const [advisorError, setAdvisorError] = useState<string | null>(null);
   const [advisorMessages, setAdvisorMessages] = useState<AdvisorChatMessage[]>(
@@ -3893,22 +3904,32 @@ function DashboardShell() {
       };
       setWaterLogs((prev) => [newLog, ...prev]);
 
+      const category = entry.fluidCategory ?? inferFluidCategory(entry.drinkLabel);
+      const volumeLabel = formatFluidVolumeDisplay(
+        entry.amountMl,
+        getPreferredFluidVolumeUnit({
+          category,
+          drinkLabel: entry.drinkLabel,
+          alcoholAbvPct: entry.alcoholAbvPct,
+        })
+      );
+
       if (!user) {
         return {
           status: 'saved_local',
-          message: `Saved ${entry.amountMl} ml locally — sign in to sync across devices.`,
+          message: `Saved ${volumeLabel} locally — sign in to sync across devices.`,
         };
       }
       if (!user.emailVerified) {
         return {
           status: 'pending',
-          message: `Saved ${entry.amountMl} ml locally — verify your email to sync.`,
+          message: `Saved ${volumeLabel} locally — verify your email to sync.`,
         };
       }
       if (!isOnline) {
         return {
           status: 'pending',
-          message: `Saved ${entry.amountMl} ml locally — offline, sync pending.`,
+          message: `Saved ${volumeLabel} locally — offline, sync pending.`,
         };
       }
 
@@ -3918,11 +3939,11 @@ function DashboardShell() {
       return synced
         ? {
             status: 'synced',
-            message: `Added ${entry.amountMl} ml — saved and synced.`,
+            message: `Added ${volumeLabel} — saved and synced.`,
           }
         : {
             status: 'failed',
-            message: `Saved ${entry.amountMl} ml locally — sync failed. Check Cloud & Plus.`,
+            message: `Saved ${volumeLabel} locally — sync failed. Check Cloud & Plus.`,
           };
     },
     [user, isOnline, runCloudSync]
@@ -5731,6 +5752,11 @@ function DashboardShell() {
         const filtered = prev.filter((r) => r.reportId !== reportId);
         return [...filtered, savedReport].slice(-15);
       });
+      saveSageReportMeta(
+        user?.uid,
+        buildSageReportSnapshotMeta(reportId, advisorTelemetry, Date.now())
+      );
+      setSageReportMetaVersion((v) => v + 1);
       void runCloudSync((uid) =>
         syncSageReportToCloud(uid, savedReport, latestStateRef.current.settings)
       );
@@ -5744,7 +5770,42 @@ function DashboardShell() {
     } finally {
       setAdvisorAnalyzing(false);
     }
-  }, [advisorTelemetry, selectedDate, runCloudSync]);
+  }, [advisorTelemetry, selectedDate, runCloudSync, user?.uid]);
+
+  const { activeAdvisorAnalysis, advisorReportFreshness } = useMemo(() => {
+    void sageReportMetaVersion;
+    const matchedReport =
+      sageReports.find((r) => r.dateKey === selectedDate) ?? null;
+    const fallbackReport =
+      !matchedReport && sageReports.length > 0
+        ? sageReports[sageReports.length - 1]
+        : null;
+    const candidateReport = matchedReport ?? fallbackReport;
+    const candidateAnalysis = matchedReport
+      ? matchedReport.analysis
+      : fallbackReport
+      ? fallbackReport.analysis
+      : advisorAnalysis;
+    const savedMeta = loadSageReportMeta(user?.uid, candidateReport?.reportId);
+    const freshness = evaluateSageReportFreshness({
+      reportDateKey: candidateReport?.dateKey ?? null,
+      selectedDate,
+      analysis: candidateAnalysis,
+      savedMeta,
+      liveTelemetry: advisorTelemetry,
+    });
+    return {
+      activeAdvisorAnalysis: freshness.shouldHideReport ? null : candidateAnalysis,
+      advisorReportFreshness: freshness,
+    };
+  }, [
+    sageReports,
+    selectedDate,
+    advisorAnalysis,
+    advisorTelemetry,
+    user?.uid,
+    sageReportMetaVersion,
+  ]);
 
   const { activeMessages: activeAdvisorMessages, savedSessions: savedSageSessions } =
     useMemo(
@@ -7217,7 +7278,8 @@ function DashboardShell() {
             profile={wellnessProfile}
             calorieLogs={calorieLogs}
             advisorTelemetry={advisorTelemetry}
-            advisorAnalysis={advisorAnalysis}
+            advisorAnalysis={activeAdvisorAnalysis}
+            advisorReportFreshness={advisorReportFreshness}
             advisorAnalyzing={advisorAnalyzing}
             advisorError={advisorError}
             advisorMessages={activeAdvisorMessages}
