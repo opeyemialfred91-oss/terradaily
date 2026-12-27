@@ -1432,6 +1432,9 @@ function DashboardShell() {
       dateKey: string,
       snapOverride?: DailySnapshot
     ): Promise<boolean> => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        return false;
+      }
       if (snapshotFlushInFlightRef.current.has(dateKey)) {
         snapshotFlushRerunRef.current.add(dateKey);
         return true;
@@ -2802,7 +2805,12 @@ function DashboardShell() {
         })
       );
 
-      if (user && user.emailVerified && latestStateRef.current.settings.sensorAutoSync) {
+      if (
+        user &&
+        user.emailVerified &&
+        latestStateRef.current.settings.sensorAutoSync &&
+        (typeof navigator === 'undefined' || navigator.onLine)
+      ) {
         if (stepSyncTimeoutRef.current) {
           window.clearTimeout(stepSyncTimeoutRef.current);
         }
@@ -2905,7 +2913,8 @@ function DashboardShell() {
         reconciled.delta !== 0 &&
         user &&
         user.emailVerified &&
-        latestStateRef.current.settings.sensorAutoSync
+        latestStateRef.current.settings.sensorAutoSync &&
+        (typeof navigator === 'undefined' || navigator.onLine)
       ) {
         if (stepSyncTimeoutRef.current) {
           window.clearTimeout(stepSyncTimeoutRef.current);
@@ -3099,9 +3108,10 @@ function DashboardShell() {
     setPhonePermMessage(res.message);
     if (res.granted) {
       setRememberedStepPermission(true, user?.uid);
-      // Activate accelerometer immediately before any network write so sensor tracking starts right away
+      // Activate accelerometer immediately and force a clean listener re-attach
+      // before any network write so sensor tracking starts right away independently of Firebase.
       try {
-        await enableAccelerometer(false);
+        await enableAccelerometer(false, { forceReactivate: true });
       } catch {
         // Ignore accelerometer init errors
       }
@@ -3111,12 +3121,14 @@ function DashboardShell() {
           sensorAutoSync: true,
         };
         setSettings(nextSettings);
-        if (user && user.emailVerified) {
-          try {
-            await runCloudSync((uid) => syncUserSettingsToCloud(uid, nextSettings));
-          } catch {
-            // Safeguard against network interruption during iOS system permission dialog
-          }
+        if (
+          user &&
+          user.emailVerified &&
+          (typeof navigator === 'undefined' || navigator.onLine)
+        ) {
+          void runCloudSync((uid) => syncUserSettingsToCloud(uid, nextSettings)).catch(() => {
+            // Never let a cloud sync error interrupt local motion tracking
+          });
         }
       }
       if (isNativeMobile()) {

@@ -16,12 +16,14 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  auth,
   db,
   ensureFreshVerifiedToken,
   handleFirestoreError,
   OperationType,
 } from '../lib/firebase';
 import { inferFluidCategory } from '../lib/fluidClassification';
+import { runWithSingleTokenRefreshRetry } from './firestoreRetryPolicy';
 import { DEFAULT_USER_SETTINGS, formatDateKey } from '../lib/seedData';
 import {
   buildPriorityDateKeys,
@@ -290,19 +292,28 @@ async function ensureUserRootExists(
 ): Promise<void> {
   if (confirmedUserRootUids.has(uid)) return;
   await ensureFreshVerifiedToken().catch(() => false);
-  try {
-    const userRef = doc(db, 'users', uid);
-    const snap = await getDoc(userRef);
-    if (!snap.exists()) {
-      await setDoc(
-        userRef,
-        sanitizeUserSettings(fallbackSettings ?? { ...DEFAULT_USER_SETTINGS, uid }, uid)
-      );
-    }
-    confirmedUserRootUids.add(uid);
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
-  }
+  const userRef = doc(db, 'users', uid);
+  await runWithSingleTokenRefreshRetry({
+    targetUid: uid,
+    getCurrentUserUid: () => auth.currentUser?.uid ?? null,
+    operation: async () => {
+      const snap = await getDoc(userRef);
+      if (!snap.exists()) {
+        await setDoc(
+          userRef,
+          sanitizeUserSettings(fallbackSettings ?? { ...DEFAULT_USER_SETTINGS, uid }, uid)
+        );
+      }
+      confirmedUserRootUids.add(uid);
+    },
+    refreshToken: () => ensureFreshVerifiedToken(auth.currentUser, { forceRefresh: true }),
+    onClearRootCache: () => {
+      confirmedUserRootUids.delete(uid);
+    },
+    onFinalError: (error) => {
+      handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
+    },
+  });
 }
 
 export function sanitizeTrackedApp(app: TrackedAppConfig, uid: string) {
@@ -1638,43 +1649,28 @@ export async function syncAllToCloud(
   }
 }
 
-function isPermissionDeniedError(error: unknown): boolean {
-  if (typeof error === 'object' && error !== null && 'code' in error) {
-    const code = String((error as { code?: unknown }).code ?? '').toLowerCase();
-    if (code === 'permission-denied' || code.includes('permission-denied')) {
-      return true;
-    }
-  }
-  const msg = error instanceof Error ? error.message.toLowerCase() : String(error ?? '').toLowerCase();
-  return msg.includes('missing or insufficient permissions') || msg.includes('permission-denied');
-}
-
 export async function syncUserSettingsToCloud(
   uid: string,
   settings: UserSettings
 ): Promise<void> {
   await ensureFreshVerifiedToken().catch(() => false);
   const path = `users/${uid}`;
-  const clean = sanitizeUserSettings(settings, uid);
-  try {
-    await setDoc(doc(db, 'users', uid), clean);
-    confirmedUserRootUids.add(uid);
-  } catch (error) {
-    if (isPermissionDeniedError(error)) {
+  await runWithSingleTokenRefreshRetry({
+    targetUid: uid,
+    getCurrentUserUid: () => auth.currentUser?.uid ?? null,
+    operation: async () => {
+      const clean = sanitizeUserSettings(settings, uid);
+      await setDoc(doc(db, 'users', uid), clean);
+      confirmedUserRootUids.add(uid);
+    },
+    refreshToken: () => ensureFreshVerifiedToken(auth.currentUser, { forceRefresh: true }),
+    onClearRootCache: () => {
       confirmedUserRootUids.delete(uid);
-      const refreshed = await ensureFreshVerifiedToken(undefined, { forceRefresh: true }).catch(() => false);
-      if (refreshed) {
-        try {
-          await setDoc(doc(db, 'users', uid), sanitizeUserSettings(settings, uid));
-          confirmedUserRootUids.add(uid);
-          return;
-        } catch (retryError) {
-          handleFirestoreError(retryError, OperationType.WRITE, path);
-        }
-      }
-    }
-    handleFirestoreError(error, OperationType.WRITE, path);
-  }
+    },
+    onFinalError: (error) => {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    },
+  });
 }
 
 export async function syncWellnessProfileToCloud(
@@ -2150,31 +2146,21 @@ export async function syncDailySnapshotSafely(
       };
     });
 
-  let txResult: TxOutcome;
-
-  try {
-    txResult = await executeTx();
-  } catch (error) {
-    if (isPermissionDeniedError(error)) {
+  const { value: txResult } = await runWithSingleTokenRefreshRetry<TxOutcome>({
+    targetUid: uid,
+    getCurrentUserUid: () => auth.currentUser?.uid ?? null,
+    operation: executeTx,
+    refreshToken: () => ensureFreshVerifiedToken(auth.currentUser, { forceRefresh: true }),
+    onClearRootCache: () => {
       confirmedUserRootUids.delete(uid);
-      const refreshed = await ensureFreshVerifiedToken(undefined, { forceRefresh: true }).catch(() => false);
-      if (refreshed) {
-        try {
-          await ensureUserRootExists(uid, options?.fallbackSettings);
-          txResult = await executeTx();
-        } catch (retryError) {
-          handleFirestoreError(retryError, OperationType.WRITE, snapPath);
-          throw retryError;
-        }
-      } else {
-        handleFirestoreError(error, OperationType.WRITE, snapPath);
-        throw error;
-      }
-    } else {
+    },
+    onBeforeRetry: async () => {
+      await ensureUserRootExists(uid, options?.fallbackSettings);
+    },
+    onFinalError: (error) => {
       handleFirestoreError(error, OperationType.WRITE, snapPath);
-      throw error;
-    }
-  }
+    },
+  });
 
   let confirmedUpdatedAtMs = txResult.cloudUpdatedAtMs;
   if (txResult.wrote) {

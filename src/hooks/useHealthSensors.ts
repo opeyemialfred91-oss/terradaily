@@ -12,6 +12,12 @@ import {
   syncNativeHealthData,
   triggerNativeHaptic,
 } from '../lib/nativeBridge';
+import {
+  attachSingleDeviceMotionListener,
+  shouldAutoStartWebMotion,
+  shouldPromptBrowserMotionTap,
+  shouldReactivateWebMotionOnResume,
+} from '../lib/motionActivation';
 import { formatDateKey } from '../lib/seedData';
 import { GaitStepDetector } from '../lib/stepDetector';
 import {
@@ -171,7 +177,10 @@ export function useHealthSensors({
   const lastReportedLockStateRef = useRef<string>('idle');
   const lastReportedPendingRef = useRef<number>(0);
   const validMotionSampleCountRef = useRef<number>(0);
+  const lastValidSampleWallMsRef = useRef<number>(0);
+  const wasHiddenRef = useRef<boolean>(false);
   const motionWatchdogRef = useRef<number | null>(null);
+  const [motionActivationNonce, setMotionActivationNonce] = useState(0);
 
   useEffect(() => {
     metricsRef.current = metrics;
@@ -378,6 +387,7 @@ export function useHealthSensors({
     rotationRate?: { alpha: number; beta: number; gamma: number } | null;
   }) => {
     const perfNow = performance.now();
+    lastValidSampleWallMsRef.current = Date.now();
     const isFirstValidSample = validMotionSampleCountRef.current === 0;
     validMotionSampleCountRef.current += 1;
 
@@ -481,7 +491,7 @@ export function useHealthSensors({
         nativeAccelStopRef.current = null;
       }
     };
-  }, [metrics.accelerometerActive, applyDetectorSample]);
+  }, [metrics.accelerometerActive, motionActivationNonce, applyDetectorSample]);
 
   // Accelerometer + Gyroscope step detector (DeviceMotionEvent for web/PWA)
   useEffect(() => {
@@ -528,30 +538,81 @@ export function useHealthSensors({
       });
     };
 
-    window.addEventListener('devicemotion', handleMotion);
+    const detachMotionListener = attachSingleDeviceMotionListener<DeviceMotionEvent>(
+      window,
+      handleMotion
+    );
 
     motionWatchdogRef.current = window.setTimeout(() => {
       if (
         manualMotionTriggerRef.current &&
+        !userPausedMotionRef.current &&
         validMotionSampleCountRef.current === 0 &&
         metricsRef.current.accelerometerActive
       ) {
         setMetrics((prev) => ({ ...prev, motionSignalLive: false }));
         setSensorErrorSource('motion');
         setSensorNotice(
-          'No live motion samples received yet. On mobile Chrome, allow Motion sensors in Site Settings (HTTPS); desktops usually lack an accelerometer.'
+          'No live motion samples received yet. On mobile Chrome, allow Motion sensors in Site Settings (HTTPS); on iPhone/iPad Safari, tap Allow Motion Sensors again if prompted.'
         );
       }
     }, 3800);
 
     return () => {
-      window.removeEventListener('devicemotion', handleMotion);
+      detachMotionListener();
       if (motionWatchdogRef.current !== null) {
         window.clearTimeout(motionWatchdogRef.current);
         motionWatchdogRef.current = null;
       }
     };
-  }, [metrics.accelerometerActive, applyDetectorSample]);
+  }, [metrics.accelerometerActive, motionActivationNonce, applyDetectorSample]);
+
+  // Recover web/PWA motion listener cleanly after backgrounding, locking, or stalled delivery
+  useEffect(() => {
+    if (isNativeMobile()) return;
+    const handleVisibility = () => {
+      if (document.visibilityState === 'hidden') {
+        wasHiddenRef.current = true;
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    const unsubscribeResume = subscribeAppResume(() => {
+      if (userPausedMotionRef.current) return;
+      if (!metricsRef.current.accelerometerActive) return;
+
+      // On iOS Safari/PWA, if the JS session no longer holds a live OS grant,
+      // step back honestly so the user sees the tap-to-resume prompt.
+      if (doesBrowserRequireMotionTap() && !isBrowserMotionGrantedInSession()) {
+        wasHiddenRef.current = false;
+        setMetrics((prev) => ({
+          ...prev,
+          accelerometerActive: false,
+          motionSignalLive: false,
+          permissionState: 'idle',
+        }));
+        return;
+      }
+
+      const needsReactivation = shouldReactivateWebMotionOnResume({
+        accelerometerActive: metricsRef.current.accelerometerActive,
+        isNative: false,
+        userPaused: userPausedMotionRef.current,
+        wasHidden: wasHiddenRef.current,
+        lastValidSampleMs: lastValidSampleWallMsRef.current,
+        nowMs: Date.now(),
+      });
+      wasHiddenRef.current = false;
+      if (needsReactivation) {
+        setMotionActivationNonce((n) => n + 1);
+      }
+    });
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      unsubscribeResume();
+    };
+  }, []);
 
   const effectiveAutoStart = autoStartMotion || stepsPermittedInOnboarding;
 
@@ -663,18 +724,28 @@ export function useHealthSensors({
       return;
     }
 
-    if (typeof window !== 'undefined' && 'DeviceMotionEvent' in window) {
-      if (!doesBrowserRequireMotionTap() || isBrowserMotionGrantedInSession()) {
-        autoStartedMotionRef.current = true;
-        manualMotionTriggerRef.current = false;
-        ensureWalkStarted(metricsRef.current);
-        setMetrics((prev) => ({
-          ...prev,
-          accelerometerSupported: true,
-          accelerometerActive: true,
-          permissionState: 'granted',
-        }));
-      }
+    const dmSupported = typeof window !== 'undefined' && 'DeviceMotionEvent' in window;
+    if (
+      shouldAutoStartWebMotion({
+        effectiveAutoStart,
+        userPaused: userPausedMotionRef.current,
+        accelerometerActive: metrics.accelerometerActive,
+        permissionState: metrics.permissionState,
+        dmSupported,
+        requiresPermissionCall: doesBrowserRequireMotionTap(),
+        grantedInSession: isBrowserMotionGrantedInSession(),
+      })
+    ) {
+      autoStartedMotionRef.current = true;
+      manualMotionTriggerRef.current = false;
+      ensureWalkStarted(metricsRef.current);
+      setMetrics((prev) => ({
+        ...prev,
+        accelerometerSupported: true,
+        accelerometerActive: true,
+        permissionState: 'granted',
+      }));
+      setMotionActivationNonce((n) => n + 1);
     }
   }, [
     effectiveAutoStart,
@@ -756,12 +827,19 @@ export function useHealthSensors({
       accelerometerActive: true,
       permissionState: 'granted',
     }));
+    // Force a clean re-attach of the single devicemotion listener even when active was already true
+    setMotionActivationNonce((n) => n + 1);
   }, [ensureWalkStarted]);
 
   const enableAccelerometer = useCallback(
-    async (silent = false) => {
+    async (silent = false, options?: { forceReactivate?: boolean }) => {
       userPausedMotionRef.current = false;
-      if (metricsRef.current.accelerometerActive) return;
+      if (metricsRef.current.accelerometerActive) {
+        if (silent) return;
+        if (!options?.forceReactivate && metricsRef.current.motionSignalLive) {
+          return;
+        }
+      }
       if (silent && doesBrowserRequireMotionTap() && !isBrowserMotionGrantedInSession()) {
         return;
       }
@@ -1243,10 +1321,12 @@ export function useHealthSensors({
     metrics,
     sensorNotice,
     sensorErrorSource,
-    browserNeedsMotionTap:
-      doesBrowserRequireMotionTap() &&
-      !metrics.accelerometerActive &&
-      !isBrowserMotionGrantedInSession(),
+    browserNeedsMotionTap: shouldPromptBrowserMotionTap({
+      isNative: isNativeMobile(),
+      requiresPermissionCall: doesBrowserRequireMotionTap(),
+      accelerometerActive: metrics.accelerometerActive,
+      grantedInSession: isBrowserMotionGrantedInSession(),
+    }),
     enableAccelerometer,
     toggleAccelerometer,
     retryAccelerometer: startAccelerometer,

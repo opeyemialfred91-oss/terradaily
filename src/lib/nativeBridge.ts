@@ -13,6 +13,7 @@ import {
   type StepPermissionStatus,
   type StepSourceKind,
 } from './stepFusion';
+import { resolveBrowserMotionPermissionState } from './motionActivation';
 
 const MOTION_PERMISSION_STORAGE_KEY = 'terra_daily_motion_permitted_v1';
 let browserMotionGrantedInSession = false;
@@ -36,8 +37,8 @@ export function markBrowserMotionGrantedInSession(): void {
 
 export function hasRememberedStepPermission(uid?: string | null): boolean {
   try {
-    if (uid && localStorage.getItem(`${MOTION_PERMISSION_STORAGE_KEY}_${uid}`) === '1') {
-      return true;
+    if (uid) {
+      return localStorage.getItem(`${MOTION_PERMISSION_STORAGE_KEY}_${uid}`) === '1';
     }
     return localStorage.getItem(MOTION_PERMISSION_STORAGE_KEY) === '1';
   } catch {
@@ -47,16 +48,13 @@ export function hasRememberedStepPermission(uid?: string | null): boolean {
 
 export function setRememberedStepPermission(permitted: boolean, uid?: string | null): void {
   try {
+    const key = uid
+      ? `${MOTION_PERMISSION_STORAGE_KEY}_${uid}`
+      : MOTION_PERMISSION_STORAGE_KEY;
     if (permitted) {
-      localStorage.setItem(MOTION_PERMISSION_STORAGE_KEY, '1');
-      if (uid) {
-        localStorage.setItem(`${MOTION_PERMISSION_STORAGE_KEY}_${uid}`, '1');
-      }
+      localStorage.setItem(key, '1');
     } else {
-      localStorage.removeItem(MOTION_PERMISSION_STORAGE_KEY);
-      if (uid) {
-        localStorage.removeItem(`${MOTION_PERMISSION_STORAGE_KEY}_${uid}`);
-      }
+      localStorage.removeItem(key);
     }
   } catch {
     // Ignore storage quota errors
@@ -70,8 +68,16 @@ export function subscribeAppResume(onResume: () => void): () => void {
       onResume();
     }
   };
+  const handlePageShow = () => {
+    if (!disposed) {
+      onResume();
+    }
+  };
   if (typeof document !== 'undefined') {
     document.addEventListener('visibilitychange', handleVis);
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pageshow', handlePageShow);
   }
 
   let capListenerHandles: Array<{ remove: () => Promise<void> }> = [];
@@ -104,6 +110,9 @@ export function subscribeAppResume(onResume: () => void): () => void {
     disposed = true;
     if (typeof document !== 'undefined') {
       document.removeEventListener('visibilitychange', handleVis);
+    }
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('pageshow', handlePageShow);
     }
     for (const h of capListenerHandles) {
       void h.remove();
@@ -328,20 +337,20 @@ export async function getPhonePermissionStatus(uid?: string | null): Promise<Pho
   }
 
   const dmSupported = typeof window !== 'undefined' && 'DeviceMotionEvent' in window;
-  let motionState: PhonePermissionState = dmSupported ? 'prompt' : 'unsupported';
-  if (dmSupported) {
-    const dm = DeviceMotionEvent as unknown as {
-      requestPermission?: () => Promise<'granted' | 'denied'>;
-    };
-    if (typeof dm.requestPermission !== 'function') {
-      motionState = 'granted';
-    } else if (browserMotionGrantedInSession || hasRememberedStepPermission(uid)) {
-      motionState = 'granted';
-      if (hasRememberedStepPermission(uid)) {
-        browserMotionGrantedInSession = true;
+  const requiresPermissionCall =
+    dmSupported &&
+    typeof (
+      DeviceMotionEvent as unknown as {
+        requestPermission?: () => Promise<'granted' | 'denied'>;
       }
-    }
-  }
+    ).requestPermission === 'function';
+  // Never promote a remembered localStorage flag into browserMotionGrantedInSession
+  // on iOS/permission-gated browsers; iOS requires a real user-gesture grant per session.
+  const motionState: PhonePermissionState = resolveBrowserMotionPermissionState({
+    dmSupported,
+    requiresPermissionCall,
+    grantedInSession: browserMotionGrantedInSession,
+  });
 
   return {
     platform: 'web',
@@ -434,6 +443,7 @@ export async function requestPhoneMotionPermission(uid?: string | null): Promise
     }
   }
 
+  browserMotionGrantedInSession = true;
   setRememberedStepPermission(true, uid);
   return {
     granted: true,
