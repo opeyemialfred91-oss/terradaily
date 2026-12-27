@@ -446,9 +446,28 @@ export function HomeHubView({
             )}
           </div>
 
-          <h1 className="font-[family-name:var(--font-botanical)] text-[clamp(2rem,4.2vw,3.15rem)] font-medium tracking-[-0.025em] text-[#343B35] dark:text-[#F2F0E8] leading-[1.08] text-balance">
-            {greetingHeadline || 'A calm check-in for your day'}
-          </h1>
+          {(() => {
+            const headlineText = greetingHeadline || 'A calm check-in for your day';
+            const nameMatch = headlineText.match(/,\s*(.+?)[!?]?$/);
+            const nameLength = nameMatch ? nameMatch[1].trim().length : 0;
+            const totalLen = headlineText.length;
+            const shouldFitSingleLine = nameLength > 0 && nameLength <= 14;
+            const headlineSizeClass = !shouldFitSingleLine
+              ? 'text-[clamp(2rem,4.2vw,3.15rem)] tracking-[-0.025em] text-balance'
+              : totalLen <= 23
+                ? 'whitespace-nowrap text-[clamp(1.55rem,7.2vw,3.15rem)] sm:text-[clamp(2.2rem,4.2vw,3.15rem)] lg:text-[clamp(2.2rem,3.8vw,3.1rem)] tracking-[-0.03em]'
+                : totalLen <= 27
+                  ? 'whitespace-nowrap text-[clamp(1.3rem,5.9vw,2.75rem)] sm:text-[clamp(2rem,4vw,2.75rem)] lg:text-[clamp(2rem,3.4vw,2.75rem)] tracking-[-0.03em]'
+                  : 'whitespace-nowrap text-[clamp(1.15rem,5.15vw,2.45rem)] sm:text-[clamp(1.75rem,3.7vw,2.45rem)] lg:text-[clamp(1.85rem,3vw,2.45rem)] tracking-[-0.035em]';
+
+            return (
+              <h1
+                className={`font-[family-name:var(--font-botanical)] font-medium text-[#343B35] dark:text-[#F2F0E8] leading-[1.08] ${headlineSizeClass}`}
+              >
+                {headlineText}
+              </h1>
+            );
+          })()}
         </div>
 
         {/* Immediate Daily Action Bar */}

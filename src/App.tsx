@@ -232,6 +232,16 @@ import {
   type SnapshotSyncMetaMap,
 } from './services/stage13SnapshotSyncCore';
 import {
+  buildSafeSyncFailureLog,
+  classifySyncError,
+} from './services/firestoreRetryPolicy';
+import {
+  SnapshotSyncScheduler,
+  STEP_SYNC_DEBOUNCE_MS,
+  STEP_SYNC_MAX_WAIT_MS,
+  TRANSIENT_RETRY_BACKOFF_MS,
+} from './services/snapshotSyncScheduler';
+import {
   ensureMyFriendRegistration,
   syncMySharedMetrics,
 } from './services/friendsService';
@@ -785,6 +795,7 @@ function DashboardShell() {
     syncing: false,
     lastSyncedAt: null,
     error: null,
+    errorKind: null,
   });
 
   // Prevent infinite loading screen if Firebase Auth or initial cloud sync stalls
@@ -917,15 +928,34 @@ function DashboardShell() {
   const weatherNotifiedRef = useRef<string | null>(null);
   const healthFlagNotifiedRef = useRef<string>('');
   const suppressCalorieDeleteNotifUntilRef = useRef<number>(0);
-  const stepSyncTimeoutRef = useRef<number | null>(null);
   const friendSyncTimeoutRef = useRef<number | null>(null);
   const lastVerificationPollRef = useRef(0);
   const calorieEditSeqRef = useRef<Map<string, number>>(new Map());
   const sleepEditSeqRef = useRef<Map<string, number>>(new Map());
   const stage12ReplayInFlightRef = useRef(false);
   const snapshotReplayInFlightRef = useRef(false);
-  const snapshotFlushInFlightRef = useRef<Set<string>>(new Set());
-  const snapshotFlushRerunRef = useRef<Set<string>>(new Set());
+  const snapshotFailedKeysRef = useRef<Set<string>>(new Set());
+  const snapshotPausedKeysRef = useRef<Set<string>>(new Set());
+  const stage12HasFailureRef = useRef(false);
+  const flushSnapshotToCloudRef = useRef<
+    ((uid: string, dateKey: string, snapOverride?: DailySnapshot) => Promise<boolean>) | null
+  >(null);
+  const stepSyncSchedulerRef = useRef<SnapshotSyncScheduler | null>(null);
+  if (!stepSyncSchedulerRef.current) {
+    stepSyncSchedulerRef.current = new SnapshotSyncScheduler({
+      debounceMs: STEP_SYNC_DEBOUNCE_MS,
+      maxWaitMs: STEP_SYNC_MAX_WAIT_MS,
+      backoffMs: TRANSIENT_RETRY_BACKOFF_MS,
+      onFlush: (uid, dateKey) => {
+        void flushSnapshotToCloudRef.current?.(uid, dateKey);
+      },
+    });
+  }
+  useEffect(() => {
+    return () => {
+      stepSyncSchedulerRef.current?.cancelAll();
+    };
+  }, []);
   const manualSyncInFlightRef = useRef(false);
   const lastAuthUidRef = useRef<string | null>(null);
   const syncMetaRef = useRef<LocalSyncMetadata>(stage12SyncMeta);
@@ -1282,13 +1312,18 @@ function DashboardShell() {
         setSyncStatus((s) => ({
           ...s,
           lastSyncedAt: stampSyncTime(),
-          error: null,
+          ...(snapshotFailedKeysRef.current.size === 0 && !stage12HasFailureRef.current
+            ? { error: null, errorKind: null }
+            : {}),
         }));
         return true;
       } catch (err) {
+        const isOnlineNow = typeof navigator === 'undefined' ? true : navigator.onLine;
+        const classified = classifySyncError(err, { isOnline: isOnlineNow });
         setSyncStatus((s) => ({
           ...s,
           error: formatFriendlySyncError(err, 'Unable to save update to cloud database.'),
+          errorKind: classified.category === 'transient' ? 'retrying' : 'paused',
         }));
         return false;
       }
@@ -1408,10 +1443,15 @@ function DashboardShell() {
           .map(([id]) => id);
         const hasFailure =
           failedCalorieIds.length > 0 || failedSleepIds.length > 0;
+        stage12HasFailureRef.current = hasFailure;
         if (!hasFailure) {
+          const canClearError =
+            snapshotFailedKeysRef.current.size === 0 &&
+            !(stepSyncSchedulerRef.current?.hasPendingRetry() ?? false);
           setSyncStatus((s) => ({
             ...s,
             lastSyncedAt: stampSyncTime(),
+            ...(canClearError ? { error: null, errorKind: null } : {}),
           }));
         }
         return {
@@ -1432,67 +1472,37 @@ function DashboardShell() {
       dateKey: string,
       snapOverride?: DailySnapshot
     ): Promise<boolean> => {
-      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      const scheduler = stepSyncSchedulerRef.current;
+      const isOnlineNow = typeof navigator === 'undefined' ? true : navigator.onLine;
+      if (!isOnlineNow) {
         return false;
       }
-      if (snapshotFlushInFlightRef.current.has(dateKey)) {
-        snapshotFlushRerunRef.current.add(dateKey);
+      if (scheduler && !scheduler.beginFlush(dateKey)) {
+        // Schedule a debounced follow-up rather than launching an overlapping transaction
+        scheduler.schedule(uid, dateKey);
         return true;
       }
-      snapshotFlushInFlightRef.current.add(dateKey);
+
       let ok = true;
-      let nextOverride = snapOverride;
-
+      let targetSnap: DailySnapshot | undefined;
       try {
-        while (true) {
-          snapshotFlushRerunRef.current.delete(dateKey);
-          const targetSnap = nextOverride ?? latestStateRef.current.snapshots[dateKey];
-          nextOverride = undefined;
-          if (!targetSnap) break;
-          const metaEntry = snapshotMetaRef.current[dateKey];
-          const preWriteLocalMs = metaEntry?.updatedAtMs ?? 0;
+        targetSnap = snapOverride ?? latestStateRef.current.snapshots[dateKey];
+        if (!targetSnap) return true;
+        const metaEntry = snapshotMetaRef.current[dateKey];
+        const preWriteLocalMs = metaEntry?.updatedAtMs ?? 0;
 
-          await ensureFreshVerifiedToken().catch(() => false);
-          const result = await syncDailySnapshotSafely(uid, targetSnap, {
-            localMeta: metaEntry,
-            fallbackSettings: latestStateRef.current.settings,
-            allowZeroOverwrite:
-              metaEntry?.changeKind === 'authoritative' && targetSnap.totalSteps === 0,
-          });
+        // Authoritative ID token refresh lives inside cloudSync.ts (syncDailySnapshotSafely).
+        const result = await syncDailySnapshotSafely(uid, targetSnap, {
+          localMeta: metaEntry,
+          fallbackSettings: latestStateRef.current.settings,
+          allowZeroOverwrite:
+            metaEntry?.changeKind === 'authoritative' && targetSnap.totalSteps === 0,
+        });
 
-          if (result.status === 'conflict_cloud_kept') {
-            // Only apply cloud winner if no even-newer local edit arrived while in flight
-            if ((snapshotMetaRef.current[dateKey]?.updatedAtMs ?? 0) <= preWriteLocalMs) {
-              setSnapshots((prev) => ({ ...prev, [dateKey]: result.resolvedSnap }));
-              applySnapshotSyncMeta((prev) =>
-                markSnapshotSynced({
-                  prevMeta: prev,
-                  dateKey,
-                  syncedSnap: result.resolvedSnap,
-                  syncedLocalUpdatedAtMs: preWriteLocalMs,
-                  cloudUpdatedAtMs: result.cloudUpdatedAtMs,
-                })
-              );
-            }
-            setSyncStatus((s) => ({
-              ...s,
-              lastSyncedAt: stampSyncTime(),
-              error: null,
-            }));
-          } else if (result.status !== 'skipped_zero') {
-            if (result.status === 'rebased_written') {
-              if ((snapshotMetaRef.current[dateKey]?.updatedAtMs ?? 0) <= preWriteLocalMs) {
-                setSnapshots((prev) => ({ ...prev, [dateKey]: result.resolvedSnap }));
-              }
-            }
-
-            if (result.cloudUpdatedAtMs && result.cloudUpdatedAtMs > 0) {
-              const offset = result.cloudUpdatedAtMs - Date.now();
-              if (Number.isFinite(offset) && Math.abs(offset) <= 24 * 60 * 60 * 1000) {
-                serverClockOffsetRef.current = offset;
-              }
-            }
-
+        if (result.status === 'conflict_cloud_kept') {
+          // Only apply cloud winner if no even-newer local edit arrived while in flight
+          if ((snapshotMetaRef.current[dateKey]?.updatedAtMs ?? 0) <= preWriteLocalMs) {
+            setSnapshots((prev) => ({ ...prev, [dateKey]: result.resolvedSnap }));
             applySnapshotSyncMeta((prev) =>
               markSnapshotSynced({
                 prevMeta: prev,
@@ -1502,32 +1512,115 @@ function DashboardShell() {
                 cloudUpdatedAtMs: result.cloudUpdatedAtMs,
               })
             );
-            setSyncStatus((s) => ({
-              ...s,
-              lastSyncedAt: stampSyncTime(),
-              error: null,
-            }));
+          }
+          snapshotFailedKeysRef.current.delete(dateKey);
+          snapshotPausedKeysRef.current.delete(dateKey);
+          scheduler?.markSuccess(dateKey);
+          const canClearError =
+            snapshotFailedKeysRef.current.size === 0 &&
+            !stage12HasFailureRef.current &&
+            !(scheduler?.hasPendingRetry() ?? false);
+          setSyncStatus((s) => ({
+            ...s,
+            lastSyncedAt: stampSyncTime(),
+            ...(canClearError ? { error: null, errorKind: null } : {}),
+          }));
+        } else if (result.status !== 'skipped_zero') {
+          if (result.status === 'rebased_written') {
+            if ((snapshotMetaRef.current[dateKey]?.updatedAtMs ?? 0) <= preWriteLocalMs) {
+              setSnapshots((prev) => ({ ...prev, [dateKey]: result.resolvedSnap }));
+            }
           }
 
-          if (!snapshotFlushRerunRef.current.has(dateKey)) break;
+          if (result.cloudUpdatedAtMs && result.cloudUpdatedAtMs > 0) {
+            const offset = result.cloudUpdatedAtMs - Date.now();
+            if (Number.isFinite(offset) && Math.abs(offset) <= 24 * 60 * 60 * 1000) {
+              serverClockOffsetRef.current = offset;
+            }
+          }
+
+          applySnapshotSyncMeta((prev) =>
+            markSnapshotSynced({
+              prevMeta: prev,
+              dateKey,
+              syncedSnap: result.resolvedSnap,
+              syncedLocalUpdatedAtMs: preWriteLocalMs,
+              cloudUpdatedAtMs: result.cloudUpdatedAtMs,
+            })
+          );
+          snapshotFailedKeysRef.current.delete(dateKey);
+          snapshotPausedKeysRef.current.delete(dateKey);
+          scheduler?.markSuccess(dateKey);
+          const canClearError =
+            snapshotFailedKeysRef.current.size === 0 &&
+            !stage12HasFailureRef.current &&
+            !(scheduler?.hasPendingRetry() ?? false);
+          setSyncStatus((s) => ({
+            ...s,
+            lastSyncedAt: stampSyncTime(),
+            ...(canClearError ? { error: null, errorKind: null } : {}),
+          }));
         }
       } catch (err) {
         ok = false;
-        setSyncStatus((s) => ({
-          ...s,
-          error: formatFriendlySyncError(
-            err,
-            'Daily steps saved on this device and will sync when connected.'
-          ),
-        }));
+        const onlineAtError = typeof navigator === 'undefined' ? true : navigator.onLine;
+        const classified = classifySyncError(err, { isOnline: onlineAtError });
+        snapshotFailedKeysRef.current.add(dateKey);
+
+        const retryResult = scheduler
+          ? scheduler.scheduleRetry(uid, dateKey, classified.category)
+          : { scheduled: false, attempt: 0, delayMs: null, exhausted: false };
+
+        const pendingStepCount =
+          latestStateRef.current.snapshots[dateKey]?.totalSteps ??
+          targetSnap?.totalSteps ??
+          0;
+        // Privacy-safe diagnostic log: strictly excludes tokens, email, UID, and PII.
+        console.warn(
+          '[TerraDailySync]',
+          buildSafeSyncFailureLog({
+            error: err,
+            retryAttempt: retryResult.attempt,
+            pendingStepCount,
+            isOnline: onlineAtError,
+            dateKey,
+          })
+        );
+
+        if (retryResult.scheduled) {
+          const keepPausedForOtherError = snapshotPausedKeysRef.current.size > 0;
+          setSyncStatus((s) => ({
+            ...s,
+            error: keepPausedForOtherError
+              ? s.error
+              : formatFriendlySyncError(
+                  err,
+                  'Cloud sync was briefly interrupted while updating. Your steps stay saved on this device and will retry automatically.'
+                ),
+            errorKind: keepPausedForOtherError ? 'paused' : 'retrying',
+          }));
+        } else {
+          if (classified.category !== 'offline') {
+            snapshotPausedKeysRef.current.add(dateKey);
+          }
+          setSyncStatus((s) => ({
+            ...s,
+            error: formatFriendlySyncError(
+              err,
+              'Daily steps saved on this device and will sync when connected.'
+            ),
+            errorKind: 'paused',
+          }));
+        }
       } finally {
-        snapshotFlushInFlightRef.current.delete(dateKey);
-        snapshotFlushRerunRef.current.delete(dateKey);
+        scheduler?.endFlush(dateKey, true);
       }
       return ok;
     },
     [applySnapshotSyncMeta]
   );
+
+  flushSnapshotToCloudRef.current = flushSnapshotToCloud;
 
   const runSnapshotReplay = useCallback(
     async (uid: string, forceOnline = false): Promise<string[]> => {
@@ -1536,7 +1629,21 @@ function DashboardShell() {
         return getPendingSnapshotDateKeys(snapshotMetaRef.current);
       }
       const pendingKeys = getPendingSnapshotDateKeys(snapshotMetaRef.current);
-      if (pendingKeys.length === 0) return [];
+      if (pendingKeys.length === 0) {
+        if (
+          snapshotFailedKeysRef.current.size === 0 &&
+          snapshotPausedKeysRef.current.size === 0 &&
+          !stage12HasFailureRef.current &&
+          !(stepSyncSchedulerRef.current?.hasPendingRetry() ?? false)
+        ) {
+          setSyncStatus((s) =>
+            s.errorKind === 'retrying'
+              ? { ...s, error: null, errorKind: null }
+              : s
+          );
+        }
+        return [];
+      }
 
       snapshotReplayInFlightRef.current = true;
       const failedKeys: string[] = [];
@@ -1548,9 +1655,14 @@ function DashboardShell() {
           }
         }
         if (failedKeys.length === 0) {
+          const canClearError =
+            snapshotFailedKeysRef.current.size === 0 &&
+            snapshotPausedKeysRef.current.size === 0 &&
+            !stage12HasFailureRef.current;
           setSyncStatus((s) => ({
             ...s,
             lastSyncedAt: stampSyncTime(),
+            ...(canClearError ? { error: null, errorKind: null } : {}),
           }));
         }
         return failedKeys;
@@ -2370,7 +2482,7 @@ function DashboardShell() {
         ...metaNow.calorieLogUpdatedAtMs,
       };
 
-      await runSnapshotReplay(user.uid, true);
+      const failedSnapshotKeys = await runSnapshotReplay(user.uid, true);
 
       await syncAllToCloud(
         user.uid,
@@ -2445,13 +2557,29 @@ function DashboardShell() {
 
       const hasReplayFailures =
         failedCalIds.size > 0 || failedSleepIds.size > 0;
-      setSyncStatus({
+      stage12HasFailureRef.current = hasReplayFailures;
+      const hasSnapshotFailures =
+        failedSnapshotKeys.length > 0 ||
+        snapshotFailedKeysRef.current.size > 0 ||
+        snapshotPausedKeysRef.current.size > 0;
+      if (!hasReplayFailures && !hasSnapshotFailures) {
+        snapshotFailedKeysRef.current.clear();
+        snapshotPausedKeysRef.current.clear();
+      }
+      setSyncStatus((prev) => ({
         syncing: false,
         lastSyncedAt: stampSyncTime(),
         error: hasReplayFailures
           ? 'Some records could not be synced. Use Retry on flagged items.'
+          : hasSnapshotFailures
+            ? prev.error ?? 'Some daily step snapshots could not be synced yet.'
+            : null,
+        errorKind: hasReplayFailures || hasSnapshotFailures
+          ? snapshotPausedKeysRef.current.size > 0 || hasReplayFailures
+            ? 'paused'
+            : 'retrying'
           : null,
-      });
+      }));
       void ensureMyFriendRegistration({
         uid: user.uid,
         email: user.email,
@@ -2735,7 +2863,11 @@ function DashboardShell() {
     healthFlagNotifiedRef.current = '';
     setNotifications([]);
     setSelectedDate(freshLatest);
-    setSyncStatus({ syncing: false, lastSyncedAt: null, error: null });
+    stepSyncSchedulerRef.current?.cancelAll();
+    snapshotFailedKeysRef.current.clear();
+    snapshotPausedKeysRef.current.clear();
+    stage12HasFailureRef.current = false;
+    setSyncStatus({ syncing: false, lastSyncedAt: null, error: null, errorKind: null });
   }, []);
 
   const stepFusionStateRef = useRef<StepFusionState>(
@@ -2811,15 +2943,10 @@ function DashboardShell() {
         latestStateRef.current.settings.sensorAutoSync &&
         (typeof navigator === 'undefined' || navigator.onLine)
       ) {
-        if (stepSyncTimeoutRef.current) {
-          window.clearTimeout(stepSyncTimeoutRef.current);
-        }
-        stepSyncTimeoutRef.current = window.setTimeout(() => {
-          void flushSnapshotToCloud(user.uid, targetDateKey);
-        }, 1500);
+        stepSyncSchedulerRef.current?.schedule(user.uid, targetDateKey);
       }
     },
-    [user, applySnapshotSyncMeta, flushSnapshotToCloud, getSyncedNowMs]
+    [user, applySnapshotSyncMeta, getSyncedNowMs]
   );
 
   const handleNativeDailyStepsSynced = useCallback(
@@ -2916,15 +3043,10 @@ function DashboardShell() {
         latestStateRef.current.settings.sensorAutoSync &&
         (typeof navigator === 'undefined' || navigator.onLine)
       ) {
-        if (stepSyncTimeoutRef.current) {
-          window.clearTimeout(stepSyncTimeoutRef.current);
-        }
-        stepSyncTimeoutRef.current = window.setTimeout(() => {
-          void flushSnapshotToCloud(user.uid, targetDateKey);
-        }, 1500);
+        stepSyncSchedulerRef.current?.schedule(user.uid, targetDateKey);
       }
     },
-    [user, applySnapshotSyncMeta, flushSnapshotToCloud, getSyncedNowMs]
+    [user, applySnapshotSyncMeta, getSyncedNowMs]
   );
 
   const {
@@ -5591,7 +5713,11 @@ function DashboardShell() {
     setContinuousScreenMinutes(0);
     setNotifications([]);
     setSelectedDate(freshLatest);
-    setSyncStatus({ syncing: false, lastSyncedAt: null, error: null });
+    stepSyncSchedulerRef.current?.cancelAll();
+    snapshotFailedKeysRef.current.clear();
+    snapshotPausedKeysRef.current.clear();
+    stage12HasFailureRef.current = false;
+    setSyncStatus({ syncing: false, lastSyncedAt: null, error: null, errorKind: null });
     setActiveTab('health');
   }, [user]);
 
@@ -6943,7 +7069,9 @@ function DashboardShell() {
             >
               <div className="min-w-0 flex-1">
                 <span className="font-semibold text-[#7E622B] dark:text-[#DBC189]">
-                  Cloud sync paused:{' '}
+                  {syncStatus.errorKind === 'retrying'
+                    ? 'Cloud sync retrying: '
+                    : 'Cloud sync paused: '}
                 </span>
                 <span className="text-[#343B35] dark:text-[#DDE3DC]">
                   {syncStatus.error}
@@ -6961,7 +7089,7 @@ function DashboardShell() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSyncStatus((prev) => ({ ...prev, error: null }))}
+                  onClick={() => setSyncStatus((prev) => ({ ...prev, error: null, errorKind: null }))}
                   aria-label="Dismiss sync notice"
                   className="min-h-[44px] min-w-[44px] rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] text-[#525F54] dark:text-[#A9B7AA] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                 >

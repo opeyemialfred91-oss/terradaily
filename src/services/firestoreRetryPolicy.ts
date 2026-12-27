@@ -146,3 +146,225 @@ export async function runWithSingleTokenRefreshRetry<T>({
     }
   }
 }
+
+export type SyncErrorCategory =
+  | 'transient'
+  | 'permission_denied'
+  | 'ownership_mismatch'
+  | 'auth_unverified'
+  | 'offline'
+  | 'validation'
+  | 'unknown';
+
+export interface ClassifiedSyncError {
+  code: string;
+  category: SyncErrorCategory;
+  isRetryable: boolean;
+}
+
+export interface SafeSyncFailureLog {
+  errorCode: string;
+  errorCategory: SyncErrorCategory;
+  retryAttempt: number;
+  pendingStepCount: number;
+  isOnline: boolean;
+  dateKey: string;
+}
+
+function extractRawErrorDetails(error: unknown): {
+  code: string;
+  message: string;
+  emailUnverified: boolean;
+} {
+  let code = '';
+  let message =
+    error instanceof Error ? error.message : String(error ?? '');
+  let emailUnverified = false;
+
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    code = String((error as { code?: unknown }).code ?? '').trim().toLowerCase();
+  }
+
+  // Unwrap JSON error payloads produced by handleFirestoreError without exposing authInfo/PII.
+  if (message.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(message) as {
+        error?: unknown;
+        code?: unknown;
+        authInfo?: { emailVerified?: boolean | null };
+      };
+      if (parsed.authInfo?.emailVerified === false) {
+        emailUnverified = true;
+      }
+      if (!code && typeof parsed.code === 'string') {
+        code = parsed.code.trim().toLowerCase();
+      }
+      if (typeof parsed.error === 'string' && parsed.error.length > 0) {
+        message = parsed.error;
+      }
+    } catch {
+      // Non-JSON payload, keep raw message for classification only
+    }
+  }
+
+  if (!code) {
+    const lower = message.toLowerCase();
+    for (const candidate of [
+      'permission-denied',
+      'unavailable',
+      'deadline-exceeded',
+      'aborted',
+      'resource-exhausted',
+      'failed-precondition',
+      'invalid-argument',
+      'out-of-range',
+      'unauthenticated',
+      'cancelled',
+      'internal',
+    ]) {
+      if (lower.includes(candidate)) {
+        code = candidate;
+        break;
+      }
+    }
+  }
+
+  return { code, message, emailUnverified };
+}
+
+/**
+ * Classifies a Firestore sync error without leaking tokens, emails, UIDs, or
+ * other sensitive fields.
+ */
+export function classifySyncError(
+  error: unknown,
+  options?: { isOnline?: boolean }
+): ClassifiedSyncError {
+  if (error instanceof OwnershipMismatchError) {
+    return {
+      code: 'ownership-mismatch',
+      category: 'ownership_mismatch',
+      isRetryable: false,
+    };
+  }
+
+  const { code, message, emailUnverified } = extractRawErrorDetails(error);
+  const lower = message.toLowerCase();
+
+  if (lower.includes('account ownership mismatch')) {
+    return {
+      code: 'ownership-mismatch',
+      category: 'ownership_mismatch',
+      isRetryable: false,
+    };
+  }
+
+  if (
+    emailUnverified ||
+    lower.includes('email is not marked as verified') ||
+    lower.includes('verify your email')
+  ) {
+    return {
+      code: code || 'auth-unverified',
+      category: 'auth_unverified',
+      isRetryable: false,
+    };
+  }
+
+  if (
+    options?.isOnline === false ||
+    lower.includes('client is offline') ||
+    lower.includes('could not reach cloud firestore') ||
+    lower.includes('failed to get document because') ||
+    lower.includes('network request failed') ||
+    lower.includes('network error')
+  ) {
+    return {
+      code: code || 'offline',
+      category: 'offline',
+      isRetryable: false,
+    };
+  }
+
+  if (
+    code === 'unavailable' ||
+    code === 'deadline-exceeded' ||
+    code === 'aborted' ||
+    code === 'resource-exhausted' ||
+    code === 'cancelled' ||
+    code === 'internal' ||
+    lower.includes('deadline exceeded') ||
+    lower.includes('transaction lock timeout') ||
+    lower.includes('temporarily unavailable')
+  ) {
+    return {
+      code: code || 'transient',
+      category: 'transient',
+      isRetryable: true,
+    };
+  }
+
+  if (
+    code === 'permission-denied' ||
+    lower.includes('missing or insufficient permissions') ||
+    lower.includes('permission-denied')
+  ) {
+    return {
+      code: 'permission-denied',
+      category: 'permission_denied',
+      isRetryable: false,
+    };
+  }
+
+  if (
+    code === 'invalid-argument' ||
+    code === 'failed-precondition' ||
+    code === 'out-of-range'
+  ) {
+    return {
+      code,
+      category: 'validation',
+      isRetryable: false,
+    };
+  }
+
+  return {
+    code: code || 'unknown',
+    category: 'unknown',
+    isRetryable: false,
+  };
+}
+
+export function shouldRetrySyncError(
+  category: SyncErrorCategory,
+  attemptIndex: number,
+  maxAttempts = 3
+): boolean {
+  return category === 'transient' && attemptIndex < maxAttempts;
+}
+
+/**
+ * Builds a strictly privacy-safe structured diagnostic record for failed
+ * snapshot writes. Never includes tokens, email addresses, user IDs, or PII.
+ */
+export function buildSafeSyncFailureLog(params: {
+  error: unknown;
+  retryAttempt: number;
+  pendingStepCount: number;
+  isOnline: boolean;
+  dateKey: string;
+}): SafeSyncFailureLog {
+  const classified = classifySyncError(params.error, { isOnline: params.isOnline });
+  const safeDateKey = /^\d{4}-\d{2}-\d{2}$/.test(params.dateKey)
+    ? params.dateKey
+    : 'invalid-date';
+  return {
+    errorCode: classified.code,
+    errorCategory: classified.category,
+    retryAttempt: Math.max(0, Math.round(params.retryAttempt)),
+    pendingStepCount: Math.max(0, Math.round(params.pendingStepCount)),
+    isOnline: Boolean(params.isOnline),
+    dateKey: safeDateKey,
+  };
+}
+

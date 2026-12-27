@@ -588,3 +588,178 @@ test('8. Static wiring invariants for Stage 13.1 (no orderBy, no new localStorag
     );
   }
 });
+
+test('9. Unbased clock-skew reconciliation protects newer local steps, merges disjoint hours, and enforces per-user ownership', () => {
+  const dk = '2026-12-27';
+
+  // 9a. Local device clock trails cloud timestamp (baseCloudMs === 0), but local has MORE steps in the same hour
+  const cloudOlderTotal = makeSnapshot(dk, 4000);
+  const localNewerTotal = makeSnapshot(dk, 4450);
+  const skewSameHour = reconcileSnapshotWithCloud({
+    dateKey: dk,
+    localSnap: localNewerTotal,
+    cloudSnap: cloudOlderTotal,
+    localMeta: {
+      updatedAtMs: 1_500_000, // local clock behind cloud
+      baseCloudUpdatedAtMs: 0,
+      baseSteps: 4000,
+      pendingDelta: 450,
+      pending: true,
+      changeKind: 'auto_delta',
+    },
+    cloudUpdatedAtMs: 1_560_000, // cloud timestamp ahead by 60s
+    ownerId: 'user-1',
+  });
+  assert.equal(skewSameHour.winner, 'rebased');
+  assert.equal(skewSameHour.needsUpload, true);
+  assert.equal(skewSameHour.resolvedSnap?.totalSteps, 4450);
+  assert.equal(skewSameHour.reason, 'unbased_clock_skew_reconciled');
+
+  // 9b. Concurrent devices with baseCloudMs === 0 across disjoint hours merge without double counting
+  const deviceACloud = makeSnapshot(dk, 3200);
+  const deviceBHourly = new Array<number>(24).fill(0);
+  deviceBHourly[15] = 600;
+  const deviceBLocal = makeSnapshot(dk, 600, { hourlySteps: deviceBHourly });
+  const skewDisjoint = reconcileSnapshotWithCloud({
+    dateKey: dk,
+    localSnap: deviceBLocal,
+    cloudSnap: deviceACloud,
+    localMeta: {
+      updatedAtMs: 1_400_000,
+      baseCloudUpdatedAtMs: 0,
+      baseSteps: 0,
+      pendingDelta: 600,
+      pending: true,
+      changeKind: 'auto_delta',
+    },
+    cloudUpdatedAtMs: 1_500_000,
+    ownerId: 'user-1',
+  });
+  assert.equal(skewDisjoint.winner, 'rebased');
+  assert.equal(skewDisjoint.resolvedSnap?.totalSteps, 3800);
+  assert.equal(skewDisjoint.resolvedSnap?.hourlySteps[10], 3200);
+  assert.equal(skewDisjoint.resolvedSnap?.hourlySteps[15], 600);
+
+  // 9c. Stale smaller local auto_delta already covered by cloud keeps cloud without double counting
+  const covered = reconcileSnapshotWithCloud({
+    dateKey: dk,
+    localSnap: makeSnapshot(dk, 3000),
+    cloudSnap: makeSnapshot(dk, 4000),
+    localMeta: {
+      updatedAtMs: 1_400_000,
+      baseCloudUpdatedAtMs: 0,
+      baseSteps: 2900,
+      pendingDelta: 100,
+      pending: true,
+      changeKind: 'auto_delta',
+    },
+    cloudUpdatedAtMs: 1_500_000,
+    ownerId: 'user-1',
+  });
+  assert.equal(covered.winner, 'cloud');
+  assert.equal(covered.needsUpload, false);
+  assert.equal(covered.resolvedSnap?.totalSteps, 4000);
+
+  // 9d. Zero pendingDelta under clock skew never overwrites cloud
+  const zeroDelta = reconcileSnapshotWithCloud({
+    dateKey: dk,
+    localSnap: makeSnapshot(dk, 5000),
+    cloudSnap: makeSnapshot(dk, 4000),
+    localMeta: {
+      updatedAtMs: 1_400_000,
+      baseCloudUpdatedAtMs: 0,
+      baseSteps: 5000,
+      pendingDelta: 0,
+      pending: true,
+      changeKind: 'auto_delta',
+    },
+    cloudUpdatedAtMs: 1_500_000,
+    ownerId: 'user-1',
+  });
+  assert.equal(zeroDelta.winner, 'cloud');
+  assert.equal(zeroDelta.needsUpload, false);
+
+  // 9e. non_step_update under clock skew preserves cloud steps and merges screen/data fields
+  const mergedNonStep = reconcileSnapshotWithCloud({
+    dateKey: dk,
+    localSnap: makeSnapshot(dk, 1000, { totalScreenMinutes: 75 }),
+    cloudSnap: makeSnapshot(dk, 6000, { totalScreenMinutes: 20 }),
+    localMeta: {
+      updatedAtMs: 1_400_000,
+      baseCloudUpdatedAtMs: 0,
+      baseSteps: 1000,
+      pendingDelta: 0,
+      pending: true,
+      changeKind: 'non_step_update',
+    },
+    cloudUpdatedAtMs: 1_500_000,
+    ownerId: 'user-1',
+  });
+  assert.equal(mergedNonStep.winner, 'merged');
+  assert.equal(mergedNonStep.resolvedSnap?.totalSteps, 6000);
+  assert.equal(mergedNonStep.resolvedSnap?.totalScreenMinutes, 75);
+
+  // 9f. Different account's local snapshot never merges into active user's cloud record
+  const wrongOwner = reconcileSnapshotWithCloud({
+    dateKey: dk,
+    localSnap: makeSnapshot(dk, 9999, { ownerId: 'other-user' }),
+    cloudSnap: makeSnapshot(dk, 4000, { ownerId: 'user-1' }),
+    localMeta: {
+      updatedAtMs: 2_000_000,
+      baseCloudUpdatedAtMs: 0,
+      baseSteps: 0,
+      pendingDelta: 9999,
+      pending: true,
+      changeKind: 'auto_delta',
+    },
+    cloudUpdatedAtMs: 1_500_000,
+    ownerId: 'user-1',
+  });
+  assert.equal(wrongOwner.winner, 'cloud');
+  assert.equal(wrongOwner.needsUpload, false);
+  assert.equal(wrongOwner.resolvedSnap?.totalSteps, 4000);
+  assert.equal(wrongOwner.reason, 'owner_mismatch_cloud_kept');
+
+  // 9g. Offline pending snapshot stays queued across repeated local mutations until markSnapshotSynced
+  let meta: SnapshotSyncMetaMap = {};
+  meta = recordLocalSnapshotMutation({
+    prevMeta: meta,
+    dateKey: dk,
+    prevSnap: makeSnapshot(dk, 1000),
+    nextSnap: makeSnapshot(dk, 1150),
+    changeKind: 'auto_delta',
+    stepDelta: 150,
+    nowMs: 2_000_000,
+  });
+  meta = recordLocalSnapshotMutation({
+    prevMeta: meta,
+    dateKey: dk,
+    prevSnap: makeSnapshot(dk, 1150),
+    nextSnap: makeSnapshot(dk, 1300),
+    changeKind: 'auto_delta',
+    stepDelta: 150,
+    nowMs: 2_005_000,
+  });
+  assert.deepEqual(getPendingSnapshotDateKeys(meta), [dk]);
+  assert.equal(meta[dk]?.pendingDelta, 300);
+
+  // Sync completion only clears pending if no newer offline mutation arrived
+  const stillPending = markSnapshotSynced({
+    prevMeta: meta,
+    dateKey: dk,
+    syncedSnap: makeSnapshot(dk, 1150),
+    syncedLocalUpdatedAtMs: 2_000_000,
+    cloudUpdatedAtMs: 2_002_000,
+  });
+  assert.deepEqual(getPendingSnapshotDateKeys(stillPending), [dk]);
+
+  const fullyCleared = markSnapshotSynced({
+    prevMeta: stillPending,
+    dateKey: dk,
+    syncedSnap: makeSnapshot(dk, 1300),
+    syncedLocalUpdatedAtMs: 2_005_000,
+    cloudUpdatedAtMs: 2_006_000,
+  });
+  assert.deepEqual(getPendingSnapshotDateKeys(fullyCleared), []);
+});
+

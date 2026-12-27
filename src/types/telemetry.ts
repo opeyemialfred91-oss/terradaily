@@ -739,6 +739,7 @@ export interface SyncStatusState {
   syncing: boolean;
   lastSyncedAt: string | null;
   error: string | null;
+  errorKind?: 'retrying' | 'paused' | null;
 }
 
 export interface FriendSharingPreferences {

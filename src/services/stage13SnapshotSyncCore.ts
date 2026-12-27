@@ -450,12 +450,47 @@ export function reconcileSnapshotWithCloud(params: {
 }): SnapshotReconcileResult {
   const { dateKey, localMeta, ownerId } = params;
   const cloudMs = finiteNonNegInt(params.cloudUpdatedAtMs, 0);
-  const localSnap = params.localSnap
-    ? normalizeSnapshotRecord({ ...params.localSnap, dateKey, ownerId }, ownerId)
-    : null;
+  const rawLocalOwnerId = params.localSnap?.ownerId;
+  const isForeignLocalOwner = Boolean(
+    rawLocalOwnerId &&
+      rawLocalOwnerId !== 'local-device' &&
+      rawLocalOwnerId !== ownerId
+  );
+  const localSnap =
+    params.localSnap && !isForeignLocalOwner
+      ? normalizeSnapshotRecord({ ...params.localSnap, dateKey, ownerId }, ownerId)
+      : null;
   const cloudSnap = params.cloudSnap
     ? normalizeSnapshotRecord({ ...params.cloudSnap, dateKey, ownerId }, ownerId)
     : null;
+
+  if (isForeignLocalOwner) {
+    if (cloudSnap) {
+      return {
+        dateKey,
+        winner: 'cloud',
+        resolvedSnap: cloudSnap,
+        nextMeta: {
+          updatedAtMs: cloudMs,
+          baseCloudUpdatedAtMs: cloudMs,
+          baseSteps: cloudSnap.totalSteps,
+          pendingDelta: 0,
+          pending: false,
+          changeKind: 'authoritative',
+        },
+        needsUpload: false,
+        reason: 'owner_mismatch_cloud_kept',
+      };
+    }
+    return {
+      dateKey,
+      winner: 'none',
+      resolvedSnap: null,
+      nextMeta: null,
+      needsUpload: false,
+      reason: 'owner_mismatch_local_ignored',
+    };
+  }
 
   if (!localSnap && !cloudSnap) {
     return {
@@ -638,85 +673,7 @@ export function reconcileSnapshotWithCloud(params: {
     };
   }
 
-  // Local IS pending — check whether cloud advanced since our base version
-  const cloudAdvanced = baseCloudMs > 0 && cloudMs > baseCloudMs;
-  if (!cloudAdvanced) {
-    if (baseCloudMs === 0 && cloudMs > lTime && lTime > 0 && kind !== 'authoritative') {
-      // Unknown baseline and cloud is strictly newer than a non-authoritative local edit
-      return {
-        dateKey,
-        winner: 'cloud',
-        resolvedSnap: cSnap,
-        nextMeta: {
-          updatedAtMs: cloudMs,
-          baseCloudUpdatedAtMs: cloudMs,
-          baseSteps: cSnap.totalSteps,
-          pendingDelta: 0,
-          pending: false,
-          changeKind: 'authoritative',
-        },
-        needsUpload: false,
-        reason: 'cloud_newer_than_unbased_local',
-      };
-    }
-    // Local wins (supports legitimate decreases/corrections!)
-    return {
-      dateKey,
-      winner: 'local',
-      resolvedSnap: lSnap,
-      nextMeta: {
-        updatedAtMs: lTime || Date.now(),
-        baseCloudUpdatedAtMs: Math.max(baseCloudMs, cloudMs),
-        baseSteps: localMeta?.baseSteps ?? lSnap.totalSteps,
-        pendingDelta: localMeta?.pendingDelta ?? 0,
-        pending: true,
-        changeKind: kind,
-        ...(localMeta?.clientId ? { clientId: localMeta.clientId } : {}),
-      },
-      needsUpload: true,
-      reason: 'pending_local_no_cloud_conflict',
-    };
-  }
-
-  // CONCURRENT CLOUD CONFLICT DETECTED (cloudMs > baseCloudMs)
-  if (kind === 'authoritative') {
-    if (lTime >= cloudMs) {
-      // Newer authoritative local correction (may be LOWER than cloud!) wins
-      return {
-        dateKey,
-        winner: 'local',
-        resolvedSnap: lSnap,
-        nextMeta: {
-          updatedAtMs: lTime,
-          baseCloudUpdatedAtMs: cloudMs,
-          baseSteps: cSnap.totalSteps,
-          pendingDelta: 0,
-          pending: true,
-          changeKind: 'authoritative',
-          ...(localMeta?.clientId ? { clientId: localMeta.clientId } : {}),
-        },
-        needsUpload: true,
-        reason: 'conflict_authoritative_local_newer',
-      };
-    }
-    return {
-      dateKey,
-      winner: 'cloud',
-      resolvedSnap: cSnap,
-      nextMeta: {
-        updatedAtMs: cloudMs,
-        baseCloudUpdatedAtMs: cloudMs,
-        baseSteps: cSnap.totalSteps,
-        pendingDelta: 0,
-        pending: false,
-        changeKind: 'authoritative',
-      },
-      needsUpload: false,
-      reason: 'conflict_authoritative_cloud_newer',
-    };
-  }
-
-  if (kind === 'auto_delta') {
+  const mergeAutoDeltaHourly = (reasonWhenRebased: string): SnapshotReconcileResult => {
     const delta = localMeta?.pendingDelta ?? 0;
     if (delta <= 0) {
       // Zero or stale negative auto_delta never subtracts from a newer cloud snapshot
@@ -742,7 +699,7 @@ export function reconcileSnapshotWithCloud(params: {
 
     // Hourly-disjoint merge prevents double-counting when two devices record the
     // same walk in overlapping hours, while preserving genuine steps logged in
-    // different hours while offline.
+    // different hours or on a device whose clock trails the server timestamp.
     const nextHourlySteps = new Array<number>(24).fill(0);
     let localHourlySum = 0;
     let cloudHourlySum = 0;
@@ -763,6 +720,7 @@ export function reconcileSnapshotWithCloud(params: {
     let rebasedSteps = cSnap.totalSteps;
     if (localHourlySum > 0 && cloudHourlySum > 0) {
       rebasedSteps = Math.min(250000, Math.max(cSnap.totalSteps, mergedHourlySum));
+      if (rebasedSteps > cSnap.totalSteps) gainedFromLocal = true;
     } else {
       // Legacy snapshot lacking hourly breakdown: bound by max observed single-device total
       // instead of blindly summing overlapping offline totals.
@@ -831,35 +789,114 @@ export function reconcileSnapshotWithCloud(params: {
         ...(localMeta?.clientId ? { clientId: localMeta.clientId } : {}),
       },
       needsUpload: true,
-      reason: 'conflict_delta_rebased_onto_cloud',
+      reason: reasonWhenRebased,
+    };
+  };
+
+  const mergeNonStepFields = (): SnapshotReconcileResult => {
+    const mergedSnap: DailySnapshot = {
+      ...cSnap,
+      totalScreenMinutes: lSnap.totalScreenMinutes,
+      totalMobileDataMb: lSnap.totalMobileDataMb,
+      totalWifiDataMb: lSnap.totalWifiDataMb,
+      hourlyScreenMinutes: [...lSnap.hourlyScreenMinutes],
+      hourlyMobileDataMb: [...lSnap.hourlyMobileDataMb],
+    };
+    return {
+      dateKey,
+      winner: 'merged',
+      resolvedSnap: mergedSnap,
+      nextMeta: {
+        updatedAtMs: Math.max(lTime, cloudMs + 1),
+        baseCloudUpdatedAtMs: cloudMs,
+        baseSteps: cSnap.totalSteps,
+        pendingDelta: 0,
+        pending: true,
+        changeKind: 'non_step_update',
+        ...(localMeta?.clientId ? { clientId: localMeta.clientId } : {}),
+      },
+      needsUpload: true,
+      reason: 'conflict_non_step_fields_merged',
+    };
+  };
+
+  // Local IS pending — check whether cloud advanced since our base version
+  const cloudAdvanced = baseCloudMs > 0 && cloudMs > baseCloudMs;
+  if (!cloudAdvanced) {
+    if (baseCloudMs === 0 && cloudMs > lTime && lTime > 0 && kind !== 'authoritative') {
+      // Unknown baseline and cloud timestamp is ahead of local timestamp (possible
+      // clock skew or concurrent second device). Reconcile hourly buckets and
+      // source authority instead of blindly overwriting newer local steps.
+      if (kind === 'auto_delta') {
+        return mergeAutoDeltaHourly('unbased_clock_skew_reconciled');
+      }
+      if (kind === 'non_step_update') {
+        return mergeNonStepFields();
+      }
+    }
+    // Local wins (supports legitimate decreases/corrections!)
+    return {
+      dateKey,
+      winner: 'local',
+      resolvedSnap: lSnap,
+      nextMeta: {
+        updatedAtMs: lTime || Date.now(),
+        baseCloudUpdatedAtMs: Math.max(baseCloudMs, cloudMs),
+        baseSteps: localMeta?.baseSteps ?? lSnap.totalSteps,
+        pendingDelta: localMeta?.pendingDelta ?? 0,
+        pending: true,
+        changeKind: kind,
+        ...(localMeta?.clientId ? { clientId: localMeta.clientId } : {}),
+      },
+      needsUpload: true,
+      reason: 'pending_local_no_cloud_conflict',
     };
   }
 
+  // CONCURRENT CLOUD CONFLICT DETECTED (cloudMs > baseCloudMs)
+  if (kind === 'authoritative') {
+    if (lTime >= cloudMs) {
+      // Newer authoritative local correction (may be LOWER than cloud!) wins
+      return {
+        dateKey,
+        winner: 'local',
+        resolvedSnap: lSnap,
+        nextMeta: {
+          updatedAtMs: lTime,
+          baseCloudUpdatedAtMs: cloudMs,
+          baseSteps: cSnap.totalSteps,
+          pendingDelta: 0,
+          pending: true,
+          changeKind: 'authoritative',
+          ...(localMeta?.clientId ? { clientId: localMeta.clientId } : {}),
+        },
+        needsUpload: true,
+        reason: 'conflict_authoritative_local_newer',
+      };
+    }
+    return {
+      dateKey,
+      winner: 'cloud',
+      resolvedSnap: cSnap,
+      nextMeta: {
+        updatedAtMs: cloudMs,
+        baseCloudUpdatedAtMs: cloudMs,
+        baseSteps: cSnap.totalSteps,
+        pendingDelta: 0,
+        pending: false,
+        changeKind: 'authoritative',
+      },
+      needsUpload: false,
+      reason: 'conflict_authoritative_cloud_newer',
+    };
+  }
+
+  if (kind === 'auto_delta') {
+    return mergeAutoDeltaHourly('conflict_delta_rebased_onto_cloud');
+  }
+
   // non_step_update: preserve cloud's newer step/HR metrics, keep local screen/data updates
-  const mergedSnap: DailySnapshot = {
-    ...cSnap,
-    totalScreenMinutes: lSnap.totalScreenMinutes,
-    totalMobileDataMb: lSnap.totalMobileDataMb,
-    totalWifiDataMb: lSnap.totalWifiDataMb,
-    hourlyScreenMinutes: [...lSnap.hourlyScreenMinutes],
-    hourlyMobileDataMb: [...lSnap.hourlyMobileDataMb],
-  };
-  return {
-    dateKey,
-    winner: 'merged',
-    resolvedSnap: mergedSnap,
-    nextMeta: {
-      updatedAtMs: Math.max(lTime, cloudMs + 1),
-      baseCloudUpdatedAtMs: cloudMs,
-      baseSteps: cSnap.totalSteps,
-      pendingDelta: 0,
-      pending: true,
-      changeKind: 'non_step_update',
-      ...(localMeta?.clientId ? { clientId: localMeta.clientId } : {}),
-    },
-    needsUpload: true,
-    reason: 'conflict_non_step_fields_merged',
-  };
+  return mergeNonStepFields();
 }
 
 export function reconcileAllSnapshotsWithCloud(params: {
