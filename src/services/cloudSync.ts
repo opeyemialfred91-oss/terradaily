@@ -23,7 +23,10 @@ import {
   OperationType,
 } from '../lib/firebase';
 import { inferFluidCategory } from '../lib/fluidClassification';
-import { runWithSingleTokenRefreshRetry } from './firestoreRetryPolicy';
+import {
+  OwnershipMismatchError,
+  runWithSingleTokenRefreshRetry,
+} from './firestoreRetryPolicy';
 import { DEFAULT_USER_SETTINGS, formatDateKey } from '../lib/seedData';
 import {
   buildPriorityDateKeys,
@@ -293,12 +296,22 @@ async function ensureUserRootExists(
   if (confirmedUserRootUids.has(uid)) return;
   await ensureFreshVerifiedToken().catch(() => false);
   const userRef = doc(db, 'users', uid);
+  let lastStage:
+    | 'ownership_check'
+    | 'ensureUserRootExists:getDoc'
+    | 'ensureUserRootExists:setDoc' = 'ownership_check';
+  let lastOpType: OperationType = OperationType.GET;
+
   await runWithSingleTokenRefreshRetry({
     targetUid: uid,
     getCurrentUserUid: () => auth.currentUser?.uid ?? null,
     operation: async () => {
+      lastStage = 'ensureUserRootExists:getDoc';
+      lastOpType = OperationType.GET;
       const snap = await getDoc(userRef);
       if (!snap.exists()) {
+        lastStage = 'ensureUserRootExists:setDoc';
+        lastOpType = OperationType.WRITE;
         await setDoc(
           userRef,
           sanitizeUserSettings(fallbackSettings ?? { ...DEFAULT_USER_SETTINGS, uid }, uid)
@@ -311,7 +324,14 @@ async function ensureUserRootExists(
       confirmedUserRootUids.delete(uid);
     },
     onFinalError: (error) => {
-      handleFirestoreError(error, OperationType.WRITE, `users/${uid}`);
+      if (error instanceof OwnershipMismatchError) {
+        handleFirestoreError(error, OperationType.GET, `users/${uid}`, {
+          operationStage: 'ownership_check',
+        });
+      }
+      handleFirestoreError(error, lastOpType, `users/${uid}`, {
+        operationStage: lastStage,
+      });
     },
   });
 }
@@ -2057,8 +2077,16 @@ export async function syncDailySnapshotSafely(
     cloudUpdatedAtMs: number | null;
   };
 
+  let lastStage:
+    | 'ownership_check'
+    | 'dailySnapshots:tx.get'
+    | 'dailySnapshots:tx.set' = 'ownership_check';
+  let lastOpType: OperationType = OperationType.GET;
+
   const executeTx = async (): Promise<TxOutcome> =>
     runTransaction(db, async (tx) => {
+      lastStage = 'dailySnapshots:tx.get';
+      lastOpType = OperationType.GET;
       const existingDoc = await tx.get(snapRef);
       if (!existingDoc.exists()) {
         const localIsZeroScaffold =
@@ -2074,6 +2102,8 @@ export async function syncDailySnapshotSafely(
             cloudUpdatedAtMs: null,
           };
         }
+        lastStage = 'dailySnapshots:tx.set';
+        lastOpType = OperationType.WRITE;
         tx.set(snapRef, cleanSnap);
         return {
           status: 'written' as const,
@@ -2125,6 +2155,8 @@ export async function syncDailySnapshotSafely(
           };
         }
         const toWrite = sanitizeDailySnapshot(reconciled.resolvedSnap ?? cleanSnap, uid);
+        lastStage = 'dailySnapshots:tx.set';
+        lastOpType = OperationType.WRITE;
         tx.set(snapRef, toWrite);
         return {
           status:
@@ -2137,6 +2169,8 @@ export async function syncDailySnapshotSafely(
         };
       }
 
+      lastStage = 'dailySnapshots:tx.set';
+      lastOpType = OperationType.WRITE;
       tx.set(snapRef, cleanSnap);
       return {
         status: 'written' as const,
@@ -2158,7 +2192,14 @@ export async function syncDailySnapshotSafely(
       await ensureUserRootExists(uid, options?.fallbackSettings);
     },
     onFinalError: (error) => {
-      handleFirestoreError(error, OperationType.WRITE, snapPath);
+      if (error instanceof OwnershipMismatchError) {
+        handleFirestoreError(error, OperationType.GET, snapPath, {
+          operationStage: 'ownership_check',
+        });
+      }
+      handleFirestoreError(error, lastOpType, snapPath, {
+        operationStage: lastStage,
+      });
     },
   });
 
