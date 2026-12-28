@@ -48,7 +48,9 @@ export class SnapshotSyncScheduler {
   private readonly debounceTimers = new Map<string, TimerHandle>();
   private readonly firstScheduledAt = new Map<string, number>();
   private readonly retryTimers = new Map<string, TimerHandle>();
+  private readonly retryDueAt = new Map<string, number>();
   private readonly retryAttempts = new Map<string, number>();
+  private readonly pausedKeys = new Set<string>();
   private readonly activeFlushKeys = new Set<string>();
   private readonly pendingRerunUids = new Map<string, string>();
 
@@ -66,9 +68,22 @@ export class SnapshotSyncScheduler {
    * Schedules a debounced snapshot flush for `dateKey`.
    * During continuous activity, the timer is capped so a flush always fires
    * within `maxWaitMs` of the first un-flushed step in the current window.
+   *
+   * - Never schedules automatic writes for paused keys.
+   * - Never cancels or overrides an active exponential backoff retry timer.
    */
   public schedule(uid: string, dateKey: string): number {
+    if (this.pausedKeys.has(dateKey)) {
+      return 0;
+    }
+
     const nowMs = this.now();
+
+    // Preserve any active exponential backoff window during continuous walking.
+    if (this.retryTimers.has(dateKey)) {
+      const dueAt = this.retryDueAt.get(dateKey);
+      return dueAt !== undefined ? Math.max(0, dueAt - nowMs) : 0;
+    }
 
     // If a flush for this dateKey is already in flight, remember to schedule a
     // debounced follow-up once it finishes rather than firing overlapping writes.
@@ -99,7 +114,9 @@ export class SnapshotSyncScheduler {
     const handle = this.setTimer(() => {
       this.debounceTimers.delete(dateKey);
       this.firstScheduledAt.delete(dateKey);
-      this.cancelRetryTimer(dateKey);
+      if (this.pausedKeys.has(dateKey) || this.retryTimers.has(dateKey)) {
+        return;
+      }
       this.onFlush(uid, dateKey, {
         isRetry: false,
         retryAttempt: this.retryAttempts.get(dateKey) ?? 0,
@@ -125,15 +142,18 @@ export class SnapshotSyncScheduler {
   /**
    * Marks the end of an active network flush for `dateKey`.
    * If new steps arrived while the flush was running, schedules a debounced
-   * follow-up flush instead of looping immediately with zero cooldown.
+   * follow-up flush only when no backoff retry timer is active and the key is
+   * not paused.
    */
   public endFlush(dateKey: string, scheduleFollowUp = true): void {
     this.activeFlushKeys.delete(dateKey);
     const rerunUid = this.pendingRerunUids.get(dateKey);
     this.pendingRerunUids.delete(dateKey);
-    if (rerunUid && scheduleFollowUp) {
+    const blockedByRetryOrPause =
+      this.retryTimers.has(dateKey) || this.pausedKeys.has(dateKey);
+    if (rerunUid && scheduleFollowUp && !blockedByRetryOrPause) {
       this.schedule(rerunUid, dateKey);
-    } else if (!scheduleFollowUp) {
+    } else if (!scheduleFollowUp || blockedByRetryOrPause) {
       this.firstScheduledAt.delete(dateKey);
     }
   }
@@ -144,8 +164,9 @@ export class SnapshotSyncScheduler {
 
   /**
    * Schedules a bounded exponential backoff retry ONLY for transient errors.
-   * Stops immediately on permission-denied, ownership mismatch, unverified auth,
-   * offline state, validation failures, or once `backoffMs.length` attempts fail.
+   * Stops immediately (and pauses automatic scheduling for non-offline errors)
+   * on permission-denied, ownership mismatch, unverified auth, validation
+   * failures, or once `backoffMs.length` attempts fail.
    */
   public scheduleRetry(
     uid: string,
@@ -155,6 +176,9 @@ export class SnapshotSyncScheduler {
     this.cancelRetryTimer(dateKey);
 
     if (category !== 'transient') {
+      if (category !== 'offline') {
+        this.pause(dateKey);
+      }
       return {
         scheduled: false,
         attempt: this.retryAttempts.get(dateKey) ?? 0,
@@ -166,6 +190,7 @@ export class SnapshotSyncScheduler {
     const nextAttempt = (this.retryAttempts.get(dateKey) ?? 0) + 1;
     if (nextAttempt > this.backoffMs.length) {
       this.retryAttempts.set(dateKey, this.backoffMs.length);
+      this.pause(dateKey);
       return {
         scheduled: false,
         attempt: this.backoffMs.length,
@@ -179,9 +204,15 @@ export class SnapshotSyncScheduler {
 
     // Prevent a parallel debounce timer from colliding with the backoff window
     this.cancelDebounceTimer(dateKey);
+    this.firstScheduledAt.delete(dateKey);
+    this.retryDueAt.set(dateKey, this.now() + delayMs);
 
     const handle = this.setTimer(() => {
       this.retryTimers.delete(dateKey);
+      this.retryDueAt.delete(dateKey);
+      if (this.pausedKeys.has(dateKey)) {
+        return;
+      }
       if (this.activeFlushKeys.has(dateKey)) {
         this.pendingRerunUids.set(dateKey, uid);
         return;
@@ -201,7 +232,29 @@ export class SnapshotSyncScheduler {
     };
   }
 
+  public pause(dateKey: string): void {
+    this.pausedKeys.add(dateKey);
+    this.cancelDebounceTimer(dateKey);
+    this.cancelRetryTimer(dateKey);
+    this.firstScheduledAt.delete(dateKey);
+    this.pendingRerunUids.delete(dateKey);
+  }
+
+  public resume(dateKey: string): void {
+    this.pausedKeys.delete(dateKey);
+    this.retryAttempts.delete(dateKey);
+    this.cancelRetryTimer(dateKey);
+    this.cancelDebounceTimer(dateKey);
+    this.firstScheduledAt.delete(dateKey);
+    this.pendingRerunUids.delete(dateKey);
+  }
+
+  public isPaused(dateKey: string): boolean {
+    return this.pausedKeys.has(dateKey);
+  }
+
   public markSuccess(dateKey: string): void {
+    this.pausedKeys.delete(dateKey);
     this.retryAttempts.delete(dateKey);
     this.cancelRetryTimer(dateKey);
     // Keep any newly scheduled follow-up debounce timer if steps arrived during flush
@@ -234,6 +287,7 @@ export class SnapshotSyncScheduler {
     this.firstScheduledAt.delete(dateKey);
     this.pendingRerunUids.delete(dateKey);
     this.retryAttempts.delete(dateKey);
+    this.pausedKeys.delete(dateKey);
   }
 
   public cancelAll(): void {
@@ -245,9 +299,11 @@ export class SnapshotSyncScheduler {
     }
     this.debounceTimers.clear();
     this.retryTimers.clear();
+    this.retryDueAt.clear();
     this.firstScheduledAt.clear();
     this.pendingRerunUids.clear();
     this.retryAttempts.clear();
+    this.pausedKeys.clear();
     this.activeFlushKeys.clear();
   }
 
@@ -265,5 +321,6 @@ export class SnapshotSyncScheduler {
       this.clearTimer(existing);
       this.retryTimers.delete(dateKey);
     }
+    this.retryDueAt.delete(dateKey);
   }
 }

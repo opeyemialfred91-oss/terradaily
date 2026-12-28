@@ -557,3 +557,221 @@ test('static wiring confirms single authoritative token refresh, replay error cl
   assert.ok(appSource.includes("'Cloud sync retrying: '"));
   assert.ok(appSource.includes("'Cloud sync paused: '"));
 });
+
+test('active 10s -> 30s -> 60s retry backoff timers survive continuous walking', () => {
+  const clock = createFakeClock();
+  const events: { at: number; isRetry: boolean; retryAttempt: number }[] = [];
+
+  const scheduler = new SnapshotSyncScheduler({
+    now: clock.now,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+    onFlush: (_uid, _dk, ctx) => {
+      events.push({ at: clock.now(), isRetry: ctx.isRetry, retryAttempt: ctx.retryAttempt });
+    },
+  });
+
+  // Simulate flush in flight while new steps arrive, then transient failure
+  assert.equal(scheduler.beginFlush('2026-12-27'), true);
+  scheduler.schedule('user-a', '2026-12-27');
+  const r1 = scheduler.scheduleRetry('user-a', '2026-12-27', 'transient');
+  assert.equal(r1.delayMs, 10_000);
+  // Even if caller passes scheduleFollowUp=true, active retry timer must not be bypassed
+  scheduler.endFlush('2026-12-27', true);
+
+  // Continuous walking every 2s during the 10s backoff window
+  for (let i = 0; i < 4; i += 1) {
+    clock.advanceBy(2_000);
+    scheduler.schedule('user-a', '2026-12-27');
+  }
+  assert.equal(events.length, 0);
+  assert.equal(scheduler.hasPendingDebounce('2026-12-27'), false);
+  assert.equal(scheduler.hasPendingRetry('2026-12-27'), true);
+
+  clock.advanceBy(2_000);
+  assert.equal(events.length, 1);
+  assert.deepEqual(events[0], { at: 1_010_000, isRetry: true, retryAttempt: 1 });
+
+  // Second failure -> 30s backoff survives continuous walking
+  assert.equal(scheduler.beginFlush('2026-12-27'), true);
+  const r2 = scheduler.scheduleRetry('user-a', '2026-12-27', 'transient');
+  assert.equal(r2.delayMs, 30_000);
+  scheduler.endFlush('2026-12-27', false);
+  for (let i = 0; i < 5; i += 1) {
+    clock.advanceBy(5_000);
+    scheduler.schedule('user-a', '2026-12-27');
+  }
+  assert.equal(events.length, 1);
+  clock.advanceBy(5_000);
+  assert.equal(events.length, 2);
+  assert.deepEqual(events[1], { at: 1_040_000, isRetry: true, retryAttempt: 2 });
+
+  // Third failure -> 60s backoff survives continuous walking
+  assert.equal(scheduler.beginFlush('2026-12-27'), true);
+  const r3 = scheduler.scheduleRetry('user-a', '2026-12-27', 'transient');
+  assert.equal(r3.delayMs, 60_000);
+  scheduler.endFlush('2026-12-27', false);
+  for (let i = 0; i < 10; i += 1) {
+    clock.advanceBy(5_000);
+    scheduler.schedule('user-a', '2026-12-27');
+  }
+  assert.equal(events.length, 2);
+  clock.advanceBy(10_000);
+  assert.equal(events.length, 3);
+  assert.deepEqual(events[2], { at: 1_100_000, isRetry: true, retryAttempt: 3 });
+});
+
+test('paused days stop repeated automatic writes after non-retryable or exhausted failures', () => {
+  const clock = createFakeClock();
+  let flushCount = 0;
+
+  const scheduler = new SnapshotSyncScheduler({
+    now: clock.now,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+    onFlush: () => {
+      flushCount += 1;
+    },
+  });
+
+  // Non-retryable categories immediately pause the dateKey
+  for (const cat of [
+    'permission_denied',
+    'ownership_mismatch',
+    'auth_unverified',
+    'validation',
+  ] as const) {
+    const dk = `2026-12-27-${cat}`;
+    assert.equal(scheduler.beginFlush(dk), true);
+    scheduler.schedule('user-a', dk);
+    const res = scheduler.scheduleRetry('user-a', dk, cat);
+    assert.equal(res.scheduled, false);
+    assert.equal(scheduler.isPaused(dk), true);
+    scheduler.endFlush(dk, true);
+
+    // Repeated new steps must not schedule any automatic flush
+    for (let i = 0; i < 10; i += 1) {
+      assert.equal(scheduler.schedule('user-a', dk), 0);
+      clock.advanceBy(10_000);
+    }
+    assert.equal(scheduler.hasPendingDebounce(dk), false);
+    assert.equal(scheduler.hasPendingRetry(dk), false);
+  }
+
+  // Exhausted transient retries (3/3) also pause the dateKey
+  const exhaustedDk = '2026-12-28';
+  assert.equal(scheduler.scheduleRetry('user-a', exhaustedDk, 'transient').scheduled, true);
+  assert.equal(scheduler.scheduleRetry('user-a', exhaustedDk, 'transient').scheduled, true);
+  assert.equal(scheduler.scheduleRetry('user-a', exhaustedDk, 'transient').scheduled, true);
+  const r4 = scheduler.scheduleRetry('user-a', exhaustedDk, 'transient');
+  assert.equal(r4.exhausted, true);
+  assert.equal(scheduler.isPaused(exhaustedDk), true);
+  flushCount = 0;
+  for (let i = 0; i < 10; i += 1) {
+    assert.equal(scheduler.schedule('user-a', exhaustedDk), 0);
+    clock.advanceBy(15_000);
+  }
+  assert.equal(flushCount, 0);
+
+  // Offline error must NOT permanently pause the dateKey
+  const offlineDk = '2026-12-29';
+  const offlineRes = scheduler.scheduleRetry('user-a', offlineDk, 'offline');
+  assert.equal(offlineRes.scheduled, false);
+  assert.equal(scheduler.isPaused(offlineDk), false);
+});
+
+test('manual resume clears pause/retry state and restores automatic debounced syncing after recovery', () => {
+  const clock = createFakeClock();
+  const flushes: { dk: string; isRetry: boolean }[] = [];
+
+  const scheduler = new SnapshotSyncScheduler({
+    now: clock.now,
+    setTimer: clock.setTimer,
+    clearTimer: clock.clearTimer,
+    onFlush: (_uid, dk, ctx) => {
+      flushes.push({ dk, isRetry: ctx.isRetry });
+    },
+  });
+
+  const dk = '2026-12-27';
+  scheduler.scheduleRetry('user-a', dk, 'permission_denied');
+  assert.equal(scheduler.isPaused(dk), true);
+  scheduler.schedule('user-a', dk);
+  clock.advanceBy(30_000);
+  assert.equal(flushes.length, 0);
+
+  // Simulate manual Retry Sync / reconnect calling resume() then succeeding
+  scheduler.resume(dk);
+  assert.equal(scheduler.isPaused(dk), false);
+  assert.equal(scheduler.getRetryAttempt(dk), 0);
+  scheduler.markSuccess(dk);
+
+  // Future motion updates schedule normally again
+  assert.equal(scheduler.schedule('user-a', dk), STEP_SYNC_DEBOUNCE_MS);
+  clock.advanceBy(STEP_SYNC_DEBOUNCE_MS);
+  assert.deepEqual(flushes, [{ dk, isRetry: false }]);
+});
+
+test('App.tsx guards paused keys, wires manual/reconnect recovery, and fixes paused banner copy', () => {
+  const appSource = fs.readFileSync(
+    path.resolve(process.cwd(), 'src/App.tsx'),
+    'utf8'
+  );
+
+  // flushSnapshotToCloud passes `ok` to endFlush and skips paused keys unless allowPaused is set
+  const flushStart = appSource.indexOf('const flushSnapshotToCloud = useCallback');
+  const flushEnd = appSource.indexOf('const runSnapshotReplay = useCallback');
+  assert.ok(flushStart > 0 && flushEnd > flushStart);
+  const flushSection = appSource.slice(flushStart, flushEnd);
+  assert.ok(flushSection.includes('options?: { allowPaused?: boolean }'));
+  assert.ok(flushSection.includes('scheduler?.isPaused(dateKey)'));
+  assert.ok(flushSection.includes('scheduler?.endFlush(dateKey, ok);'));
+  assert.ok(flushSection.includes('{ isPaused: false }'));
+  assert.ok(flushSection.includes('{ isPaused: true }'));
+  assert.equal(
+    flushSection.includes('scheduler?.endFlush(dateKey, true);'),
+    false,
+    'flushSnapshotToCloud must not force follow-up scheduling after failure'
+  );
+
+  // Both step-recording handlers respect paused keys before scheduling
+  const stepStart = appSource.indexOf('const handleStepsRecorded = useCallback');
+  const stepEnd = appSource.indexOf('const handleNativeDailyStepsSynced = useCallback');
+  const nativeStart = stepEnd;
+  const nativeEnd = appSource.indexOf('const {\n    metrics: sensorMetrics,');
+  assert.ok(stepStart > 0 && stepEnd > stepStart && nativeEnd > nativeStart);
+  const stepSection = appSource.slice(stepStart, stepEnd);
+  const nativeSection = appSource.slice(nativeStart, nativeEnd);
+  assert.ok(stepSection.includes('!snapshotPausedKeysRef.current.has(targetDateKey)'));
+  assert.ok(stepSection.includes('stepSyncSchedulerRef.current?.isPaused(targetDateKey)'));
+  assert.ok(nativeSection.includes('!snapshotPausedKeysRef.current.has(targetDateKey)'));
+  assert.ok(nativeSection.includes('stepSyncSchedulerRef.current?.isPaused(targetDateKey)'));
+
+  // Manual Retry Sync and offline->online reconnect resume paused keys
+  assert.ok(appSource.includes('const reconnected = !wasOnlineRef.current && isOnline;'));
+  assert.ok(appSource.includes('void runSnapshotReplay(user.uid, true, { resumePaused: reconnected });'));
+  assert.ok(
+    appSource.includes('const failedSnapshotKeys = await runSnapshotReplay(user.uid, true, {\n        resumePaused: true,\n      });')
+  );
+
+  // Paused error wording does not promise automatic retries
+  const fmtStart = appSource.indexOf('function formatFriendlySyncError(');
+  const fmtEnd = appSource.indexOf('function loadSavedAccounts(');
+  assert.ok(fmtStart > 0 && fmtEnd > fmtStart);
+  const fmtSection = appSource.slice(fmtStart, fmtEnd);
+  assert.ok(
+    fmtSection.includes(
+      'Cloud sync was interrupted and automatic retries are paused. Your steps stay saved on this device. Tap Retry Sync to try again.'
+    )
+  );
+  assert.ok(
+    fmtSection.includes(
+      'Cloud Firestore is temporarily unreachable from this network. Your changes stay saved on this device. Tap Retry Sync once connected.'
+    )
+  );
+  assert.ok(
+    fmtSection.includes(
+      'Cloud sync was briefly interrupted while updating. Your steps stay saved on this device and will retry automatically.'
+    )
+  );
+});

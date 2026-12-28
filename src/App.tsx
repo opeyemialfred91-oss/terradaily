@@ -440,7 +440,12 @@ const DEFAULT_FRIEND_SHARING: FriendSharingPreferences = {
   shareScreenTime: false,
 };
 
-function formatFriendlySyncError(err: unknown, fallback: string): string {
+function formatFriendlySyncError(
+  err: unknown,
+  fallback: string,
+  options?: { isPaused?: boolean }
+): string {
+  const isPaused = options?.isPaused === true;
   let friendlyMsg = err instanceof Error ? err.message : fallback;
   try {
     const parsed = JSON.parse(friendlyMsg) as {
@@ -463,7 +468,9 @@ function formatFriendlySyncError(err: unknown, fallback: string): string {
     lower.includes('could not reach cloud firestore') ||
     lower.includes('failed to get document because')
   ) {
-    return 'Cloud Firestore is temporarily unreachable from this network. Your changes stay saved on this device and will sync automatically when connected.';
+    return isPaused
+      ? 'Cloud Firestore is temporarily unreachable from this network. Your changes stay saved on this device. Tap Retry Sync once connected.'
+      : 'Cloud Firestore is temporarily unreachable from this network. Your changes stay saved on this device and will sync automatically when connected.';
   }
   if (
     lower.includes('aborted') ||
@@ -472,7 +479,9 @@ function formatFriendlySyncError(err: unknown, fallback: string): string {
     lower.includes('failed-precondition') ||
     lower.includes('resource-exhausted')
   ) {
-    return 'Cloud sync was briefly interrupted while updating. Your steps stay saved on this device and will retry automatically.';
+    return isPaused
+      ? 'Cloud sync was interrupted and automatic retries are paused. Your steps stay saved on this device. Tap Retry Sync to try again.'
+      : 'Cloud sync was briefly interrupted while updating. Your steps stay saved on this device and will retry automatically.';
   }
   return friendlyMsg;
 }
@@ -938,8 +947,15 @@ function DashboardShell() {
   const snapshotPausedKeysRef = useRef<Set<string>>(new Set());
   const stage12HasFailureRef = useRef(false);
   const flushSnapshotToCloudRef = useRef<
-    ((uid: string, dateKey: string, snapOverride?: DailySnapshot) => Promise<boolean>) | null
+    | ((
+        uid: string,
+        dateKey: string,
+        snapOverride?: DailySnapshot,
+        options?: { allowPaused?: boolean }
+      ) => Promise<boolean>)
+    | null
   >(null);
+  const wasOnlineRef = useRef<boolean>(isOnline);
   const stepSyncSchedulerRef = useRef<SnapshotSyncScheduler | null>(null);
   if (!stepSyncSchedulerRef.current) {
     stepSyncSchedulerRef.current = new SnapshotSyncScheduler({
@@ -1470,9 +1486,17 @@ function DashboardShell() {
     async (
       uid: string,
       dateKey: string,
-      snapOverride?: DailySnapshot
+      snapOverride?: DailySnapshot,
+      options?: { allowPaused?: boolean }
     ): Promise<boolean> => {
       const scheduler = stepSyncSchedulerRef.current;
+      const allowPaused = options?.allowPaused === true;
+      if (
+        !allowPaused &&
+        (snapshotPausedKeysRef.current.has(dateKey) || scheduler?.isPaused(dateKey))
+      ) {
+        return false;
+      }
       const isOnlineNow = typeof navigator === 'undefined' ? true : navigator.onLine;
       if (!isOnlineNow) {
         return false;
@@ -1595,7 +1619,8 @@ function DashboardShell() {
               ? s.error
               : formatFriendlySyncError(
                   err,
-                  'Cloud sync was briefly interrupted while updating. Your steps stay saved on this device and will retry automatically.'
+                  'Cloud sync was briefly interrupted while updating. Your steps stay saved on this device and will retry automatically.',
+                  { isPaused: false }
                 ),
             errorKind: keepPausedForOtherError ? 'paused' : 'retrying',
           }));
@@ -1607,13 +1632,14 @@ function DashboardShell() {
             ...s,
             error: formatFriendlySyncError(
               err,
-              'Daily steps saved on this device and will sync when connected.'
+              'Daily steps saved on this device. Tap Retry Sync to try again.',
+              { isPaused: true }
             ),
             errorKind: 'paused',
           }));
         }
       } finally {
-        scheduler?.endFlush(dateKey, true);
+        scheduler?.endFlush(dateKey, ok);
       }
       return ok;
     },
@@ -1623,11 +1649,16 @@ function DashboardShell() {
   flushSnapshotToCloudRef.current = flushSnapshotToCloud;
 
   const runSnapshotReplay = useCallback(
-    async (uid: string, forceOnline = false): Promise<string[]> => {
+    async (
+      uid: string,
+      forceOnline = false,
+      options?: { resumePaused?: boolean }
+    ): Promise<string[]> => {
       if (snapshotReplayInFlightRef.current) return [];
       if (!forceOnline && typeof navigator !== 'undefined' && !navigator.onLine) {
         return getPendingSnapshotDateKeys(snapshotMetaRef.current);
       }
+      const resumePaused = options?.resumePaused === true;
       const pendingKeys = getPendingSnapshotDateKeys(snapshotMetaRef.current);
       if (pendingKeys.length === 0) {
         if (
@@ -1649,7 +1680,16 @@ function DashboardShell() {
       const failedKeys: string[] = [];
       try {
         for (const dk of pendingKeys) {
-          const ok = await flushSnapshotToCloud(uid, dk);
+          if (resumePaused) {
+            snapshotPausedKeysRef.current.delete(dk);
+            stepSyncSchedulerRef.current?.resume(dk);
+          }
+          const ok = await flushSnapshotToCloud(
+            uid,
+            dk,
+            undefined,
+            resumePaused ? { allowPaused: true } : undefined
+          );
           if (!ok) {
             failedKeys.push(dk);
           }
@@ -1675,11 +1715,13 @@ function DashboardShell() {
 
   // Replay pending offline Stage 12 mutations & Stage 13.1 daily snapshots when connectivity returns
   useEffect(() => {
+    const reconnected = !wasOnlineRef.current && isOnline;
+    wasOnlineRef.current = isOnline;
     if (!isOnline || !user || !user.emailVerified || cloudHydratedUid !== user.uid) {
       return;
     }
     void runStage12Replay(user.uid, true);
-    void runSnapshotReplay(user.uid, true);
+    void runSnapshotReplay(user.uid, true, { resumePaused: reconnected });
   }, [isOnline, user, cloudHydratedUid, runStage12Replay, runSnapshotReplay]);
 
   // Firebase Auth & initial Cloud Sync (with one-time fresh-start reset epoch)
@@ -2482,7 +2524,9 @@ function DashboardShell() {
         ...metaNow.calorieLogUpdatedAtMs,
       };
 
-      const failedSnapshotKeys = await runSnapshotReplay(user.uid, true);
+      const failedSnapshotKeys = await runSnapshotReplay(user.uid, true, {
+        resumePaused: true,
+      });
 
       await syncAllToCloud(
         user.uid,
@@ -2596,7 +2640,7 @@ function DashboardShell() {
       setSyncStatus((prev) => ({
         ...prev,
         syncing: false,
-        error: formatFriendlySyncError(err, 'Cloud sync failed.'),
+        error: formatFriendlySyncError(err, 'Cloud sync failed.', { isPaused: true }),
       }));
     } finally {
       manualSyncInFlightRef.current = false;
@@ -2941,7 +2985,9 @@ function DashboardShell() {
         user &&
         user.emailVerified &&
         latestStateRef.current.settings.sensorAutoSync &&
-        (typeof navigator === 'undefined' || navigator.onLine)
+        (typeof navigator === 'undefined' || navigator.onLine) &&
+        !snapshotPausedKeysRef.current.has(targetDateKey) &&
+        !(stepSyncSchedulerRef.current?.isPaused(targetDateKey) ?? false)
       ) {
         stepSyncSchedulerRef.current?.schedule(user.uid, targetDateKey);
       }
@@ -3041,7 +3087,9 @@ function DashboardShell() {
         user &&
         user.emailVerified &&
         latestStateRef.current.settings.sensorAutoSync &&
-        (typeof navigator === 'undefined' || navigator.onLine)
+        (typeof navigator === 'undefined' || navigator.onLine) &&
+        !snapshotPausedKeysRef.current.has(targetDateKey) &&
+        !(stepSyncSchedulerRef.current?.isPaused(targetDateKey) ?? false)
       ) {
         stepSyncSchedulerRef.current?.schedule(user.uid, targetDateKey);
       }
