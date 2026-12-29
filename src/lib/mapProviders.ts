@@ -157,7 +157,7 @@ export const MAP_SURFACE_DESCRIPTORS: readonly MapSurfaceDescriptor[] = [
     supportsExtrudedBuildings: true,
     supportsTerrain: true,
     supportsHillshade: true,
-    buildingOpacity: 0.72,
+    buildingOpacity: 0.48,
   },
   {
     id: 'night3d',
@@ -165,7 +165,7 @@ export const MAP_SURFACE_DESCRIPTORS: readonly MapSurfaceDescriptor[] = [
     supportsExtrudedBuildings: true,
     supportsTerrain: true,
     supportsHillshade: false,
-    buildingOpacity: 0.88,
+    buildingOpacity: 0.58,
   },
   {
     id: 'streets',
@@ -173,7 +173,7 @@ export const MAP_SURFACE_DESCRIPTORS: readonly MapSurfaceDescriptor[] = [
     supportsExtrudedBuildings: true,
     supportsTerrain: true,
     supportsHillshade: true,
-    buildingOpacity: 0.55,
+    buildingOpacity: 0.38,
   },
   {
     id: 'satellite',
@@ -181,7 +181,7 @@ export const MAP_SURFACE_DESCRIPTORS: readonly MapSurfaceDescriptor[] = [
     supportsExtrudedBuildings: true,
     supportsTerrain: true,
     supportsHillshade: true,
-    buildingOpacity: 0.45,
+    buildingOpacity: 0.18,
   },
 ] as const;
 
@@ -692,61 +692,236 @@ export function transformOpenFreeMapStyle(
 
     if (sl === 'building' && rec.type === 'fill') {
       has2dBuildingLayer = true;
-      if (typeof rec.maxzoom === 'number' && rec.maxzoom <= 15) {
-        delete rec.maxzoom;
-      }
-      if (isSatellite) {
-        rec.paint = {
-          ...(rec.paint ?? {}),
-          'fill-color': '#cbd5e1',
-          'fill-outline-color': 'rgba(248, 250, 252, 0.38)',
-          'fill-opacity': 0.16,
-        };
+      if (rec.id === 'building-top') {
+        // OpenFreeMap Bright ships a shifted fake-2.5D roof layer (`fill-translate: [-2, -2]`)
+        // that renders skeletal offset box edges even when 3D buildings are disabled.
+        rec.layout = { ...(rec.layout ?? {}), visibility: 'none' };
+        if (rec.paint) {
+          rec.paint = { ...rec.paint, 'fill-opacity': 0, 'fill-translate': [0, 0] };
+        }
+      } else {
+        if (typeof rec.maxzoom === 'number' && rec.maxzoom <= 15) {
+          delete rec.maxzoom;
+        }
+        if (isSatellite) {
+          // Keep aerial satellite imagery clean without vector box outlines floating over rooftops
+          rec.paint = {
+            ...(rec.paint ?? {}),
+            'fill-color': '#cbd5e1',
+            'fill-outline-color': 'rgba(0, 0, 0, 0)',
+            'fill-opacity': 0,
+          };
+        } else if (surface === 'night3d') {
+          rec.paint = {
+            ...(rec.paint ?? {}),
+            'fill-color': '#131d2e',
+            'fill-outline-color': 'rgba(37, 53, 79, 0.35)',
+            'fill-opacity': 0.72,
+          };
+        } else {
+          rec.paint = {
+            ...(rec.paint ?? {}),
+            'fill-outline-color': 'rgba(148, 163, 184, 0.22)',
+          };
+        }
       }
     }
 
+    if (sl === 'building' && rec.type === 'fill-extrusion') {
+      const descriptor = getMapSurfaceDescriptor(surface);
+      // Hidden by default so skeletal boxes never flash before `style.load` runs;
+      // only extrude buildings with real height data rather than inventing fake 6m boxes.
+      rec.layout = { ...(rec.layout ?? {}), visibility: 'none' };
+      rec.filter = [
+        'all',
+        ['!', ['has', 'hide_3d']],
+        ['>', ['coalesce', ['get', 'render_height'], ['get', 'height'], 0], 0],
+      ];
+      rec.paint = {
+        ...(rec.paint ?? {}),
+        'fill-extrusion-vertical-gradient': true,
+        'fill-extrusion-opacity': descriptor.buildingOpacity,
+        'fill-extrusion-color': isSatellite
+          ? [
+              'interpolate',
+              ['linear'],
+              ['coalesce', ['get', 'render_height'], ['get', 'height'], 0],
+              0,
+              '#94a3b8',
+              40,
+              '#cbd5e1',
+              120,
+              '#e2e8f0',
+            ]
+          : surface === 'night3d'
+          ? [
+              'interpolate',
+              ['linear'],
+              ['coalesce', ['get', 'render_height'], ['get', 'height'], 0],
+              0,
+              '#1e293b',
+              50,
+              '#2b3d57',
+              160,
+              '#1f4e5f',
+            ]
+          : [
+              'interpolate',
+              ['linear'],
+              ['coalesce', ['get', 'render_height'], ['get', 'height'], 0],
+              0,
+              '#e7e5e4',
+              45,
+              '#d6d3d1',
+              140,
+              '#cbd5e1',
+            ],
+        'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 0],
+        'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+      };
+    }
+
     if (sl === 'transportation') {
-      if (rec.id === 'highway_path') {
-        rec.minzoom = Math.min(rec.minzoom ?? 15, 13.5);
-      }
-      // Prevent 0px line-width floor hiding residential & service streets below z13.5 / z15.5
+      // Lower minzoom for footpaths, pedestrian ways, and minor/service roads so streets aren't dropped
       if (
-        (rec.id === 'road_minor' || rec.id === 'highway-minor' || rec.id === 'highway_minor') &&
-        rec.paint &&
-        Array.isArray(rec.paint['line-width'])
+        rec.id === 'highway_path' ||
+        rec.id === 'highway-path' ||
+        rec.id === 'road_path_pedestrian'
       ) {
-        rec.paint['line-width'] = [
-          'interpolate',
-          ['exponential', 1.2],
-          ['zoom'],
-          12,
-          0.5,
-          13.5,
-          1.2,
-          14,
-          2.5,
-          20,
-          16,
-        ];
+        rec.minzoom = Math.min(rec.minzoom ?? 15, 13.2);
+        if (surface === 'night3d') {
+          rec.paint = {
+            ...(rec.paint ?? {}),
+            'line-color': '#3b4b63',
+            'line-opacity': 0.85,
+          };
+        } else if (isSatellite) {
+          rec.paint = {
+            ...(rec.paint ?? {}),
+            'line-color': 'rgba(241, 245, 249, 0.82)',
+            'line-opacity': 0.9,
+          };
+        } else {
+          rec.paint = {
+            ...(rec.paint ?? {}),
+            'line-color': '#d6cec2',
+          };
+        }
       }
-      if (
-        rec.id === 'road_service_track' &&
-        rec.paint &&
-        Array.isArray(rec.paint['line-width'])
-      ) {
-        rec.paint['line-width'] = [
-          'interpolate',
-          ['exponential', 1.2],
-          ['zoom'],
-          13.5,
-          0.45,
-          15.5,
-          1.1,
-          16,
-          2,
-          20,
-          7.5,
-        ];
+
+      // Prevent 0px line-width floor hiding residential & minor streets below z13.5
+      if (rec.id === 'road_minor' || rec.id === 'highway-minor' || rec.id === 'highway_minor') {
+        if (rec.paint && Array.isArray(rec.paint['line-width'])) {
+          rec.paint['line-width'] = [
+            'interpolate',
+            ['exponential', 1.2],
+            ['zoom'],
+            12,
+            0.7,
+            13.5,
+            1.5,
+            14,
+            2.8,
+            20,
+            16,
+          ];
+        }
+        if (surface === 'night3d') {
+          rec.paint = {
+            ...(rec.paint ?? {}),
+            'line-color': '#334155',
+            'line-opacity': 0.95,
+          };
+        } else if (isSatellite) {
+          rec.paint = {
+            ...(rec.paint ?? {}),
+            'line-color': 'rgba(248, 250, 252, 0.92)',
+          };
+        }
+      }
+
+      if (rec.id === 'road_minor_casing' || rec.id === 'highway-minor-casing') {
+        rec.paint = {
+          ...(rec.paint ?? {}),
+          'line-color': isSatellite ? 'rgba(15, 23, 42, 0.72)' : '#b8b5b0',
+          'line-width': [
+            'interpolate',
+            ['exponential', 1.2],
+            ['zoom'],
+            12,
+            1.2,
+            13.5,
+            2.3,
+            14,
+            4.2,
+            20,
+            20,
+          ],
+        };
+      }
+
+      // Prevent 0px line-width floor hiding service/estate/track roads and keep casing synced
+      if (rec.id === 'road_service_track') {
+        rec.minzoom = Math.min(rec.minzoom ?? 15, 13);
+        if (rec.paint && Array.isArray(rec.paint['line-width'])) {
+          rec.paint['line-width'] = [
+            'interpolate',
+            ['exponential', 1.2],
+            ['zoom'],
+            13,
+            0.65,
+            14.5,
+            1.25,
+            16,
+            2.4,
+            20,
+            8.5,
+          ];
+        }
+        if (isSatellite) {
+          rec.paint = {
+            ...(rec.paint ?? {}),
+            'line-color': 'rgba(241, 245, 249, 0.88)',
+          };
+        }
+      }
+
+      if (rec.id === 'road_service_track_casing') {
+        rec.minzoom = Math.min(rec.minzoom ?? 15, 13);
+        rec.paint = {
+          ...(rec.paint ?? {}),
+          'line-color': isSatellite ? 'rgba(15, 23, 42, 0.68)' : '#bab6b0',
+          'line-width': [
+            'interpolate',
+            ['exponential', 1.2],
+            ['zoom'],
+            13,
+            1.2,
+            14.5,
+            2.1,
+            16,
+            4,
+            20,
+            11.5,
+          ],
+        };
+      }
+
+      // Lift near-black OpenFreeMap Dark major roads & motorways so they remain clearly legible
+      if (surface === 'night3d') {
+        if (rec.id === 'highway_major_inner') {
+          rec.paint = { ...(rec.paint ?? {}), 'line-color': '#2b3b52' };
+        } else if (rec.id === 'highway_major_casing') {
+          rec.paint = { ...(rec.paint ?? {}), 'line-color': 'rgba(100, 116, 139, 0.72)' };
+        } else if (rec.id === 'highway_major_subtle') {
+          rec.paint = { ...(rec.paint ?? {}), 'line-color': '#3f5068' };
+        } else if (rec.id === 'highway_motorway_inner') {
+          rec.paint = { ...(rec.paint ?? {}), 'line-color': '#3b4f6b' };
+        } else if (rec.id === 'highway_motorway_casing') {
+          rec.paint = { ...(rec.paint ?? {}), 'line-color': 'rgba(148, 163, 184, 0.78)' };
+        } else if (rec.id === 'highway_motorway_subtle') {
+          rec.paint = { ...(rec.paint ?? {}), 'line-color': '#475569' };
+        }
       }
     }
 
@@ -757,6 +932,17 @@ export function transformOpenFreeMapStyle(
           ...(rec.layout ?? {}),
           'symbol-spacing': Math.min(Number(rec.layout?.['symbol-spacing'] ?? 300), 260),
         };
+        // Include named pedestrian streets alongside minor/service/track roads
+        if (Array.isArray(rec.filter)) {
+          const serialized = JSON.stringify(rec.filter);
+          if (serialized.includes('"minor"') && !serialized.includes('"pedestrian"')) {
+            rec.filter = [
+              'all',
+              ['match', ['geometry-type'], ['LineString', 'MultiLineString'], true, false],
+              ['match', ['get', 'class'], ['minor', 'service', 'track', 'pedestrian'], true, false],
+            ];
+          }
+        }
       } else if (rec.id === 'highway-name-path') {
         rec.minzoom = Math.min(rec.minzoom ?? 15.5, pathLabelMinZoom);
       } else if (rec.id === 'highway_name_other') {
@@ -775,6 +961,13 @@ export function transformOpenFreeMapStyle(
           'text-halo-color': '#090f1d',
           'text-halo-width': 2,
           'text-halo-blur': 0.4,
+        };
+      } else if (surface === 'night3d' && rec.type === 'symbol') {
+        rec.paint = {
+          ...(rec.paint ?? {}),
+          'text-color': rec.id === 'highway_name_motorway' ? '#fcd34d' : '#cbd5e1',
+          'text-halo-color': '#090f1d',
+          'text-halo-width': 1.6,
         };
       }
     }
@@ -798,6 +991,13 @@ export function transformOpenFreeMapStyle(
           'text-halo-color': '#090f1d',
           'text-halo-width': 2.1,
           'text-halo-blur': 0.4,
+        };
+      } else if (surface === 'night3d' && rec.type === 'symbol') {
+        rec.paint = {
+          ...(rec.paint ?? {}),
+          'text-color': '#e2e8f0',
+          'text-halo-color': '#090f1d',
+          'text-halo-width': 1.8,
         };
       }
     }
@@ -861,13 +1061,13 @@ export function transformOpenFreeMapStyle(
         'source-layer': 'building',
         minzoom: 13,
         paint: {
-          'fill-color': isDark ? '#172033' : '#e2e8f0',
+          'fill-color': isDark ? '#131d2e' : '#e2e8f0',
           'fill-outline-color': isSatellite
-            ? 'rgba(248, 250, 252, 0.38)'
+            ? 'rgba(0, 0, 0, 0)'
             : isDark
-            ? '#27354f'
-            : '#cbd5e1',
-          'fill-opacity': isSatellite ? 0.16 : 0.82,
+            ? 'rgba(37, 53, 79, 0.35)'
+            : 'rgba(148, 163, 184, 0.22)',
+          'fill-opacity': isSatellite ? 0 : 0.72,
         },
       } as LayerSpecification,
       before3dOrLabel

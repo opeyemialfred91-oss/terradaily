@@ -636,3 +636,130 @@ test('Map Satellite Hybrid: composites free EOX Sentinel-2 imagery under OpenFre
   assert.ok(tier2Fallback.style.layers.some((l) => l.id === SATELLITE_LAYER_ID));
   assert.ok(tier2Fallback.style.layers.some((l) => l.id === 'fallback-roads'));
 });
+
+test('Map polish: softens 3D extrusions, keeps satellite/night streets legible, and shows service/path roads earlier', () => {
+  const liberty = createLibertyLikeStyle();
+  liberty.layers.push(
+    {
+      id: 'road_minor_casing',
+      type: 'line',
+      source: BASE_VECTOR_SOURCE_ID,
+      'source-layer': 'transportation',
+      paint: { 'line-color': '#cfcdca', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 20, 20] },
+    },
+    {
+      id: 'road_service_track_casing',
+      type: 'line',
+      source: BASE_VECTOR_SOURCE_ID,
+      'source-layer': 'transportation',
+      minzoom: 15,
+      paint: { 'line-color': '#cfcdca', 'line-width': ['interpolate', ['linear'], ['zoom'], 15, 1, 20, 11] },
+    },
+    {
+      id: 'road_path_pedestrian',
+      type: 'line',
+      source: BASE_VECTOR_SOURCE_ID,
+      'source-layer': 'transportation',
+      minzoom: 14,
+      paint: { 'line-color': '#ffffff' },
+    }
+  );
+
+  // Satellite hides opaque fill-extrusion boxes by default, hides 2D box outlines, and adds dark casings under white roads
+  const sat = transformOpenFreeMapStyle(liberty, 'satellite').style;
+  const satExtrusion = sat.layers.find((l) => l.id === 'building-3d') as {
+    layout?: Record<string, unknown>;
+    filter?: unknown;
+    paint?: Record<string, unknown>;
+  };
+  assert.equal(satExtrusion.layout?.visibility, 'none');
+  assert.match(JSON.stringify(satExtrusion.filter), /render_height/);
+  assert.equal(satExtrusion.paint?.['fill-extrusion-vertical-gradient'], true);
+  assert.ok(Number(satExtrusion.paint?.['fill-extrusion-opacity']) <= 0.25);
+
+  const satFootprints = sat.layers.find((l) => l.id === 'building') as {
+    paint?: Record<string, unknown>;
+  };
+  assert.equal(satFootprints.paint?.['fill-opacity'], 0);
+
+  const satMinorCasing = sat.layers.find((l) => l.id === 'road_minor_casing') as {
+    paint?: Record<string, unknown>;
+  };
+  assert.equal(satMinorCasing.paint?.['line-color'], 'rgba(15, 23, 42, 0.72)');
+  const satServiceCasing = sat.layers.find((l) => l.id === 'road_service_track_casing') as {
+    minzoom?: number;
+    paint?: Record<string, unknown>;
+  };
+  assert.ok((satServiceCasing.minzoom ?? 99) <= 13);
+  assert.equal(satServiceCasing.paint?.['line-color'], 'rgba(15, 23, 42, 0.68)');
+
+  const satPath = sat.layers.find((l) => l.id === 'road_path_pedestrian') as { minzoom?: number };
+  assert.ok((satPath.minzoom ?? 99) <= 13.2);
+
+  // City 3D hides extrusions by default and keeps softer translucent extrusions when enabled
+  const city = transformOpenFreeMapStyle(liberty, 'city3d').style;
+  const cityExtrusion = city.layers.find((l) => l.id === 'building-3d') as {
+    layout?: Record<string, unknown>;
+    paint?: Record<string, unknown>;
+  };
+  assert.equal(cityExtrusion.layout?.visibility, 'none');
+  assert.ok(Number(cityExtrusion.paint?.['fill-extrusion-opacity']) <= 0.6);
+
+  // Streets mode suppresses OpenFreeMap Bright's offset fake-2.5D building-top layer
+  const brightWithTop = createLibertyLikeStyle();
+  brightWithTop.layers.push({
+    id: 'building-top',
+    type: 'fill',
+    source: BASE_VECTOR_SOURCE_ID,
+    'source-layer': 'building',
+    paint: { 'fill-color': '#f2eae2', 'fill-opacity': 1, 'fill-translate': [-2, -2] },
+  });
+  const streets = transformOpenFreeMapStyle(brightWithTop, 'streets').style;
+  const buildingTop = streets.layers.find((l) => l.id === 'building-top') as {
+    layout?: Record<string, unknown>;
+    paint?: Record<string, unknown>;
+  };
+  assert.equal(buildingTop.layout?.visibility, 'none');
+  assert.equal(buildingTop.paint?.['fill-opacity'], 0);
+
+  // Night 3D lifts near-black roads & dim labels for legibility
+  const dark = createDarkLikeStyle();
+  dark.layers.push(
+    {
+      id: 'highway_major_inner',
+      type: 'line',
+      source: BASE_VECTOR_SOURCE_ID,
+      'source-layer': 'transportation',
+      paint: { 'line-color': 'hsl(0,0%,7%)' },
+    },
+    {
+      id: 'highway_motorway_inner',
+      type: 'line',
+      source: BASE_VECTOR_SOURCE_ID,
+      'source-layer': 'transportation',
+      paint: { 'line-color': '#000' },
+    }
+  );
+  const night = transformOpenFreeMapStyle(dark, 'night3d').style;
+  const nightMinor = night.layers.find((l) => l.id === 'highway_minor') as {
+    paint?: Record<string, unknown>;
+  };
+  const nightMajor = night.layers.find((l) => l.id === 'highway_major_inner') as {
+    paint?: Record<string, unknown>;
+  };
+  const nightMotorway = night.layers.find((l) => l.id === 'highway_motorway_inner') as {
+    paint?: Record<string, unknown>;
+  };
+  const nightRoadLabel = night.layers.find((l) => l.id === 'highway_name_other') as {
+    paint?: Record<string, unknown>;
+  };
+  const nightPlace = night.layers.find((l) => l.id === 'place_other') as {
+    paint?: Record<string, unknown>;
+  };
+  assert.equal(nightMinor.paint?.['line-color'], '#334155');
+  assert.equal(nightMajor.paint?.['line-color'], '#2b3b52');
+  assert.equal(nightMotorway.paint?.['line-color'], '#3b4f6b');
+  assert.equal(nightRoadLabel.paint?.['text-color'], '#cbd5e1');
+  assert.equal(nightPlace.paint?.['text-color'], '#e2e8f0');
+});
+

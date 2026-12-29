@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Terra Daily — Phone Usage, Health, Weather & Daily Planner</title>
+    <meta name="description" content="Phone app screen time, mobile data telemetry, BMI/WHR & calorie tracking, daily task alarms, weather advisories, and cloud sync." />
+    <meta name="theme-color" content="#284B38" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Terra Daily" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-512x512.png" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="preload" as="image" href="/assets/aistudio/terra_daily_new_logo_50c47092.png" />
+    <meta property="og:title" content="Terra Daily" />
+    <meta property="og:description" content="Phone app screen time, mobile data telemetry, BMI/WHR & calorie tracking, daily task alarms, weather advisories, and cloud sync." />
+    <meta property="og:image" content="/assets/aistudio/terra_daily_new_logo_50c47092.png" />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content="/assets/aistudio/terra_daily_new_logo_50c47092.png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;0,9..40,700;1,9..40,400&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Fredoka:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script>
+      (function () {
+        try {
+          var raw = localStorage.getItem('terra_daily_state_v3');
+          var theme = raw ? JSON.parse(raw)?.settings?.theme : null;
+          if (theme === 'dark') {
+            document.documentElement.classList.add('dark');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#07120C');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <style>#td-boot-splash{text-align:center;color:#0e2318;background:#faf8f3;flex-direction:column;justify-content:center;align-items:center;min-height:100dvh;padding:24px 16px;font-family:DM Sans,ui-sans-serif,system-ui,-apple-system,sans-serif;display:flex}html.dark #td-boot-splash{color:#f3efe3;background:#07120c}.td-boot-crest-wrap{justify-content:center;align-items:center;width:96px;height:96px;display:flex;position:relative}.td-boot-halo{background:radial-gradient(circle,#d4a43847 0%,#1d7a4624 52%,#0000 74%);border-radius:9999px;animation:2.6s ease-in-out infinite tdBootPulse;position:absolute;inset:-10px}.td-boot-crest{object-fit:contain;background:#fdfaf3;border-radius:22px;width:84px;height:84px;position:relative;box-shadow:0 12px 28px -8px #0b2e193d,0 0 0 1px #ba871f66}html.dark .td-boot-crest{box-shadow:0 16px 34px -8px #0000008c,0 0 0 1px #d4a43873}.td-boot-title{letter-spacing:-.01em;color:#0f4022;margin-top:20px;font-family:Fraunces,Fredoka,Georgia,serif;font-size:26px;font-weight:600;line-height:1.2}html.dark .td-boot-title{color:#f5eacf}.td-boot-msg{color:#0f4022d1;margin:6px 0 0;font-family:Fraunces,Georgia,serif;font-size:15px;font-style:italic;font-weight:500;line-height:1.45}html.dark .td-boot-msg{color:#ead39ce0}.td-boot-track{background:#14532d24;border-radius:9999px;width:176px;height:4px;margin-top:18px;position:relative;overflow:hidden}html.dark .td-boot-track{background:#d4a43829}.td-boot-bar{background:linear-gradient(90deg,#1d7a46 0%,#d4a438 100%);border-radius:9999px;width:44%;animation:1.45s ease-in-out infinite tdBootSlide;position:absolute;inset:0}@keyframes tdBootPulse{0%,to{opacity:.55;transform:scale(.95)}50%{opacity:.95;transform:scale(1.07)}}@keyframes tdBootSlide{0%{transform:translate(-110%)}to{transform:translate(250%)}}@media (prefers-reduced-motion:reduce){.td-boot-halo,.td-boot-bar{animation:none}.td-boot-bar{opacity:.8;width:50%;transform:translate(50%)}}</style>
+    <script type="module" crossorigin src="/assets/index-mxEVGJC9.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DSfrS60j.css">
+  <link rel="manifest" href="/manifest.webmanifest"></head>
+  <body class="bg-[#FAF8F3] text-slate-900 dark:bg-[#07120C] dark:text-slate-100 antialiased selection:bg-amber-500/25 selection:text-emerald-900 dark:selection:text-amber-200">
+    <div id="root">
+      <div id="td-boot-splash" role="status" aria-live="polite" aria-label="Loading Terra Daily">
+        <div class="td-boot-crest-wrap">
+          <div class="td-boot-halo" aria-hidden="true"></div>
+          <img
+            src="/assets/aistudio/terra_daily_new_logo_50c47092.png"
+            alt="Terra Daily"
+            class="td-boot-crest"
+            width="84"
+            height="84"
+          />
+        </div>
+        <div class="td-boot-title">Terra Daily</div>
+        <p class="td-boot-msg">Preparing your Terra Daily experience...</p>
+        <div class="td-boot-track" aria-hidden="true">
+          <div class="td-boot-bar"></div>
+        </div>
+      </div>
+    </div>
+  </body>
+</html>

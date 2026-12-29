@@ -17,6 +17,7 @@ import {
   handleFirestoreError,
   OperationType,
 } from '../lib/firebase';
+import { isOfflineOrTransientSyncError } from './firestoreRetryPolicy';
 import { formatDateKey } from '../lib/seedData';
 import {
   FriendProfile,
@@ -114,10 +115,22 @@ export async function ensureMyFriendRegistration(params: {
   const safeBio = (bio || '').trim().slice(0, 200);
   let friendCode = deriveDefaultFriendCode(uid);
 
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    throw new Error('Failed to get document because the client is offline.');
+  }
+
   const profileRef = doc(db, 'friendProfiles', uid);
   const profilePath = `friendProfiles/${uid}`;
+  let existingSnap;
   try {
-    const existingSnap = await getDoc(profileRef);
+    existingSnap = await getDoc(profileRef);
+  } catch (error) {
+    if (isOfflineOrTransientSyncError(error)) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.GET, profilePath);
+  }
+  try {
     if (!existingSnap.exists()) {
       await setDoc(profileRef, {
         uid,
@@ -149,6 +162,9 @@ export async function ensureMyFriendRegistration(params: {
       });
     }
   } catch (error) {
+    if (isOfflineOrTransientSyncError(error)) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, profilePath);
   }
 
@@ -156,8 +172,16 @@ export async function ensureMyFriendRegistration(params: {
   let activeCode = friendCode;
   const codeRef = doc(db, 'friendCodes', activeCode);
   const codePath = `friendCodes/${activeCode}`;
+  let codeSnap;
   try {
-    const codeSnap = await getDoc(codeRef);
+    codeSnap = await getDoc(codeRef);
+  } catch (error) {
+    if (isOfflineOrTransientSyncError(error)) {
+      throw error;
+    }
+    handleFirestoreError(error, OperationType.GET, codePath);
+  }
+  try {
     if (!codeSnap.exists()) {
       await setDoc(codeRef, {
         code: activeCode,
@@ -189,6 +213,9 @@ export async function ensureMyFriendRegistration(params: {
       }
     }
   } catch (error) {
+    if (isOfflineOrTransientSyncError(error)) {
+      throw error;
+    }
     handleFirestoreError(error, OperationType.WRITE, codePath);
   }
 

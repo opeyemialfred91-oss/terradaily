@@ -5,6 +5,7 @@ import {
   Bluetooth,
   Check,
   Droplets,
+  FileText,
   Footprints,
   Heart,
   MapPin,
@@ -14,6 +15,7 @@ import {
   RotateCcw,
   Scale,
   Smartphone,
+  Stethoscope,
   Upload,
   Utensils,
   X,
@@ -24,7 +26,6 @@ import { formatFluidVolumeDisplay } from '../lib/fluidVolumeUnits';
 import { formatDateShort, formatHourLabel } from '../lib/formatters';
 import { isNativeMobile } from '../lib/nativeBridge';
 import { formatSleepMinutes } from '../lib/sleepFormUtils';
-import { SAGE_PORTRAIT_IMAGE } from '../lib/toolImages';
 import { SageChatRequestOptions } from '../services/advisorService';
 import { CalorieLogSyncStatus, SleepLogSyncStatus } from '../services/cloudSync';
 import {
@@ -1688,14 +1689,17 @@ export function HealthSensorsView({
                 {(
                   [
                     {
-                      id: 'sage' as HealthToolSpace,
-                      title: 'Sage Chat',
+                      id: 'medical' as HealthToolSpace,
+                      title: 'Medical Records',
                       description:
-                        'Ask health questions, review symptoms, or revisit saved conversations',
-                      stat:
-                        advisorMessages.length > 0
-                          ? `${advisorMessages.length} msg${advisorMessages.length === 1 ? '' : 's'}`
-                          : `${savedSageSessions.length} saved`,
+                        'Optional kidney filtration (eGFR), glycemic, liver & doctor fluid limits for smarter fluid balance.',
+                      stat: hasMedicalRecordData(medicalRecord)
+                        ? medicalRecord.fluidRestrictionMl > 0
+                          ? `Cap ${(medicalRecord.fluidRestrictionMl / 1000).toFixed(1)} L`
+                          : deriveEffectiveEgfr(medicalRecord) > 0
+                          ? `eGFR ${deriveEffectiveEgfr(medicalRecord)}`
+                          : 'Saved'
+                        : 'Optional',
                     },
                     {
                       id: 'body' as HealthToolSpace,
@@ -1723,13 +1727,13 @@ export function HealthSensorsView({
                     className="group w-full min-h-[68px] py-3.5 px-1 flex items-center justify-between gap-4 text-left hover:bg-[#ECEAE0]/45 dark:hover:bg-[#132018]/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
                   >
                     <div className="flex items-center gap-3.5 min-w-0">
-                      {item.id === 'sage' ? (
-                        <img
-                          src={SAGE_PORTRAIT_IMAGE.src}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          className="w-9 h-9 rounded-full object-cover ring-1 ring-[#DEDCCF] dark:ring-[#2A3F32] shrink-0"
-                        />
+                      {item.id === 'medical' ? (
+                        <span className="relative w-9 h-9 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] flex items-center justify-center shrink-0">
+                          <FileText className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" />
+                          <span className="absolute -bottom-0.5 -right-0.5 w-4 h-4 rounded-full bg-[#F5F3EC] dark:bg-[#0E1812] ring-1 ring-[#ECEAE0] dark:ring-[#1E2C23] flex items-center justify-center">
+                            <Stethoscope className="w-2.5 h-2.5 text-[#284B38] dark:text-[#A8C2AA]" />
+                          </span>
+                        </span>
                       ) : item.id === 'body' ? (
                         <span className="w-9 h-9 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] flex items-center justify-center shrink-0">
                           <Scale className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" />

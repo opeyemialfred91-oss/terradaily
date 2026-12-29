@@ -7,8 +7,6 @@ import {
   Bike,
   Bus,
   Car,
-  ChevronDown,
-  ChevronUp,
   Compass,
   ExternalLink,
   Footprints,
@@ -618,7 +616,7 @@ export function WorldMapsView({
   );
   const [perspective, setPerspective] = useState<CameraPerspective>('street3d');
   const [terrainEnabled, setTerrainEnabled] = useState<boolean>(() => resolveTerrainConfig().enabled);
-  const [buildingsEnabled, setBuildingsEnabled] = useState<boolean>(true);
+  const [buildingsEnabled, setBuildingsEnabled] = useState<boolean>(false);
   const [isOrbiting, setIsOrbiting] = useState(false);
   const [autoFollowMe, setAutoFollowMe] = useState(true);
   const [showAllModeColors, setShowAllModeColors] = useState(true);
@@ -699,7 +697,6 @@ export function WorldMapsView({
   const [lamyLiveActive, setLamyLiveActive] = useState(false);
   const [liveNavUpdate, setLiveNavUpdate] = useState<LamyLiveUpdateResult | null>(null);
   const [liveUpdateLoading, setLiveUpdateLoading] = useState(false);
-  const [showUpcomingTurns, setShowUpcomingTurns] = useState(false);
   const [lamyAudioLoading, setLamyAudioLoading] = useState(false);
   const [lamySpeaking, setLamySpeaking] = useState(false);
   const [autoSpeakLamy, setAutoSpeakLamy] = useState(true);
@@ -1053,6 +1050,7 @@ export function WorldMapsView({
 
       if (vectorSourceName && existingExtrusions.length === 0 && shouldShowBuildings) {
         const isNight = activeSurface === 'night3d';
+        const isSatellite = activeSurface === 'satellite';
         try {
           map.addLayer(
             {
@@ -1061,21 +1059,39 @@ export function WorldMapsView({
               'source-layer': 'building',
               type: 'fill-extrusion',
               minzoom: 14,
+              filter: [
+                'all',
+                ['!', ['has', 'hide_3d']],
+                ['>', ['coalesce', ['get', 'render_height'], ['get', 'height'], 0], 0],
+              ],
               paint: {
-                'fill-extrusion-color': [
-                  'interpolate',
-                  ['linear'],
-                  ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
-                  0,
-                  isNight ? '#1e293b' : '#cbd5e1',
-                  60,
-                  isNight ? '#334155' : '#94a3b8',
-                  180,
-                  isNight ? '#0f766e' : '#64748b',
-                ],
-                'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
+                'fill-extrusion-vertical-gradient': true,
+                'fill-extrusion-color': isSatellite
+                  ? [
+                      'interpolate',
+                      ['linear'],
+                      ['coalesce', ['get', 'render_height'], ['get', 'height'], 0],
+                      0,
+                      '#94a3b8',
+                      40,
+                      '#cbd5e1',
+                      120,
+                      '#e2e8f0',
+                    ]
+                  : [
+                      'interpolate',
+                      ['linear'],
+                      ['coalesce', ['get', 'render_height'], ['get', 'height'], 0],
+                      0,
+                      isNight ? '#1e293b' : '#e7e5e4',
+                      50,
+                      isNight ? '#2b3d57' : '#d6d3d1',
+                      160,
+                      isNight ? '#1f4e5f' : '#cbd5e1',
+                    ],
+                'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 0],
                 'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-                'fill-extrusion-opacity': descriptor.buildingOpacity || (isNight ? 0.88 : 0.72),
+                'fill-extrusion-opacity': descriptor.buildingOpacity || (isNight ? 0.58 : 0.48),
               },
             },
             firstLabelOrRouteId
@@ -1086,13 +1102,14 @@ export function WorldMapsView({
       }
 
       for (const layer of (map.getStyle()?.layers ?? []).filter(
-        (l: maplibregl.LayerSpecification) => l.type === 'fill-extrusion'
+        (l: maplibregl.LayerSpecification) =>
+          l.type === 'fill-extrusion' || l.id === 'building-top'
       )) {
         try {
           map.setLayoutProperty(
             layer.id,
             'visibility',
-            shouldShowBuildings ? 'visible' : 'none'
+            layer.id === 'building-top' ? 'none' : shouldShowBuildings ? 'visible' : 'none'
           );
         } catch {
           // Ignore if layer visibility cannot be mutated
@@ -1102,13 +1119,29 @@ export function WorldMapsView({
     []
   );
 
-  // Helper to configure projection, sky, terrain, buildings, and custom route/pointer layers
+  // Helper to configure projection, light, sky, terrain, buildings, and custom route/pointer layers
   const configureMapStyleLayers = useCallback(
     (map: maplibregl.Map, activeSurface: MapSurfaceTheme, activePerspective: CameraPerspective) => {
       try {
         map.setProjection({ type: activePerspective === 'globe' ? 'globe' : 'mercator' });
       } catch {
         // Ignore if renderer doesn't switch projection
+      }
+
+      try {
+        map.setLight({
+          anchor: 'viewport',
+          color:
+            activeSurface === 'night3d'
+              ? '#93c5fd'
+              : activeSurface === 'satellite'
+              ? '#f8fafc'
+              : '#fffbeb',
+          intensity: activeSurface === 'night3d' ? 0.35 : 0.45,
+          position: [1.3, 210, 42],
+        });
+      } catch {
+        // Ignore if light spec unsupported
       }
 
       try {
@@ -1335,7 +1368,7 @@ export function WorldMapsView({
           style: initialComposed.style,
           center: [origin.lng, origin.lat],
           zoom: 15.6,
-          pitch: 58,
+          pitch: 42,
           bearing: liveHeadingDeg ?? -15,
           maxPitch: 75,
           attributionControl: false,
@@ -1683,7 +1716,7 @@ export function WorldMapsView({
         map.flyTo({
           center: [focusTarget.lng, focusTarget.lat],
           zoom: destination ? 14.3 : 16.0,
-          pitch: 58,
+          pitch: 42,
           bearing: liveHeadingDeg ?? -15,
           duration: 950,
           essential: true,
@@ -2104,7 +2137,6 @@ export function WorldMapsView({
       setLamyError(null);
       setLamyLiveActive(false);
       setLiveNavUpdate(null);
-      setShowUpcomingTurns(false);
       lamyBaselineSecRef.current = null;
       lamyFastestPolylineRef.current = [];
       lastLiveCheckRef.current = null;
@@ -2450,7 +2482,6 @@ export function WorldMapsView({
     setLamyQuestion('');
     setLamyError(null);
     setLamyVoiceError(null);
-    setShowUpcomingTurns(false);
     lamyBaselineSecRef.current = null;
     lamyFastestPolylineRef.current = [];
     lastLiveCheckRef.current = null;
@@ -2786,7 +2817,6 @@ export function WorldMapsView({
         setLamyResult(result);
         setLamyStageColors(true);
         setShowAllModeColors(true);
-        setShowUpcomingTurns(false);
         const pickedMode = routesByMode[result.recommendedMode]?.length
           ? result.recommendedMode
           : selectedMode;
@@ -3816,43 +3846,6 @@ export function WorldMapsView({
               </div>
             )}
 
-            {/* Collapsible Upcoming Turns (Never dumped upfront unless user taps) */}
-            {activeRouteOption && activeRouteOption.steps.length > 1 && (
-              <div className="space-y-2">
-                <button
-                  type="button"
-                  onClick={() => setShowUpcomingTurns((s) => !s)}
-                  className="min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:border-emerald-500/40 inline-flex items-center gap-1.5 transition-colors"
-                >
-                  {showUpcomingTurns ? (
-                    <ChevronUp className="w-3.5 h-3.5" />
-                  ) : (
-                    <ChevronDown className="w-3.5 h-3.5" />
-                  )}
-                  <span>
-                    {showUpcomingTurns
-                      ? 'Hide upcoming turns'
-                      : `Peek upcoming turns (${activeRouteOption.steps.length - 1} later)`}
-                  </span>
-                </button>
-
-                {showUpcomingTurns && (
-                  <ol className="grid grid-cols-1 md:grid-cols-2 gap-1.5 max-h-52 overflow-y-auto pr-1">
-                    {activeRouteOption.steps.slice(1).map((step, idx) => (
-                      <li
-                        key={idx}
-                        className="rounded-lg bg-slate-50 dark:bg-slate-900/75 border border-slate-200/80 dark:border-slate-800 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 flex items-start gap-2"
-                      >
-                        <span className="font-mono tabular-nums font-bold text-emerald-500 shrink-0">
-                          {idx + 2}.
-                        </span>
-                        <span>{step}</span>
-                      </li>
-                    ))}
-                  </ol>
-                )}
-              </div>
-            )}
           </div>
         )}
 

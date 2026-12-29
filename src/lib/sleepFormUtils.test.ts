@@ -346,7 +346,7 @@ test('All registered HealthToolSpace tools have direct entry points on the Healt
       `Health landing Daily Logging directory must include openSpace('${id}')`
     );
   }
-  for (const id of ['sage', 'body', 'sensors'] as const) {
+  for (const id of ['medical', 'body', 'sensors'] as const) {
     assert.ok(
       landingDirectory.includes(`id: '${id}' as HealthToolSpace`),
       `Health landing More Health Tools directory must include '${id}'`

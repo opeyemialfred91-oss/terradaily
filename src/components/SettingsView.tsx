@@ -55,7 +55,6 @@ import {
 
 export type SettingsToolSpace =
   | 'profile'
-  | 'affirmation'
   | 'goals'
   | 'security'
   | 'permissions';
@@ -466,19 +465,10 @@ export function SettingsView({
         tone: 'emerald',
       },
       {
-        id: 'affirmation',
-        title: 'Daily Affirmation',
-        description:
-          'Set today’s affirmation and manage home widget and lock-screen display access.',
-        artwork: 'settings_affirmation',
-        statText: dailyAffirmation.trim() ? 'Set today' : 'Not set',
-        tone: 'amber',
-      },
-      {
         id: 'goals',
-        title: 'Daily Goals & Theme',
+        title: 'Daily Goals, Affirmation & Theme',
         description:
-          'Adjust step, water, screen, and data targets, switch color mode, or sync cloud data.',
+          'Adjust step, water, screen, and data targets, set today’s affirmation, switch color mode, or sync cloud data.',
         artwork: 'settings_goals',
         statText: `${settings.dailyStepGoal.toLocaleString()} steps`,
         tone: 'sky',
@@ -710,7 +700,7 @@ export function SettingsView({
 
           {onToggleRopeScroll && (
             <section
-              aria-label="Cursor guide preference"
+              aria-label="Scroll guide preference"
               className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md px-4 py-3.5 sm:px-5 flex items-center justify-between gap-4"
             >
               <div className="flex items-center gap-3 min-w-0">
@@ -724,7 +714,7 @@ export function SettingsView({
                 </div>
                 <div className="min-w-0">
                   <div className="text-sm font-semibold text-slate-900 dark:text-slate-100">
-                    Allow cursor guide
+                    Show scroll guide
                   </div>
                 </div>
               </div>
@@ -732,7 +722,7 @@ export function SettingsView({
                 type="button"
                 role="switch"
                 aria-checked={ropeScrollEnabled}
-                aria-label="Allow cursor guide"
+                aria-label="Show scroll guide"
                 onClick={() => onToggleRopeScroll(!ropeScrollEnabled)}
                 className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                   ropeScrollEnabled
@@ -752,7 +742,7 @@ export function SettingsView({
 
           <ToolSpaceLauncherGrid
             heading="Settings & Account Spaces"
-            subheading="Choose a category below to edit your profile, daily affirmation, goals, security, or permissions."
+            subheading="Choose a category below to edit your profile, daily goals & affirmation, security, or permissions."
             items={toolSpaces}
             onSelect={(id) => setActiveSpace(id)}
           />
@@ -970,106 +960,13 @@ export function SettingsView({
             </form>
           )}
 
-          {activeSpaceMeta.id === 'affirmation' && (
-            <form onSubmit={(e) => void submitAllSettings(e)}>
-              {/* SECTION 2: DAILY WORDS OF AFFIRMATION & PERMISSIONS */}
-              <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6 space-y-4">
-          <div className="pb-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3">
-            <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-emerald-500" />
-              <span>2. Daily Words of Affirmation &amp; Display Access</span>
-            </h2>
-          </div>
-
-          <label className="block space-y-1.5">
-            <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-              Today&apos;s Words of Affirmation ({dailyAffirmation.length}/200)
-            </span>
-            <input
-              type="text"
-              maxLength={200}
-              value={dailyAffirmation}
-              onChange={(e) => setDailyAffirmation(e.target.value)}
-              placeholder="e.g. I move with energy, hydrate consistently, and protect my peace."
-              className="w-full min-h-[42px] px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
-          </label>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex items-center justify-between gap-3">
-              <div>
-                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                  Home Page Widget Display
-                </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  {settings.affirmationWidgetAllowed ? 'Permitted' : 'Access off'}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  void applyQuickSettingUpdate({
-                    affirmationWidgetAllowed: !settings.affirmationWidgetAllowed,
-                  })
-                }
-                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
-                  settings.affirmationWidgetAllowed
-                    ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                    : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                }`}
-              >
-                {settings.affirmationWidgetAllowed ? 'Enabled ✓' : 'Grant Access'}
-              </button>
-            </div>
-
-            <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex items-center justify-between gap-3">
-              <div>
-                <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                  Phone Lock-Screen Access
-                </div>
-                <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                  Notifications: {notificationPermission}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={onRequestLockScreenPermission}
-                className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
-                  settings.lockScreenAffirmationAllowed &&
-                  notificationPermission === 'granted'
-                    ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
-                    : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                }`}
-              >
-                {settings.lockScreenAffirmationAllowed &&
-                notificationPermission === 'granted'
-                  ? 'Allowed ✓'
-                  : 'Turn On'}
-              </button>
-            </div>
-          </div>
-
-          {notificationPermission === 'denied' && (
-            <GuidedSettingsHelp
-              topic="notifications"
-              compact
-              onActionClick={onRequestNotifications}
-              actionLabel="Retry Alerts"
-            />
-          )}
-
-          {saveFooter('Save Affirmation')}
-        </section>
-            </form>
-          )}
-
           {activeSpaceMeta.id === 'goals' && (
             <form onSubmit={(e) => void submitAllSettings(e)}>
-              {/* SECTION 3: DAILY WELLNESS GOALS, PREFERENCES, HISTORY & CLOUD SYNC */}
+              {/* SECTION 2: DAILY WELLNESS GOALS, AFFIRMATION, PREFERENCES & CLOUD SYNC */}
               <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-5 sm:p-6 space-y-5">
           <div className="pb-3 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-base font-semibold text-slate-900 dark:text-slate-50">
-              3. Daily Goals, Preferences &amp; Cloud Status
+              2. Daily Goals, Affirmation &amp; Theme
             </h2>
             <button
               type="button"
@@ -1173,6 +1070,91 @@ export function SettingsView({
             </div>
           </div>
 
+          {/* Daily Words of Affirmation & Display Access (placed after Daily Goals for easier access) */}
+          <div className="pt-4 border-t border-slate-100 dark:border-slate-800 space-y-4">
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-50 flex items-center gap-2">
+              <Sparkles className="w-4 h-4 text-emerald-500" />
+              <span>Daily Words of Affirmation &amp; Display Access</span>
+            </div>
+
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
+                Today&apos;s Words of Affirmation ({dailyAffirmation.length}/200)
+              </span>
+              <input
+                type="text"
+                maxLength={200}
+                value={dailyAffirmation}
+                onChange={(e) => setDailyAffirmation(e.target.value)}
+                placeholder="e.g. I move with energy, hydrate consistently, and protect my peace."
+                className="w-full min-h-[42px] px-3 py-2 text-sm rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </label>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Home Page Widget Display
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    {settings.affirmationWidgetAllowed ? 'Permitted' : 'Access off'}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    void applyQuickSettingUpdate({
+                      affirmationWidgetAllowed: !settings.affirmationWidgetAllowed,
+                    })
+                  }
+                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                    settings.affirmationWidgetAllowed
+                      ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                      : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  {settings.affirmationWidgetAllowed ? 'Enabled ✓' : 'Grant Access'}
+                </button>
+              </div>
+
+              <div className="p-3.5 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    Phone Lock-Screen Access
+                  </div>
+                  <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Notifications: {notificationPermission}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onRequestLockScreenPermission}
+                  className={`min-h-[34px] px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                    settings.lockScreenAffirmationAllowed &&
+                    notificationPermission === 'granted'
+                      ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                      : 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                  }`}
+                >
+                  {settings.lockScreenAffirmationAllowed &&
+                  notificationPermission === 'granted'
+                    ? 'Allowed ✓'
+                    : 'Turn On'}
+                </button>
+              </div>
+            </div>
+
+            {notificationPermission === 'denied' && (
+              <GuidedSettingsHelp
+                topic="notifications"
+                compact
+                onActionClick={onRequestNotifications}
+                actionLabel="Retry Alerts"
+              />
+            )}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
             <div className="flex items-center justify-between gap-3 p-3 rounded-lg border border-slate-200 dark:border-slate-800">
               <div>
@@ -1252,7 +1234,7 @@ export function SettingsView({
                   </div>
                   <div className="min-w-0">
                     <div className="text-xs font-semibold text-slate-900 dark:text-slate-100">
-                      Allow cursor guide
+                      Show scroll guide
                     </div>
                   </div>
                 </div>
@@ -1260,7 +1242,7 @@ export function SettingsView({
                   type="button"
                   role="switch"
                   aria-checked={ropeScrollEnabled}
-                  aria-label="Allow cursor guide"
+                  aria-label="Show scroll guide"
                   onClick={() => onToggleRopeScroll(!ropeScrollEnabled)}
                   className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 ${
                     ropeScrollEnabled

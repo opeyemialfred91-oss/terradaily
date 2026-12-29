@@ -12,10 +12,16 @@
 #   public *;
 #}
 
--keepattributes SourceFile,LineNumberTable
+-keepattributes SourceFile,LineNumberTable,RuntimeVisibleAnnotations
 -keep class com.getcapacitor.** { *; }
+-keep @com.getcapacitor.annotation.CapacitorPlugin class * { *; }
+-keep class app.terradaily.mobile.DeviceTelemetryPlugin { *; }
+-keep class app.capgo.plugin.health.** { *; }
 -keepclassmembers class * {
     @com.getcapacitor.PluginMethod public *;
+}
+-keepclassmembers class * {
+    @com.getcapacitor.annotation.PermissionCallback <methods>;
 }
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;

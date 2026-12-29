@@ -1,0 +1,870 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Terra Daily User Guide</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #f6f5ef;
+        --card: #faf9f5;
+        --stone: #eceae0;
+        --border: #dedccf;
+        --forest: #284b38;
+        --forest-deep: #1f3c2c;
+        --sage: #78977b;
+        --sage-soft: #dfeadf;
+        --sage-pale: #f0f4f0;
+        --ochre: #9a7b3b;
+        --ochre-pale: #f9f6ee;
+        --ink: #343b35;
+        --ink-muted: #525f54;
+        --warn: #8f3f3f;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        line-height: 1.6;
+        font-size: 14.5px;
+      }
+
+      .page-wrap {
+        max-width: 900px;
+        margin: 0 auto;
+        padding: 36px 28px 64px;
+      }
+
+      h1,
+      h2,
+      h3 {
+        font-family: "Fraunces", Georgia, serif;
+        color: var(--forest-deep);
+        letter-spacing: -0.02em;
+        margin: 0;
+      }
+
+      code,
+      .mono {
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+        font-size: 0.88em;
+      }
+
+      .cover {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-top: 6px solid var(--forest);
+        border-radius: 18px;
+        padding: 56px 40px 44px;
+        text-align: center;
+        margin-bottom: 32px;
+      }
+
+      .cover img {
+        width: 170px;
+        height: 170px;
+        object-fit: contain;
+        border-radius: 16px;
+        margin-bottom: 24px;
+      }
+
+      .eyebrow {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 11px;
+        letter-spacing: 0.14em;
+        text-transform: uppercase;
+        color: var(--ochre);
+        font-weight: 500;
+        margin-bottom: 10px;
+      }
+
+      .cover h1 {
+        font-size: 40px;
+        line-height: 1.12;
+        margin-bottom: 12px;
+      }
+
+      .cover .subtitle {
+        max-width: 580px;
+        margin: 0 auto 28px;
+        font-size: 16px;
+        color: var(--ink-muted);
+      }
+
+      .cover-meta {
+        display: flex;
+        justify-content: center;
+        gap: 20px;
+        flex-wrap: wrap;
+        border-top: 1px solid var(--border);
+        padding-top: 18px;
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+
+      .toc,
+      .chapter {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 28px 30px;
+        margin-bottom: 24px;
+        break-inside: avoid-page;
+      }
+
+      .chapter-head {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+        padding-bottom: 12px;
+        border-bottom: 1px solid var(--border);
+        margin-bottom: 18px;
+      }
+
+      .chapter-num {
+        font-family: "JetBrains Mono", monospace;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--ochre);
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        white-space: nowrap;
+      }
+
+      .chapter h2 {
+        font-size: 24px;
+        line-height: 1.25;
+      }
+
+      .chapter h3 {
+        font-size: 17px;
+        margin: 20px 0 8px;
+        color: var(--forest);
+      }
+
+      .toc ol {
+        list-style: none;
+        padding: 0;
+        margin: 12px 0 0;
+        columns: 2;
+        column-gap: 28px;
+      }
+
+      .toc li {
+        padding: 5px 0;
+        border-bottom: 1px dotted var(--border);
+        font-size: 13.5px;
+      }
+
+      .toc a {
+        color: var(--forest);
+        text-decoration: none;
+        font-weight: 500;
+      }
+
+      .toc a:hover {
+        text-decoration: underline;
+      }
+
+      p {
+        margin: 0 0 12px;
+      }
+
+      ol.steps,
+      ul.clean {
+        margin: 8px 0 14px;
+        padding-left: 22px;
+      }
+
+      ol.steps li,
+      ul.clean li {
+        margin-bottom: 6px;
+      }
+
+      .callout {
+        background: var(--sage-pale);
+        border: 1px solid #c1d5c2;
+        border-left: 4px solid var(--forest);
+        border-radius: 10px;
+        padding: 12px 16px;
+        margin: 14px 0;
+        font-size: 13.5px;
+      }
+
+      .callout.warm {
+        background: var(--ochre-pale);
+        border-color: #e2d2af;
+        border-left-color: var(--ochre);
+      }
+
+      .grid-2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+        margin: 14px 0;
+      }
+
+      .card {
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 14px 16px;
+      }
+
+      .card h4 {
+        margin: 0 0 6px;
+        font-size: 14px;
+        color: var(--forest-deep);
+      }
+
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 14px 0;
+        font-size: 13px;
+      }
+
+      th,
+      td {
+        text-align: left;
+        padding: 9px 10px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+      }
+
+      th {
+        background: var(--stone);
+        color: var(--forest-deep);
+        font-weight: 600;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+      }
+
+      .badge {
+        display: inline-block;
+        padding: 2px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .badge.ready {
+        background: var(--sage-soft);
+        color: var(--forest-deep);
+      }
+
+      .badge.limited {
+        background: var(--ochre-pale);
+        color: #634c20;
+      }
+
+      .badge.upcoming {
+        background: var(--stone);
+        color: var(--ink-muted);
+      }
+
+      figure {
+        margin: 16px 0;
+        padding: 10px;
+        background: var(--bg);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        text-align: center;
+      }
+
+      figure img {
+        max-width: 100%;
+        height: auto;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+      }
+
+      figure.narrow img {
+        max-height: 290px;
+        width: auto;
+      }
+
+      figcaption {
+        margin-top: 8px;
+        font-size: 12px;
+        color: var(--ink-muted);
+      }
+
+      .faq-q {
+        font-weight: 700;
+        color: var(--forest-deep);
+        margin: 14px 0 4px;
+      }
+
+      .closing {
+        background: var(--forest-deep);
+        color: #f6f5ef;
+        border-radius: 18px;
+        padding: 36px 32px;
+        text-align: center;
+      }
+
+      .closing h2 {
+        color: #f6f5ef;
+        margin-bottom: 10px;
+        font-size: 28px;
+      }
+
+      .closing p {
+        color: #dfeadf;
+        max-width: 560px;
+        margin: 0 auto 14px;
+      }
+
+      @media (max-width: 720px) {
+        .toc ol {
+          columns: 1;
+        }
+        .grid-2 {
+          grid-template-columns: 1fr;
+        }
+        .cover h1 {
+          font-size: 32px;
+        }
+      }
+
+      @media print {
+        body {
+          background: #ffffff;
+        }
+        .page-wrap {
+          max-width: none;
+          padding: 0;
+        }
+        .cover,
+        .toc,
+        .chapter,
+        .closing {
+          break-inside: avoid;
+          border-radius: 8px;
+          margin-bottom: 16px;
+        }
+        .cover {
+          page-break-after: always;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page-wrap">
+      <!-- COVER -->
+      <header class="cover">
+        <img src="images/terra-daily-logo.png" alt="Terra Daily official emblem" />
+        <div class="eyebrow">Official User Manual &middot; Edition 1.1</div>
+        <h1>Terra Daily User Guide</h1>
+        <p class="subtitle">
+          A calm, everyday manual for tracking steps, hydration, meals, sleep,
+          plans, weather, live routes, and wellness insights—written for real
+          people, with zero technical jargon.
+        </p>
+        <div class="cover-meta">
+          <span><strong>App ID:</strong> <span class="mono">app.terradaily.mobile</span></span>
+          <span><strong>Platforms:</strong> Web / PWA &middot; iPhone &middot; Android</span>
+          <span><strong>Updated:</strong> December 29, 2026</span>
+        </div>
+      </header>
+
+      <!-- TABLE OF CONTENTS -->
+      <nav class="toc" aria-label="Contents">
+        <div class="eyebrow">Table of Contents</div>
+        <h2 style="font-size:24px;">Inside This Guide</h2>
+        <ol>
+          <li><a href="#ch1">1. Welcome to Terra Daily</a></li>
+          <li><a href="#ch2">2. Getting Started: Onboarding &amp; Sign-In</a></li>
+          <li><a href="#ch3">3. Your Home Dashboard</a></li>
+          <li><a href="#ch4">4. Activity, Steps, Body &amp; Sleep</a></li>
+          <li><a href="#ch5">5. Hydration &amp; Meals</a></li>
+          <li><a href="#ch6">6. Sage AI Wellness Companion</a></li>
+          <li><a href="#ch7">7. 3D Maps &amp; Lamy Route Guidance</a></li>
+          <li><a href="#ch8">8. Plans, Weather, Friends &amp; 24h Apps</a></li>
+          <li><a href="#ch9">9. iPhone vs. Android vs. Web Guide</a></li>
+          <li><a href="#ch10">10. History, Weekly Reports &amp; Exports</a></li>
+          <li><a href="#ch11">11. Settings, Privacy &amp; Cloud Sync</a></li>
+          <li><a href="#ch12">12. Ready Today vs. Limited or Upcoming</a></li>
+          <li><a href="#ch13">13. Troubleshooting Common Issues</a></li>
+          <li><a href="#ch14">14. Frequently Asked Questions</a></li>
+        </ol>
+      </nav>
+
+      <!-- CHAPTER 1 -->
+      <section class="chapter" id="ch1">
+        <div class="chapter-head">
+          <span class="chapter-num">Chapter 1</span>
+          <h2>Welcome to Terra Daily</h2>
+        </div>
+        <p>
+          Terra Daily is your everyday wellness and lifestyle companion. Instead
+          of making you juggle five separate apps, it brings movement, meals,
+          water, sleep, medical reference profiles, daily planning, local weather,
+          friend accountability, screen balance, and 3D map navigation into one
+          calm, warm space.
+        </p>
+        <h3>How Your Measurements Work Together</h3>
+        <p>
+          Health rarely changes from a single number alone. Your steps, walking
+          speed, heart rate, BMI and waist-to-hip ratio, calories taken versus
+          burnt, raw versus net hydration, overnight sleep, local weather, and
+          24-hour screen time each capture one part of your daily energy load.
+          Bringing them together lets Sage spot patterns—such as low hydration
+          on hot days or light meals after short sleep—and offer clear next
+          steps.
+        </p>
+        <h3>How to Move Around the App</h3>
+        <ul class="clean">
+          <li><strong>Top Navigation Bar:</strong> Quick tabs for <strong>Home</strong>, <strong>Sage</strong>, <strong>Health</strong>, <strong>Maps</strong>, <strong>Apps</strong>, <strong>Plans</strong>, <strong>Weather</strong>, <strong>Friends</strong>, and <strong>Cloud+</strong>.</li>
+          <li><strong>Full Menu Drawer:</strong> Tap the menu icon at the top-left corner to reach every section, including <strong>Weekly Report</strong>, <strong>Permissions &amp; Sync</strong>, <strong>Settings</strong>, and the built-in <strong>App Guide</strong>.</li>
+          <li><strong>Week Calendar Strip:</strong> A clean Sunday–Sunday strip sits at the top. Tap arrows to move week by week, or tap the calendar icon to jump to any past or future date.</li>
+        </ul>
+      </section>
+
+      <!-- CHAPTER 2 -->
+      <section class="chapter" id="ch2">
+        <div class="chapter-head">
+          <span class="chapter-num">Chapter 2</span>
+          <h2>Getting Started: Onboarding &amp; Sign-In</h2>
+        </div>
+        <h3>Five-Step First-Time Setup</h3>
+        <ol class="steps">
+          <li><strong>Plant Your Daily Goals:</strong> Pick the areas you care about most (calories, medical checkups, maps &amp; road guidance, weather, daily steps, or screen balance).</li>
+          <li><strong>Set Your Calorie Focus:</strong> Choose whether you want to <em>Maintain Balance</em>, <em>Reduce Net Surplus</em>, or <em>Increase Net Surplus</em>.</li>
+          <li><strong>Personalize Your Roots:</strong> Enter your nickname, birthday, sex, optional profile photo, and optional body measurements (height, weight, waist, hips) in metric or imperial units.</li>
+          <li><strong>Connect Nature &amp; GPS:</strong> Grant optional permissions for background steps, location/weather, notifications, and (on Android) Usage Access. You can change any of these later.</li>
+          <li><strong>Ready to Flourish:</strong> Finish setup to open your Home dashboard.</li>
+        </ol>
+        <h3>Creating an Account or Signing In</h3>
+        <ol class="steps">
+          <li>Open the sign-in window or go to <strong>Cloud Sync &amp; Account</strong> (<strong>Cloud+</strong> tab &rarr; <strong>Cloud Sync</strong>).</li>
+          <li><strong>New account:</strong> Register with your <strong>email address and password</strong> first to start onboarding.</li>
+          <li><strong>Existing account:</strong> Choose <strong>Sign In with Google</strong>, <strong>Sign In with Apple ID</strong>, or your email and password once your account has been created and verified.</li>
+          <li><strong>Verify email:</strong> Terra Daily sends a verification link from <span class="mono">firebaseapp.com</span>. Open your Inbox, Spam, or Promotions folder, tap the link, then return to <strong>Cloud Sync</strong> and tap <strong>I Verified &middot; Sync Now</strong> (or <strong>Sync Now</strong>).</li>
+          <li>If you forget your password, tap the password reset option on the sign-in card to receive a reset email.</li>
+        </ol>
+        <div class="callout">
+          <strong>Using without an account:</strong> Your data still saves locally on your current device if you skip sign-in or wait to verify your email.
+        </div>
+      </section>
+
+      <!-- CHAPTER 3 -->
+      <section class="chapter" id="ch3">
+        <div class="chapter-head">
+          <span class="chapter-num">Chapter 3</span>
+          <h2>Your Home Dashboard</h2>
+        </div>
+        <p>
+          Every visit starts on <strong>Home</strong>—a clean overview of your
+          day without visual clutter.
+        </p>
+        <figure>
+          <img src="images/screen-home-greeting.png" alt="Terra Daily Home greeting with quick Log Water and Log Meal buttons" />
+          <figcaption>Actual Terra Daily Home greeting showing the local date, weather summary, and one-tap Log Water and Log Meal buttons.</figcaption>
+        </figure>
+        <ol class="steps">
+          <li>Check the top bar for today&rsquo;s date, your current city temperature, and your personal time-of-day greeting.</li>
+          <li>Use <strong>Log Water</strong> or <strong>Log Meal</strong> (with the + icon) to record drinks and meals in seconds without leaving Home.</li>
+          <li>Read any caring check-in banner at the top and tap <strong>Let Sage Advise Me</strong> whenever you want tailored feedback.</li>
+          <li>Review your glance cards for hydration, meals/calories, and daily progress, or scroll down to jump straight into any tool group (<em>Daily wellness</em>, <em>Explore &amp; balance</em>, and <em>Account &amp; guide</em>).</li>
+        </ol>
+        <figure>
+          <img src="images/screen-checkin-banner.png" alt="Caring check-in banner with Let Sage Advise Me button" />
+          <figcaption>Actual Terra Daily caring check-in alert highlighting energy balance and offering a direct button to chat with Sage.</figcaption>
+        </figure>
+      </section>
+
+      <!-- CHAPTER 4 -->
+      <section class="chapter" id="ch4">
+        <div class="chapter-head">
+          <span class="chapter-num">Chapter 4</span>
+          <h2>Activity, Steps, Body &amp; Sleep</h2>
+        </div>
+        <p>
+          Open the <strong>Health</strong> tab to see your key cards first
+          (<strong>Calories</strong>, <strong>Hydration</strong>, and
+          <strong>Sleep</strong>) and scroll to <strong>More Health Tools</strong>
+          for <strong>Body Measurements</strong>, <strong>Medical Records</strong>
+          (with the stethoscope-and-document icon), and
+          <strong>Steps &amp; Sensors</strong>.
+        </p>
+        <h3>Counting Steps Accurately</h3>
+        <ol class="steps">
+          <li>Open <strong>Health &rarr; Steps &amp; Sensors</strong>.</li>
+          <li><strong>On the installed iPhone or Android app:</strong> Grant Motion / Physical Activity permission once. Your phone&rsquo;s built-in hardware pedometer chip then counts steps 24/7—even when Terra Daily is closed—and refreshes automatically when you return.</li>
+          <li><strong>In a web browser (Chrome or Safari):</strong> Start live motion tracking while keeping the screen awake in your pocket. Terra Daily uses <em>adaptive 3-beat gait detection</em> (85–160 steps/min) so shaking or picking up your phone is filtered out. Gentle walks run around 3.0–4.2 km/h; brisk aerobic walks run around 4.8–6.4 km/h.</li>
+          <li><strong>Optional Apple Health Import:</strong> Tap <strong>Import Apple Health (.xml/.csv)</strong> to load past steps, energy, heart rate, or body records exported from iPhone Health (<em>Profile &rarr; Export All Health Data</em>).</li>
+        </ol>
+        <h3>Body Measurements, Sleep &amp; Medical Records</h3>
+        <ul class="clean">
+          <li><strong>Body Measurements:</strong> Log weight, height, waist, and hips to automatically track BMI, waist-to-hip ratio (WHR), and 12-month history.</li>
+          <li><strong>Sleep:</strong> Log overnight sleep and daytime naps separately. Naps are displayed alongside your day without distorting your overnight sleep average.</li>
+          <li><strong>Medical Records:</strong> Optionally record kidney stage/filtration (eGFR), liver status, glycemic/blood-sugar status, and any doctor-prescribed daily fluid limit so Terra Daily can calibrate smarter fluid balance. (This section stores structured health status values rather than uploaded PDFs or document files.)</li>
+        </ul>
+      </section>
+
+      <!-- CHAPTER 5 -->
+      <section class="chapter" id="ch5">
+        <div class="chapter-head">
+          <span class="chapter-num">Chapter 5</span>
+          <h2>Hydration &amp; Meals</h2>
+        </div>
+        <h3>Logging Water &amp; Drinks</h3>
+        <figure>
+          <img src="images/screen-hydration.png" alt="Terra Daily Hydration Tracker vessel with quick-add water buttons" />
+          <figcaption>Hydration Tracker captured from an earlier build (Dec 26, 2026) showing +250 ml / +500 ml labels. The current app displays +25 cl / +50 cl (and +75 cl in the Hydration card).</figcaption>
+        </figure>
+        <ol class="steps">
+          <li>Tap <strong>Log Water</strong> on Home or open <strong>Health &rarr; Hydration</strong>.</li>
+          <li>Use <strong>+25 cl</strong> or <strong>+50 cl</strong> (equal to 250 ml / 500 ml; <strong>+75 cl</strong> is also available inside the Hydration card) for quick plain-water entries, or tap <strong>More drinks</strong> to log coffee, tea, juice, milk, electrolyte drinks, soda, or other beverages.</li>
+          <li>Choose your preferred volume unit (such as ml, cl, or L), adjust the time if needed, and optionally add a note.</li>
+          <li>Terra Daily tracks both <strong>raw volume</strong> and <strong>net hydration</strong>, adjusting for sugary, caffeinated, or alcoholic drinks—and scales your daily target band with live weather and activity.</li>
+        </ol>
+        <h3>Logging &amp; Editing Meals</h3>
+        <figure>
+          <img src="images/screen-meals.png" alt="Terra Daily logged meal entries showing Synced badge, Edit, and delete controls" />
+          <figcaption>Actual meal log list with portion sizes, calorie estimates, Synced badge, Edit button, and Saved Logs access (captured Dec 27, 2026).</figcaption>
+        </figure>
+        <ol class="steps">
+          <li>Tap <strong>Log Meal</strong> on Home or open <strong>Health &rarr; Calories</strong>.</li>
+          <li>Enter what you ate and your portion size (for example, &ldquo;Jollof rice and chicken, 4 serving spoons&rdquo;).</li>
+          <li>Tap <strong>Edit</strong> next to any entry to adjust calories or portions, tap the trash icon to remove an entry, or tap <strong>Saved Logs</strong> to review earlier days.</li>
+          <li>When online, you can also attach a meal photo inside Sage chat for quick calorie and portion guidance.</li>
+        </ol>
+      </section>
+
+      <!-- CHAPTER 6 -->
+      <section class="chapter" id="ch6">
+        <div class="chapter-head">
+          <span class="chapter-num">Chapter 6</span>
+          <h2>Sage AI Wellness Companion</h2>
+        </div>
+        <p>
+          <strong>Sage</strong> connects the dots across your steps, sleep,
+          hydration, meals, weather, and screen habits—turning raw numbers into
+          friendly, plain-English next steps.
+        </p>
+        <figure>
+          <img src="images/screen-sage-briefing.png" alt="Actual Sage daily briefing showing Rest, Energy, Do More, and Do Less cards" />
+          <figcaption>Actual Sage daily briefing summarizing sleep and energy patterns with practical Do More and Do Less recommendations.</figcaption>
+        </figure>
+        <ol class="steps">
+          <li>Open the <strong>Sage</strong> tab (or tap <strong>Let Sage Advise Me</strong> from a check-in banner).</li>
+          <li>Pick a focus pill if you want specific help: <strong>Ask Anything</strong>, <strong>App Help</strong>, <strong>World &amp; Ideas</strong>, <strong>Plans &amp; Goals</strong>, or <strong>Health &amp; Body</strong>.</li>
+          <li>Type a question, tap the microphone to record a voice note, listen to replies read aloud, or attach a meal or scale photo.</li>
+          <li>Tap any suggested action button inside Sage&rsquo;s reply to log water, meals, or alarms right away.</li>
+          <li>When you finish, tap <strong>Save &amp; Close</strong>—or let Terra Daily&rsquo;s automatic <strong>15-minute idle auto-save</strong> archive the chat cleanly into <strong>Saved Chats</strong>.</li>
+        </ol>
+      </section>
+
+      <!-- CHAPTER 7 -->
+      <section class="chapter" id="ch7">
+        <div class="chapter-head">
+          <span class="chapter-num">Chapter 7</span>
+          <h2>3D Maps &amp; Lamy Route Guidance</h2>
+        </div>
+        <div class="grid-2" style="align-items:center;">
+          <div>
+            <p>
+              <strong>Lamy</strong> is Terra Daily&rsquo;s dedicated navigation
+              specialist. She handles maps, geography, roads, and live
+              directions while Sage stays focused on health and daily life.
+            </p>
+            <ol class="steps">
+              <li>Open the <strong>Maps</strong> tab to view your live GPS <strong>YOU</strong> pointer and direction cone.</li>
+              <li>Choose a map view (<strong>Street 3D</strong>, <strong>Globe</strong>, or <strong>2D</strong>) and surface style (3D City, Night 3D, Streets, or Satellite).</li>
+              <li>Use the <strong>Terrain</strong> and <strong>Buildings</strong> buttons to toggle 3D hills or real-height buildings (buildings start hidden by default so streets stay clean and uncluttered).</li>
+              <li>Pick a destination to compare color-coded routes: <strong>Walk</strong> (emerald), <strong>Bike</strong> (cyan), <strong>Transit</strong> (amber), and <strong>Drive</strong> (sky blue). Follow the clean live next-turn banner at the top.</li>
+              <li>Tap <strong>Nearest Transit</strong>, <strong>Nearest Hospital</strong>, <strong>Nearest Police</strong>, or <strong>Safe Public Spot</strong> anytime you need quick local help.</li>
+            </ol>
+          </div>
+          <figure class="narrow" style="margin:0;">
+            <img src="images/lamy-guide.png" alt="Lamy navigation specialist character artwork" />
+            <figcaption>Lamy, Terra Daily&rsquo;s route and geography guide.</figcaption>
+          </figure>
+        </div>
+        <figure>
+          <img src="images/screen-lamy-bar.png" alt="Lamy route question bar inside 3D Maps" />
+          <figcaption>Ask Lamy about roads, landmarks, or travel distances directly inside the Maps tab. Attribution credits OpenStreetMap, OpenFreeMap, and AWS Terrain Tiles.</figcaption>
+        </figure>
+        <div class="callout warm">
+          <strong>Good to know about Satellite view:</strong> Free cloudless satellite imagery (EOX Sentinel-2) is sharpest up to zoom level 14. Street outlines stay crisp at closer zoom without floating vector box borders over roofs.
+        </div>
+      </section>
+
+      <!-- CHAPTER 8 -->
+      <section class="chapter" id="ch8">
+        <div class="chapter-head">
+          <span class="chapter-num">Chapter 8</span>
+          <h2>Plans, Weather, Friends &amp; 24h Apps</h2>
+        </div>
+        <ul class="clean">
+          <li><strong>Plans &amp; Goals:</strong> Organized into <strong>Tasks &amp; Alarms</strong> (with 5-minute countdown alerts on Home), <strong>Monthly &amp; Yearly Goals</strong> (with weekly reminders), and <strong>Mindset &rarr; Words of Affirmation</strong>. (Weather &amp; City and Screen Rest Guard are no longer listed in this directory—weather lives cleanly in its own tab.)</li>
+          <li><strong>Weather &amp; Gear:</strong> Open the <strong>Weather</strong> tab for live Open-Meteo forecasts, rain/heat/UV advisories, city search, GPS refresh, and outdoor gear suggestions.</li>
+          <li><strong>Friends:</strong> Search for friends, send or accept requests, cheer daily progress, create shared goals, and send friendly nudges.</li>
+          <li><strong>24h Apps:</strong> Track daily screen time, app launches, and mobile/Wi-Fi data totals. On native Android with Usage Access enabled, stats sync automatically; on Web or iPhone, use manual session logging or file import.</li>
+        </ul>
+      </section>
+
+      <!-- CHAPTER 9 -->
+      <section class="chapter" id="ch9">
+        <div class="chapter-head">
+          <span class="chapter-num">Chapter 9</span>
+          <h2>iPhone vs. Android vs. Web Comparison</h2>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Feature</th>
+              <th>Web / Home Screen PWA</th>
+              <th>iPhone Native App</th>
+              <th>Android Native App</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Step Counting</strong></td>
+              <td>Foreground only while app is open (Safari may ask to tap to resume).</td>
+              <td>24/7 background via Apple <span class="mono">CMPedometer</span> &amp; HealthKit.</td>
+              <td>24/7 background via hardware step sensor &amp; Health Connect.</td>
+            </tr>
+            <tr>
+              <td><strong>Health Store Sync</strong></td>
+              <td>Manual Apple Health <span class="mono">.xml/.csv</span> import only.</td>
+              <td>Direct Apple HealthKit read sync + XML/CSV import.</td>
+              <td>Direct Health Connect read sync (Android 8.0 / API 26+).</td>
+            </tr>
+            <tr>
+              <td><strong>24h Screen Time &amp; Data</strong></td>
+              <td>Manual log or CSV/JSON import (browsers isolate other apps).</td>
+              <td>Manual log or import (iOS sandboxes other apps&rsquo; data).</td>
+              <td>Automatic system sync after enabling <em>Usage Access</em>.</td>
+            </tr>
+            <tr>
+              <td><strong>GPS &amp; Weather</strong></td>
+              <td>Works with browser location permission.</td>
+              <td>CoreLocation GPS &amp; local weather.</td>
+              <td>Android Fine Location GPS &amp; local weather.</td>
+            </tr>
+            <tr>
+              <td><strong>Alarms &amp; Notifications</strong></td>
+              <td>In-app chimes &amp; browser alerts (where supported).</td>
+              <td>Native local notifications &amp; scheduled alarms.</td>
+              <td>Native notifications &amp; exact alarm scheduling.</td>
+            </tr>
+            <tr>
+              <td><strong>Offline Policy Screen</strong></td>
+              <td>Web Privacy Policy page (<span class="mono">privacypolicy.html</span>).</td>
+              <td>System HealthKit permission prompts &amp; privacy text.</td>
+              <td>Offline-ready <span class="mono">privacypolicy.html</span> inside Health Connect.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- CHAPTER 10 -->
+      <section class="chapter" id="ch10">
+        <div class="chapter-head">
+          <span class="chapter-num">Chapter 10</span>
+          <h2>History, Weekly Reports &amp; Exports</h2>
+        </div>
+        <ol class="steps">
+          <li><strong>Browse Past Days:</strong> Use the top Sunday–Sunday week strip or tap the calendar icon to open any past date and inspect meals, drinks, steps, and notes.</li>
+          <li><strong>Open Weekly Report:</strong> Open the left menu drawer and select <strong>Weekly Report</strong> to review 7-day steps, energy balance, macro breakdowns (protein, carbs, fat, fiber, sugar), and screen-time trends.</li>
+          <li><strong>Export Your Data:</strong> Inside <strong>Weekly Report</strong>, tap <strong>Export CSV</strong> or <strong>Export JSON</strong> to download a copy of your records. You can also export a summary from <strong>Cloud+ &rarr; Gear, Teams &amp; Support</strong> via <strong>Export Wellness Summary</strong>.</li>
+        </ol>
+      </section>
+
+      <!-- CHAPTER 11 -->
+      <section class="chapter" id="ch11">
+        <div class="chapter-head">
+          <span class="chapter-num">Chapter 11</span>
+          <h2>Settings, Privacy &amp; Cloud Sync</h2>
+        </div>
+        <h3>Settings Sections</h3>
+        <ul class="clean">
+          <li><strong>Name, Bio &amp; Profile:</strong> Update your display name, nickname, photo, birthday, and bio.</li>
+          <li><strong>Daily Goals, Affirmation &amp; Theme:</strong> Daily goals appear first for quick access, followed by your Daily Words of Affirmation and Display Access settings, light/dark theme, accent color, and the <strong>Show scroll guide</strong> toggle.</li>
+          <li><strong>Security &amp; Accounts:</strong> Manage sign-in providers and account access.</li>
+          <li><strong>Permissions &amp; Alerts:</strong> Quick links to motion, location, notification, and device settings.</li>
+        </ul>
+        <h3>Cloud Sync &amp; Privacy</h3>
+        <ol class="steps">
+          <li>Open <strong>Cloud+ &rarr; Cloud Sync</strong> to see your <strong>Cloud Account Status</strong>, email verification prompt, <strong>Sync State</strong>, and <strong>Last Cloud Sync</strong> time.</li>
+          <li>Use the checkbox labeled <strong>Automatically push live sensor and usage updates to cloud storage when signed in</strong> to control automatic sensor/usage pushes. Tap <strong>Sync Now</strong> anytime to attempt a manual sync (or <strong>I Verified &middot; Sync Now</strong> after confirming your email; <strong>Retry Sync</strong> appears if blocked).</li>
+          <li>If you want to clear local metrics on one device, use <strong>Reset All Telemetry to 0</strong> in <strong>Cloud Sync</strong> (or <strong>Reset All Telemetry Metrics to 0</strong> in <strong>Settings</strong>), which resets steps, app usage, calories, and heart rate to 0 locally.</li>
+          <li>Terra Daily <strong>never sells your health data</strong>, never shares it with ad brokers, and lets you revoke sensor permissions anytime. On Android, Health Connect&rsquo;s built-in privacy dialog opens <span class="mono">privacypolicy.html</span>.</li>
+        </ol>
+        <div class="callout warm">
+          <strong>Known cloud sync limitation (observed Dec 29, 2026):</strong> Cloud sync is not guaranteed to succeed on every session. A live diagnostics export from an iOS standalone PWA session recorded <span class="mono">permission-denied</span> errors on <span class="mono">dailySnapshots</span> and <span class="mono">sageReports</span> writes even while online and email-verified. When this happens, <strong>Cloud Sync</strong> displays <strong>Sync Blocked</strong>, <strong>Sync Diagnostics</strong> inside <strong>Settings</strong> records the error, and your entries stay saved locally on your device.
+        </div>
+      </section>
+
+      <!-- CHAPTER 12 -->
+      <section class="chapter" id="ch12">
+        <div class="chapter-head">
+          <span class="chapter-num">Chapter 12</span>
+          <h2>Ready Today vs. Limited or Upcoming</h2>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Area</th>
+              <th>Status</th>
+              <th>What to Expect</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Core local tracking (steps, hydration, meals, sleep, body metrics, structured medical status)</td>
+              <td><span class="badge ready">Implemented</span></td>
+              <td>Active today with local device saving. Structured Medical Records store eGFR/kidney, liver, glycemic status, and fluid caps (no file uploads).</td>
+            </tr>
+            <tr>
+              <td>Cloud sync across devices (Firestore)</td>
+              <td><span class="badge limited">Known Issue</span></td>
+              <td>Implemented, but a Dec 29, 2026 iOS PWA diagnostics export recorded <span class="mono">permission-denied</span> write errors even with a verified email. Local saving remains available while sync may show <strong>Sync Blocked</strong>.</td>
+            </tr>
+            <tr>
+              <td>Sage AI briefings, chat, voice, photos &amp; 15-min auto-save</td>
+              <td><span class="badge ready">Implemented</span></td>
+              <td>Available when online with saved chat history.</td>
+            </tr>
+            <tr>
+              <td>3D Maps, Lamy route guidance, Weather &amp; Gear, Friends, Weekly Report CSV/JSON</td>
+              <td><span class="badge ready">Implemented</span></td>
+              <td>Active using free OpenFreeMap, AWS Terrain, and Open-Meteo services.</td>
+            </tr>
+            <tr>
+              <td>24/7 background steps inside web browsers / PWA</td>
+              <td><span class="badge limited">Platform Limit</span></td>
+              <td>Browsers pause motion sensors when the screen locks; requires the native iOS/Android app.</td>
+            </tr>
+            <tr>
+              <td>App Store &amp; Play Store downloadable releases</td>
+              <td><span class="badge limited">Ready to Package</span></td>
+              <td>Native Capacitor iOS and Android projects are configured, but not yet verified as published store builds; signing and submission happen via Xcode / Android Studio.</td>
+            </tr>
+            <tr>
+              <td>Multi-year cloud add-ons &amp; team licensing</td>
+              <td><span class="badge upcoming">Upcoming</span></td>
+              <td>Shown as optional waitlist / inquiry options inside <strong>Cloud+</strong>. Core features remain free.</td>
+            </tr>
+            <tr>
+              <td>Direct Fitbit, Garmin, or Oura cloud OAuth connections</td>
+              <td><span class="badge upcoming">Not Active</span></td>
+              <td>Not connected in the current app version. Use native HealthKit / Health Connect or Apple Health file import instead.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- CHAPTER 13 -->
+      <section class="chapter" id="ch13">
+        <div class="chapter-head">
+          <span class="chapter-num">Chapter 13</span>
+          <h2>Troubleshooting Common Issues</h2>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>Problem</th>
+              <th>Quick Fix</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Steps stay at 0 or ask &ldquo;tap to resume&rdquo;</strong></td>
+              <td>On iPhone Safari, tap the resume prompt once after reopening the tab (Apple requires a tap per browser session). For automatic 24/7 counting with the screen locked, use the native iPhone or Android app and allow Motion / Physical Activity permission.</td>
+            </tr>
+            <tr>
+              <td><strong>HealthKit / Health Connect shows no data</strong></td>
+              <td>Open <strong>Permissions &amp; Sync</strong>, tap <strong>Sync Device</strong>, and verify Terra Daily has read access for Steps inside Apple Health (<em>Sharing &rarr; Apps</em>) or Android Health Connect.</td>
+            </tr>
+            <tr>
+              <td><strong>Cloud sync says offline, Sync Blocked, or verification needed</strong></td>
+              <td>Confirm internet access, check Inbox/Spam/Promotions for the <span class="mono">firebaseapp.com</span> link, click it, then tap <strong>I Verified &middot; Sync Now</strong> (or <strong>Retry Sync</strong>). If <strong>Sync Blocked</strong> persists with a <span class="mono">permission-denied</span> message (observed on Dec 29, 2026), open <strong>Settings &rarr; Sync Diagnostics</strong> to review or export the error log; your local data stays saved on the device.</td>
+            </tr>
+            <tr>
+              <td><strong>Weather or GPS location won&rsquo;t update</strong></td>
+              <td>Allow Location permission in your browser or phone Settings, or open the <strong>Weather</strong> tab and search for your city manually.</td>
+            </tr>
+            <tr>
+              <td><strong>Alarms or reminders make no sound</strong></td>
+              <td>Allow Notifications for Terra Daily, check Focus / Do Not Disturb mode, and keep volume on.</td>
+            </tr>
+            <tr>
+              <td><strong>Android 24h Apps list is empty</strong></td>
+              <td>Open <strong>Permissions &amp; Sync &rarr; Screen Time &amp; Data</strong>, open Android <em>Usage Access</em> settings, switch <em>Permit usage access</em> ON for Terra Daily, and tap <strong>Sync Device</strong>.</td>
+            </tr>
+            <tr>
+              <td><strong>Maps look blurry or load slowly</strong></td>
+              <td>Check mobile data or Wi-Fi strength. Free satellite imagery is sharpest up to zoom 14; switch to <strong>Streets</strong> or <strong>3D City</strong> for crisp street-level names.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- CHAPTER 14 -->
+      <section class="chapter" id="ch14">
+        <div class="chapter-head">
+          <span class="chapter-num">Chapter 14</span>
+          <h2>Frequently Asked Questions</h2>
+        </div>
+        <div class="faq-q">1. Is Terra Daily free to use?</div>
+        <p>Yes. Every core wellness, mapping, planning, and sync feature implemented today is free. Optional partner gear picks, team inquiries, and future add-on waitlists live separately under <strong>Cloud+</strong>.</p>
+
+        <div class="faq-q">2. Do I have to make an account to start?</div>
+        <p>No. You can use Terra Daily locally on your device right away. Registering with email and password and verifying your email is required before cloud sync can run, though note the known <span class="mono">permission-denied</span> sync limitation described in Chapter 11.</p>
+
+        <div class="faq-q">3. Why did my step counter stop when I locked my phone in Chrome or Safari?</div>
+        <p>Mobile web browsers pause motion sensors when the screen locks to save battery. The installed native iOS and Android apps use your phone&rsquo;s dedicated hardware step chip to count 24/7.</p>
+
+        <div class="faq-q">4. Can I import my past Apple Health history?</div>
+        <p>Yes. Export <em>export.xml</em> from Apple Health on your iPhone, then open <strong>Health &rarr; Steps &amp; Sensors &rarr; Import Apple Health (.xml/.csv)</strong>.</p>
+
+        <div class="faq-q">5. Does Sage automatically save our conversations?</div>
+        <p>Yes. Sage saves and closes idle chats after 15 minutes so your screen stays tidy. You can also tap <strong>Save &amp; Close</strong> anytime and revisit conversations under <strong>Saved Chats</strong>.</p>
+
+        <div class="faq-q">6. What is the difference between Sage and Lamy?</div>
+        <p>Sage is your health, nutrition, planning, and daily wellness companion. Lamy lives inside <strong>3D Maps</strong> and focuses solely on roads, geography, places, and turn-by-turn navigation.</p>
+
+        <div class="faq-q">7. Can I hide the scrolling guide helper?</div>
+        <p>Yes. Open <strong>Settings &rarr; Daily Goals, Affirmation &amp; Theme</strong> and toggle <strong>Show scroll guide</strong> off.</p>
+
+        <div class="faq-q">8. How do I download a copy of my wellness history?</div>
+        <p>Open the left menu drawer &rarr; <strong>Weekly Report</strong>, then tap <strong>Export CSV</strong> or <strong>Export JSON</strong>.</p>
+      </section>
+
+      <!-- CLOSING -->
+      <footer class="closing">
+        <div class="eyebrow" style="color:#cfb57e;">Live Healthy &middot; Live Better &middot; Live Longer</div>
+        <h2>Steady Habits, Calm Progress</h2>
+        <p>
+          Start small each day: log a glass of water, check your steps, set one
+          clear task alarm, and ask Sage or Lamy whenever you want a second pair
+          of eyes. Open the built-in <strong>App Guide</strong> from the side
+          menu anytime you need a quick refresher.
+        </p>
+        <p style="font-size:12px; color:#a8c2aa; margin-bottom:0;">
+          Terra Daily User Guide &middot; Edition 1.1 &middot; December 29, 2026
+        </p>
+      </footer>
+    </div>
+  </body>
+</html>

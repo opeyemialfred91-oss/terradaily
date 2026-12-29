@@ -313,29 +313,11 @@ export function DailyPlannerView({
           'Write a calm daily note and choose Home widget or lock-screen visibility.',
         statText: settings.dailyAffirmation?.trim() ? 'Set today' : 'Write note',
       },
-      {
-        id: 'weather',
-        title: 'Weather & City',
-        description:
-          'Check rain and UV advisories, switch cities, or refresh GPS weather.',
-        statText: weather ? `${weather.temperatureC}°C` : profile.weatherCity,
-      },
-      {
-        id: 'rest',
-        title: 'Screen Rest Guard',
-        description:
-          'Watch continuous screen stretches and reset whenever you take a break.',
-        statText: restAdvised ? `${restPct}% · Rest Advised` : `${restPct}%`,
-      },
     ],
     [
       pendingTasks.length,
       activeGoalsCount,
       settings.dailyAffirmation,
-      weather,
-      profile.weatherCity,
-      restPct,
-      restAdvised,
     ]
   );
 
@@ -567,10 +549,10 @@ export function DailyPlannerView({
               </div>
             </div>
 
-            {/* Tier 2: Hairline Secondary Spaces (Affirmation, Weather, Rest Guard) */}
+            {/* Tier 2: Hairline Secondary Space (Affirmation) */}
             <div className="space-y-2">
               <h3 className="text-[11px] font-medium uppercase tracking-[0.08em] text-[#525F54] dark:text-[#A9B7AA]">
-                Mindset, Weather &amp; Screen Rest
+                Mindset
               </h3>
               <div className="divide-y divide-[#DEDCCF] dark:divide-[#24352B] border-y border-[#DEDCCF] dark:border-[#24352B]">
                 {plannerSpaces.slice(2).map((item) => (

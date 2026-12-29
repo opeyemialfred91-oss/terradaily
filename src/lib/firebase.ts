@@ -60,7 +60,7 @@ function createFirestoreClient(): Firestore {
     return initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
+        experimentalAutoDetectLongPolling: true,
       },
       dbId
     );
@@ -154,7 +154,7 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
-export async function testConnection(): Promise<void> {
+export async function testConnection(hasRetried = false): Promise<void> {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return;
   }
@@ -165,6 +165,10 @@ export async function testConnection(): Promise<void> {
       error instanceof Error &&
       error.message.includes('the client is offline')
     ) {
+      if (!hasRetried && typeof window !== 'undefined') {
+        await new Promise((resolve) => window.setTimeout(resolve, 2000));
+        return testConnection(true);
+      }
       console.error('Please check your Firebase configuration.');
     }
   }
