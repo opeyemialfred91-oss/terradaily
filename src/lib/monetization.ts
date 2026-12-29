@@ -1,3 +1,9 @@
+import gearBleHrStrap from '../assets/images/gear_ble_hr_strap_1798562403767.jpg';
+import gearBlueLightGlasses from '../assets/images/gear_blue_light_glasses_1798562404934.jpg';
+import gearRunningTrainers from '../assets/images/gear_running_trainers_1798562404641.jpg';
+import gearSmartScale from '../assets/images/gear_smart_scale_1798562404915.jpg';
+import gearStormUmbrella from '../assets/images/gear_storm_umbrella_1798562403809.jpg';
+import gearUvSunglasses from '../assets/images/gear_uv_sunglasses_1798562404631.jpg';
 import { apiUrl } from './nativeBridge';
 import {
   HealthAdvisorTelemetry,
@@ -16,6 +22,10 @@ export interface PartnerGearItem {
   whyRecommended: string;
   partnerLabel: string;
   partnerUrl: string;
+  imageSrc?: string;
+  searchQuery?: string;
+  storeHint?: string;
+  osmShopTags?: string[];
   matchReason: (ctx: {
     weather: WeatherForecast | null;
     sensors: SensorLiveMetrics;
@@ -34,6 +44,10 @@ export const PARTNER_GEAR_CATALOG: PartnerGearItem[] = [
       'Matches live rain and gust advisories in your Daily Plan weather alerts.',
     partnerLabel: 'Affiliate Partner Search',
     partnerUrl: 'https://www.amazon.com/s?k=windproof+compact+travel+umbrella',
+    imageSrc: gearStormUmbrella,
+    searchQuery: 'windproof compact travel umbrella',
+    storeHint: 'Supermarkets, department stores & malls',
+    osmShopTags: ['supermarket', 'department_store', 'convenience', 'variety_store', 'mall'],
     matchReason: ({ weather }) =>
       weather?.needsUmbrella
         ? `Rain alert active in ${weather.city} (${weather.precipProbabilityPct}% chance)`
@@ -49,6 +63,10 @@ export const PARTNER_GEAR_CATALOG: PartnerGearItem[] = [
       'Streams real-time BPM directly into Terra Daily Health & Body sensors.',
     partnerLabel: 'Compatible Sensor Gear',
     partnerUrl: 'https://www.amazon.com/s?k=bluetooth+heart+rate+chest+strap',
+    imageSrc: gearBleHrStrap,
+    searchQuery: 'bluetooth heart rate chest strap',
+    storeHint: 'Sports shops & electronics stores',
+    osmShopTags: ['sports', 'electronics', 'mobile_phone'],
     matchReason: ({ sensors }) =>
       !sensors.bleConnected
         ? 'No BLE heart-rate monitor paired right now'
@@ -64,6 +82,10 @@ export const PARTNER_GEAR_CATALOG: PartnerGearItem[] = [
       'Protects eyes when outdoor UV index climbs during afternoon walks.',
     partnerLabel: 'Affiliate Partner Search',
     partnerUrl: 'https://www.amazon.com/s?k=polarized+running+sunglasses',
+    imageSrc: gearUvSunglasses,
+    searchQuery: 'polarized running sunglasses',
+    storeHint: 'Opticians, sports & apparel stores',
+    osmShopTags: ['optician', 'sports', 'fashion', 'clothes', 'department_store', 'mall'],
     matchReason: ({ weather }) =>
       weather && weather.uvIndex >= 5
         ? `UV Index ${weather.uvIndex} detected today`
@@ -79,6 +101,10 @@ export const PARTNER_GEAR_CATALOG: PartnerGearItem[] = [
       'Supports daily step targets without excess joint impact.',
     partnerLabel: 'Fitness Gear Pick',
     partnerUrl: 'https://www.amazon.com/s?k=cushioned+daily+running+walking+shoes',
+    imageSrc: gearRunningTrainers,
+    searchQuery: 'cushioned running walking shoes',
+    storeHint: 'Shoe stores & sports shops',
+    osmShopTags: ['shoes', 'sports', 'mall'],
     matchReason: ({ telemetry }) =>
       telemetry.totalSteps < telemetry.dailyStepGoal
         ? `${(telemetry.dailyStepGoal - telemetry.totalSteps).toLocaleString()} steps left to goal`
@@ -94,6 +120,10 @@ export const PARTNER_GEAR_CATALOG: PartnerGearItem[] = [
       'Makes morning BMI, WHR, and resting calorie updates effortless.',
     partnerLabel: 'Body Metrics Pick',
     partnerUrl: 'https://www.amazon.com/s?k=smart+bmi+body+composition+scale',
+    imageSrc: gearSmartScale,
+    searchQuery: 'smart body composition bmi scale',
+    storeHint: 'Electronics stores, pharmacies & supermarkets',
+    osmShopTags: ['electronics', 'pharmacy', 'department_store', 'supermarket'],
     matchReason: ({ telemetry }) =>
       telemetry.bmi < 18.5 || telemetry.bmi >= 25
         ? `BMI ${telemetry.bmi.toFixed(1)} (${telemetry.bmiCategory})`
@@ -109,6 +139,10 @@ export const PARTNER_GEAR_CATALOG: PartnerGearItem[] = [
       'Helps ease eye strain when 24h phone screen sessions run long.',
     partnerLabel: 'Digital Balance Pick',
     partnerUrl: 'https://www.amazon.com/s?k=blue+light+blocking+glasses+anti+glare',
+    imageSrc: gearBlueLightGlasses,
+    searchQuery: 'blue light blocking glasses',
+    storeHint: 'Opticians & pharmacies',
+    osmShopTags: ['optician', 'pharmacy', 'department_store'],
     matchReason: ({ telemetry }) =>
       telemetry.totalScreenMinutes >= telemetry.dailyScreenLimitMin
         ? `24h screen time at ${Math.round(telemetry.totalScreenMinutes)}m`

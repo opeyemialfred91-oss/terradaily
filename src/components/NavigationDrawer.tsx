@@ -3,9 +3,13 @@ import { createPortal } from 'react-dom';
 import { User } from 'firebase/auth';
 import {
   ArrowUpRight,
+  Droplets,
+  Flame,
+  Footprints,
   LogIn,
   LogOut,
   ShieldAlert,
+  Smartphone,
   X,
 } from 'lucide-react';
 import { formatDuration } from '../lib/formatters';
@@ -307,62 +311,82 @@ export function NavigationDrawer({
               </span>
             </div>
 
-            <div className="grid grid-cols-2 gap-x-5 gap-y-4">
+            <div className="grid grid-cols-2 gap-x-4 gap-y-3.5">
               <button
                 type="button"
                 onClick={() => navigateTo('health')}
-                className="min-h-[48px] text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-lg"
+                className="min-h-[48px] p-1.5 -m-1.5 rounded-xl flex items-center gap-2.5 text-left group hover:bg-[#ECEAE0]/55 dark:hover:bg-[#132018]/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
-                <div className="font-sans text-[11px] text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#C8DEC7]">
-                  Steps
-                </div>
-                <div className="mt-0.5 font-mono text-base font-medium tabular-nums text-[#343B35] dark:text-[#F2F0E8]">
-                  {stepsToday.toLocaleString()}
+                <span className="w-9 h-9 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] flex items-center justify-center shrink-0">
+                  <Footprints className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <div className="font-sans text-[11px] text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#C8DEC7] leading-tight">
+                    Steps
+                  </div>
+                  <div className="mt-0.5 font-mono text-sm sm:text-[15px] font-medium tabular-nums text-[#343B35] dark:text-[#F2F0E8] truncate leading-tight">
+                    {stepsToday.toLocaleString()}
+                  </div>
                 </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => navigateTo('health')}
-                className="min-h-[48px] text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-lg"
+                className="min-h-[48px] p-1.5 -m-1.5 rounded-xl flex items-center gap-2.5 text-left group hover:bg-[#ECEAE0]/55 dark:hover:bg-[#132018]/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
-                <div className="font-sans text-[11px] text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#C8DEC7]">
-                  Burnt
-                </div>
-                <div className="mt-0.5 font-mono text-base font-medium tabular-nums text-[#343B35] dark:text-[#F2F0E8]">
-                  {caloriesBurnt.toLocaleString()}{' '}
-                  <span className="font-sans text-[11px] font-normal text-[#525F54] dark:text-[#98A89A]">
-                    kcal
-                  </span>
+                <span className="w-9 h-9 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] flex items-center justify-center shrink-0">
+                  <Flame className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <div className="font-sans text-[11px] text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#C8DEC7] leading-tight">
+                    Burnt
+                  </div>
+                  <div className="mt-0.5 font-mono text-sm sm:text-[15px] font-medium tabular-nums text-[#343B35] dark:text-[#F2F0E8] truncate leading-tight">
+                    {caloriesBurnt.toLocaleString()}{' '}
+                    <span className="font-sans text-[11px] font-normal text-[#525F54] dark:text-[#98A89A]">
+                      kcal
+                    </span>
+                  </div>
                 </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => navigateTo('apps')}
-                className="min-h-[48px] text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-lg"
+                className="min-h-[48px] p-1.5 -m-1.5 rounded-xl flex items-center gap-2.5 text-left group hover:bg-[#ECEAE0]/55 dark:hover:bg-[#132018]/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
-                <div className="font-sans text-[11px] text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#C8DEC7]">
-                  Screen
-                </div>
-                <div className="mt-0.5 font-mono text-base font-medium tabular-nums text-[#343B35] dark:text-[#F2F0E8]">
-                  {formatDuration(screenMinutes)}
+                <span className="w-9 h-9 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] flex items-center justify-center shrink-0">
+                  <Smartphone className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <div className="font-sans text-[11px] text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#C8DEC7] leading-tight">
+                    Screen
+                  </div>
+                  <div className="mt-0.5 font-mono text-sm sm:text-[15px] font-medium tabular-nums text-[#343B35] dark:text-[#F2F0E8] truncate leading-tight">
+                    {formatDuration(screenMinutes)}
+                  </div>
                 </div>
               </button>
 
               <button
                 type="button"
                 onClick={() => navigateTo('health')}
-                className="min-h-[48px] text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94] rounded-lg"
+                className="min-h-[48px] p-1.5 -m-1.5 rounded-xl flex items-center gap-2.5 text-left group hover:bg-[#ECEAE0]/55 dark:hover:bg-[#132018]/70 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
               >
-                <div className="font-sans text-[11px] text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#C8DEC7]">
-                  Water
-                </div>
-                <div className="mt-0.5 font-mono text-base font-medium tabular-nums text-[#343B35] dark:text-[#F2F0E8]">
-                  {waterIntakeMl.toLocaleString()}{' '}
-                  <span className="font-sans text-[11px] font-normal text-[#525F54] dark:text-[#98A89A]">
-                    ml
-                  </span>
+                <span className="w-9 h-9 rounded-full bg-[#ECEAE0] dark:bg-[#1E2C23] flex items-center justify-center shrink-0">
+                  <Droplets className="w-4 h-4 text-[#284B38] dark:text-[#A8C2AA]" aria-hidden="true" />
+                </span>
+                <div className="min-w-0">
+                  <div className="font-sans text-[11px] text-[#525F54] dark:text-[#A9B7AA] group-hover:text-[#284B38] dark:group-hover:text-[#C8DEC7] leading-tight">
+                    Water
+                  </div>
+                  <div className="mt-0.5 font-mono text-sm sm:text-[15px] font-medium tabular-nums text-[#343B35] dark:text-[#F2F0E8] truncate leading-tight">
+                    {waterIntakeMl.toLocaleString()}{' '}
+                    <span className="font-sans text-[11px] font-normal text-[#525F54] dark:text-[#98A89A]">
+                      ml
+                    </span>
+                  </div>
                 </div>
               </button>
             </div>

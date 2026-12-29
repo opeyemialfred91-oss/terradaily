@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -18,6 +18,13 @@ import {
   PARTNER_GEAR_CATALOG,
 } from '../lib/monetization';
 import { TOOL_IMAGES } from '../lib/toolImages';
+import {
+  buildOpenMapsStoreUrl,
+  formatDistanceLabel,
+  lookupNearbyGearStores,
+  NearbyStoreMatch,
+  resolveCountryOnlineLink,
+} from '../services/nearbyGearService';
 import { GeoCityResult, searchWeatherCities } from '../services/weatherService';
 import {
   HealthAdvisorTelemetry,
@@ -82,6 +89,9 @@ export function WeatherGearView({
   const [selectedGearCategory, setSelectedGearCategory] = useState<
     'All' | GearCategory
   >('All');
+  const [nearbyStores, setNearbyStores] = useState<Record<string, NearbyStoreMatch>>({});
+  const [nearbyLoading, setNearbyLoading] = useState(false);
+  const [nearbySource, setNearbySource] = useState<'idle' | 'osm' | 'unavailable'>('idle');
 
   const isLocked = Boolean(profile.weatherLocationLocked);
   const rawLockedLabel = profile.lockedWeatherCity || profile.weatherCity;
@@ -93,6 +103,46 @@ export function WeatherGearView({
       : 'Detecting city...';
   const activeDisplayCity = viewingCity || lockedLabel;
   const isCheckingOtherCity = Boolean(viewingCity && isLocked);
+  const storeSearchCity = isCheckingOtherCity ? lockedLabel : activeDisplayCity;
+
+  const activeLat =
+    typeof profile.weatherLat === 'number' && profile.weatherLat !== 0
+      ? profile.weatherLat
+      : typeof profile.lockedWeatherLat === 'number'
+      ? profile.lockedWeatherLat
+      : 0;
+  const activeLon =
+    typeof profile.weatherLon === 'number' && profile.weatherLon !== 0
+      ? profile.weatherLon
+      : typeof profile.lockedWeatherLon === 'number'
+      ? profile.lockedWeatherLon
+      : 0;
+  const hasCoords =
+    Number.isFinite(activeLat) &&
+    Number.isFinite(activeLon) &&
+    (activeLat !== 0 || activeLon !== 0);
+
+  useEffect(() => {
+    if (activeSpace !== 'gear' || !hasCoords) return;
+    let cancelled = false;
+    setNearbyLoading(true);
+    void lookupNearbyGearStores({
+      lat: activeLat,
+      lon: activeLon,
+      gearSpecs: PARTNER_GEAR_CATALOG.map((item) => ({
+        id: item.id,
+        osmShopTags: item.osmShopTags,
+      })),
+    }).then((result) => {
+      if (cancelled) return;
+      setNearbyStores(result.matches);
+      setNearbySource(result.source);
+      setNearbyLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [activeSpace, hasCoords, activeLat, activeLon]);
 
   const handleCitySearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -126,10 +176,24 @@ export function WeatherGearView({
     [weather, sensors, telemetry]
   );
 
-  const visibleGear =
-    selectedGearCategory === 'All'
-      ? PARTNER_GEAR_CATALOG
-      : PARTNER_GEAR_CATALOG.filter((item) => item.category === selectedGearCategory);
+  const visibleGear = useMemo(() => {
+    const filtered =
+      selectedGearCategory === 'All'
+        ? PARTNER_GEAR_CATALOG
+        : PARTNER_GEAR_CATALOG.filter((item) => item.category === selectedGearCategory);
+
+    return [...filtered].sort((a, b) => {
+      const distA = nearbyStores[a.id]?.distanceKm;
+      const distB = nearbyStores[b.id]?.distanceKm;
+      const hasA = typeof distA === 'number';
+      const hasB = typeof distB === 'number';
+      if (hasA && hasB && distA !== distB) return distA - distB;
+      if (hasA !== hasB) return hasA ? -1 : 1;
+      const matchA = a.matchReason({ weather, sensors, telemetry }) ? 1 : 0;
+      const matchB = b.matchReason({ weather, sensors, telemetry }) ? 1 : 0;
+      return matchB - matchA;
+    });
+  }, [selectedGearCategory, nearbyStores, weather, sensors, telemetry]);
 
   const weatherSpaces: WeatherSpaceMeta[] = useMemo(
     () => [
@@ -577,10 +641,15 @@ export function WeatherGearView({
                     Recommended Gear Picks
                   </h3>
                   <p className="mt-0.5 text-xs text-[#525F54] dark:text-[#A9B7AA]">
-                    Matched dynamically to today&apos;s weather, steps, sensors, and screen exposure.
+                    {hasCoords && nearbyLoading
+                      ? `Checking nearby matching stores around ${storeSearchCity}...`
+                      : hasCoords && nearbySource === 'osm' && Object.keys(nearbyStores).length > 0
+                      ? `Ordered by nearest likely shop category around ${storeSearchCity} (OpenStreetMap). Live store stock, local prices, and delivery times are not verified.`
+                      : hasCoords && nearbySource === 'unavailable'
+                      ? `Matched to today’s weather, steps, sensors, and screen exposure. Nearby store lookup is temporarily unavailable.`
+                      : 'Matched to today’s weather, steps, sensors, and screen exposure. Enable GPS or pick a city to check nearby store categories.'}
                   </p>
                 </div>
-
                 <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter gear by category">
                   {GEAR_FILTER_TABS.map((cat) => {
                     const active = selectedGearCategory === cat;
@@ -606,51 +675,96 @@ export function WeatherGearView({
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {visibleGear.map((item) => {
                   const liveMatch = item.matchReason({ weather, sensors, telemetry });
+                  const nearby = nearbyStores[item.id];
+                  const onlineLink = resolveCountryOnlineLink(
+                    storeSearchCity,
+                    item.searchQuery,
+                    item.partnerUrl
+                  );
                   return (
                     <div
                       key={item.id}
-                      className={`rounded-2xl border p-4 sm:p-5 flex flex-col justify-between gap-4 ${
+                      className={`rounded-2xl border overflow-hidden flex flex-col justify-between ${
                         liveMatch
                           ? 'border-[#78977B]/75 bg-[#E6EFE6]/55 dark:bg-[#1E3125]/55'
                           : 'border-[#DEDCCF] dark:border-[#24352B] bg-[#F6F5EF] dark:bg-[#0D1611]'
                       }`}
                     >
-                      <div className="space-y-2">
-                        <div className="flex items-start justify-between gap-2 text-[11px]">
-                          <span className="font-semibold text-[#284B38] dark:text-[#A8C2AA]">
-                            {item.category}
-                          </span>
-                          <span className="font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
-                            {item.priceRange}
-                          </span>
-                        </div>
-                        <h4 className="font-[family-name:var(--font-botanical)] text-base font-medium text-[#343B35] dark:text-[#F2F0E8]">
-                          {item.title}
-                        </h4>
-                        <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
-                          {item.subtitle}
-                        </p>
-                        {liveMatch ? (
-                          <div className="text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] flex items-start gap-1.5 pt-1">
-                            <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                            <span>Matched: {liveMatch}</span>
+                      <div>
+                        {item.imageSrc && (
+                          <div className="aspect-[4/3] w-full overflow-hidden bg-[#ECEAE0] dark:bg-[#16241C] border-b border-[#DEDCCF]/80 dark:border-[#24352B]">
+                            <img
+                              src={item.imageSrc}
+                              alt={item.title}
+                              loading="lazy"
+                              className="w-full h-full object-cover object-center"
+                            />
                           </div>
-                        ) : (
-                          <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
-                            {item.whyRecommended}
-                          </p>
                         )}
+                        <div className="p-4 sm:p-5 space-y-2">
+                          <div className="flex items-start justify-between gap-2 text-[11px]">
+                            <span className="font-semibold text-[#284B38] dark:text-[#A8C2AA]">
+                              {item.category}
+                            </span>
+                            <span className="font-mono tabular-nums text-[#525F54] dark:text-[#A9B7AA]">
+                              {item.priceRange}
+                            </span>
+                          </div>
+                          <h4 className="font-[family-name:var(--font-botanical)] text-base font-medium text-[#343B35] dark:text-[#F2F0E8]">
+                            {item.title}
+                          </h4>
+                          <p className="text-xs text-[#525F54] dark:text-[#A9B7AA]">
+                            {item.subtitle}
+                          </p>
+                          {liveMatch ? (
+                            <div className="text-xs font-semibold text-[#284B38] dark:text-[#A8C2AA] flex items-start gap-1.5 pt-1">
+                              <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                              <span>Matched: {liveMatch}</span>
+                            </div>
+                          ) : (
+                            <p className="text-xs text-[#525F54] dark:text-[#A9B7AA] leading-relaxed">
+                              {item.whyRecommended}
+                            </p>
+                          )}
+                          <div className="pt-2 border-t border-[#DEDCCF]/70 dark:border-[#24352B] text-[11px] text-[#525F54] dark:text-[#A9B7AA] flex items-start gap-1.5">
+                            <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[#78977B]" aria-hidden="true" />
+                            <span>
+                              {nearby ? (
+                                <>
+                                  Nearest likely shop: <strong className="text-[#343B35] dark:text-[#E5EBE3]">{nearby.shopName}</strong> ({nearby.shopType}) · <span className="font-mono tabular-nums">{formatDistanceLabel(nearby.distanceKm)}</span>
+                                </>
+                              ) : item.storeHint ? (
+                                <>Likely found at: {item.storeHint}</>
+                              ) : (
+                                <>Available online or at local specialty stores</>
+                              )}
+                            </span>
+                          </div>
+                        </div>
                       </div>
 
-                      <a
-                        href={item.partnerUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="min-h-[44px] px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] inline-flex items-center justify-between gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
-                      >
-                        <span>{item.partnerLabel}</span>
-                        <ExternalLink className="w-3.5 h-3.5 text-[#525F54] dark:text-[#A9B7AA]" aria-hidden="true" />
-                      </a>
+                      <div className="px-4 pb-4 sm:px-5 sm:pb-5 flex flex-wrap items-center gap-2">
+                        {nearby && (
+                          <a
+                            href={buildOpenMapsStoreUrl(nearby)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="min-h-[40px] px-3.5 py-2 rounded-full bg-[#284B38] hover:bg-[#1F3C2C] dark:bg-[#78977B] dark:hover:bg-[#89A78C] text-[#F6F5EF] dark:text-[#0D1611] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                          >
+                            <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Find near me</span>
+                          </a>
+                        )}
+                        <a
+                          href={onlineLink.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[40px] flex-1 px-4 py-2 rounded-full border border-[#DEDCCF] dark:border-[#2A3F32] bg-[#FAF9F5] dark:bg-[#132018] hover:bg-[#ECEAE0] dark:hover:bg-[#1E2C23] text-xs font-semibold text-[#343B35] dark:text-[#F2F0E8] inline-flex items-center justify-between gap-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#284B38] dark:focus-visible:ring-[#91AD94]"
+                        >
+                          <span>{onlineLink.label}</span>
+                          <ExternalLink className="w-3.5 h-3.5 text-[#525F54] dark:text-[#A9B7AA]" aria-hidden="true" />
+                        </a>
+                      </div>
                     </div>
                   );
                 })}
