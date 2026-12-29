@@ -235,6 +235,7 @@ import {
   buildSafeSyncFailureLog,
   classifySyncError,
 } from './services/firestoreRetryPolicy';
+import { recordSyncDiagnostic } from './services/syncDiagnostics';
 import {
   SnapshotSyncScheduler,
   STEP_SYNC_DEBOUNCE_MS,
@@ -1600,16 +1601,31 @@ function DashboardShell() {
           targetSnap?.totalSteps ??
           0;
         // Privacy-safe diagnostic log: strictly excludes tokens, email, UID, and PII.
-        console.warn(
-          '[TerraDailySync]',
-          buildSafeSyncFailureLog({
-            error: err,
-            retryAttempt: retryResult.attempt,
-            pendingStepCount,
-            isOnline: onlineAtError,
-            dateKey,
-          })
-        );
+        const safeFailureLog = buildSafeSyncFailureLog({
+          error: err,
+          retryAttempt: retryResult.attempt,
+          pendingStepCount,
+          isOnline: onlineAtError,
+          dateKey,
+        });
+        console.warn('[TerraDailySync]', safeFailureLog);
+        try {
+          recordSyncDiagnostic({
+            source: 'TerraDailySync',
+            errorCode: safeFailureLog.errorCode,
+            errorCategory: safeFailureLog.errorCategory,
+            errorMessage: safeFailureLog.errorMessage,
+            operationType: safeFailureLog.operationType,
+            operationStage: safeFailureLog.operationStage,
+            path: 'users/<uid>/dailySnapshots/' + safeFailureLog.dateKey,
+            retryAttempt: safeFailureLog.retryAttempt,
+            pendingStepCount: safeFailureLog.pendingStepCount,
+            isOnline: safeFailureLog.isOnline,
+            dateKey: safeFailureLog.dateKey,
+          });
+        } catch {
+          // Never let diagnostics interfere with sync handling
+        }
 
         if (retryResult.scheduled) {
           const keepPausedForOtherError = snapshotPausedKeysRef.current.size > 0;

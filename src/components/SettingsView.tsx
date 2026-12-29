@@ -46,6 +46,7 @@ import { AppleBrandMark, GoogleBrandMark } from './AuthModal';
 import { GuidedSettingsHelp, inferHelpTopicFromMessage } from './GuidedSettingsHelp';
 import { PhonePermissionsCard } from './PhonePermissionsCard';
 import { SageLoadingMotion } from './SageLoadingMotion';
+import { SyncDiagnosticsCard } from './SyncDiagnosticsCard';
 import {
   ToolSpaceItem,
   ToolSpaceLauncherGrid,
@@ -704,6 +705,8 @@ export function SettingsView({
           <section className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/88 dark:bg-[#0D1F15]/84 backdrop-blur-md p-4 sm:p-5">
             {profileHeroCard}
           </section>
+
+          <SyncDiagnosticsCard hasActiveError={Boolean(syncStatus.error)} />
 
           {onToggleRopeScroll && (
             <section
@@ -1395,6 +1398,11 @@ export function SettingsView({
               )}
             </div>
           )}
+
+          <SyncDiagnosticsCard
+            defaultOpen={Boolean(syncStatus.error)}
+            hasActiveError={Boolean(syncStatus.error)}
+          />
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
             <label className="flex items-center gap-3 cursor-pointer">

@@ -35,7 +35,11 @@ import {
   initializeFirestore,
 } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
-import { buildOrPreserveFirestoreErrorInfo } from '../services/firestoreRetryPolicy';
+import {
+  buildOrPreserveFirestoreErrorInfo,
+  classifySyncError,
+} from '../services/firestoreRetryPolicy';
+import { recordSyncDiagnostic } from '../services/syncDiagnostics';
 
 const resolvedFirebaseConfig = {
   ...firebaseConfig,
@@ -125,6 +129,24 @@ export function handleFirestoreError(
   });
   if (!wasAlreadyWrapped) {
     console.error('Firestore Error: ', JSON.stringify(errInfo));
+    try {
+      const classified = classifySyncError(error, {
+        isOnline: typeof navigator === 'undefined' ? true : navigator.onLine,
+      });
+      recordSyncDiagnostic({
+        source: 'FirestoreError',
+        errorCode: errInfo.code ?? classified.code,
+        errorCategory: classified.category,
+        errorMessage: errInfo.error,
+        operationType: errInfo.operationType,
+        operationStage: errInfo.operationStage ?? 'unknown',
+        path: errInfo.path,
+        isOnline: typeof navigator === 'undefined' ? true : navigator.onLine,
+        emailVerified: errInfo.authInfo.emailVerified ?? null,
+      });
+    } catch {
+      // Never let diagnostics interfere with error propagation
+    }
   }
   throw new Error(JSON.stringify(errInfo));
 }
