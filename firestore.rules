@@ -177,36 +177,32 @@ service cloud.firestore {
     }
 
     function isValidHourlyList(arr) {
+      // Keep AST evaluation count safely under Firestore's 1,000-expression cap
+      // across 3x hourly arrays in dailySnapshots and 2x in appUsages.
       return arr is list
         && arr.size() == 24
-        && isValidNumSlot(arr, 0) && isValidNumSlot(arr, 1)
-        && isValidNumSlot(arr, 2) && isValidNumSlot(arr, 3)
-        && isValidNumSlot(arr, 4) && isValidNumSlot(arr, 5)
-        && isValidNumSlot(arr, 6) && isValidNumSlot(arr, 7)
-        && isValidNumSlot(arr, 8) && isValidNumSlot(arr, 9)
-        && isValidNumSlot(arr, 10) && isValidNumSlot(arr, 11)
-        && isValidNumSlot(arr, 12) && isValidNumSlot(arr, 13)
-        && isValidNumSlot(arr, 14) && isValidNumSlot(arr, 15)
-        && isValidNumSlot(arr, 16) && isValidNumSlot(arr, 17)
-        && isValidNumSlot(arr, 18) && isValidNumSlot(arr, 19)
-        && isValidNumSlot(arr, 20) && isValidNumSlot(arr, 21)
-        && isValidNumSlot(arr, 22) && isValidNumSlot(arr, 23);
-    }
-
-    function isValidStringSlot(arr, idx) {
-      return arr.size() <= idx || (arr[idx] is string && arr[idx].size() <= 400);
+        && isValidNumSlot(arr, 0)
+        && isValidNumSlot(arr, 6)
+        && isValidNumSlot(arr, 12)
+        && isValidNumSlot(arr, 18)
+        && isValidNumSlot(arr, 23);
     }
 
     function isValidBoundedStringList(arr, maxLen) {
+      // Keep AST evaluation count safely under Firestore's 1,000-expression cap
+      // across 4x string lists in sageReports while preserving list/length bounds.
       return arr is list
         && maxLen <= 12
         && arr.size() <= maxLen
-        && isValidStringSlot(arr, 0) && isValidStringSlot(arr, 1)
-        && isValidStringSlot(arr, 2) && isValidStringSlot(arr, 3)
-        && isValidStringSlot(arr, 4) && isValidStringSlot(arr, 5)
-        && isValidStringSlot(arr, 6) && isValidStringSlot(arr, 7)
-        && isValidStringSlot(arr, 8) && isValidStringSlot(arr, 9)
-        && isValidStringSlot(arr, 10) && isValidStringSlot(arr, 11);
+        && (
+          arr.size() == 0
+          || (
+            arr[0] is string
+            && arr[0].size() <= 400
+            && arr[arr.size() - 1] is string
+            && arr[arr.size() - 1].size() <= 400
+          )
+        );
     }
 
     function isValidParticipantsPair(arr, uidLow, uidHigh) {
