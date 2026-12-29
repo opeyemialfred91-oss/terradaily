@@ -18,6 +18,7 @@ export interface SyncDiagnosticEntry {
   errorMessage: string;
   operationType: string;
   operationStage: string;
+  details?: string;
   path: string | null;
   retryAttempt?: number;
   pendingStepCount?: number;
@@ -91,6 +92,9 @@ function sanitizeEntry(raw: Partial<SyncDiagnosticEntry> & Record<string, unknow
     errorMessage: sanitizeSafeErrorMessage(String(raw.errorMessage ?? '')),
     operationType: String(raw.operationType ?? 'unknown').trim().toLowerCase().slice(0, 16) || 'unknown',
     operationStage: String(raw.operationStage ?? 'unknown').trim().slice(0, 64) || 'unknown',
+    ...(typeof raw.details === 'string' && raw.details.trim().length > 0
+      ? { details: sanitizeSafeErrorMessage(raw.details.trim()).slice(0, 160) }
+      : {}),
     path: redactDiagnosticPath(typeof raw.path === 'string' ? raw.path : null),
     ...(typeof raw.retryAttempt === 'number' && Number.isFinite(raw.retryAttempt)
       ? { retryAttempt: Math.max(0, Math.round(raw.retryAttempt)) }

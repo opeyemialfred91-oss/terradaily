@@ -355,7 +355,9 @@ test('classifies raw and handleFirestoreError payloads accurately without leakin
   assert.ok(cloudSyncSrc.includes("'ensureUserRootExists:getDoc'"));
   assert.ok(cloudSyncSrc.includes("'ensureUserRootExists:setDoc'"));
   assert.ok(cloudSyncSrc.includes("'dailySnapshots:tx.get'"));
-  assert.ok(cloudSyncSrc.includes("'dailySnapshots:tx.set'"));
+  assert.ok(cloudSyncSrc.includes("'dailySnapshots:tx.set:create'"));
+  assert.ok(cloudSyncSrc.includes("'dailySnapshots:tx.set:update_rebased'"));
+  assert.ok(cloudSyncSrc.includes("'dailySnapshots:tx.set:update'"));
 
   const firebaseSrc = fs.readFileSync(
     path.resolve(process.cwd(), 'src/lib/firebase.ts'),

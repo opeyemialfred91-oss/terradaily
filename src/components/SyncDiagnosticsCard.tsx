@@ -286,6 +286,11 @@ export function SyncDiagnosticsCard({
                       {entry.errorMessage}
                     </p>
                   )}
+                  {entry.details && (
+                    <p className="font-mono text-[10px] text-slate-500 dark:text-slate-400 break-words">
+                      {entry.details}
+                    </p>
+                  )}
                 </div>
               ))}
             </div>

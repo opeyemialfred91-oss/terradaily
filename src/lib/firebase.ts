@@ -103,6 +103,7 @@ export interface FirestoreErrorInfo {
   code?: string;
   operationType: OperationType;
   operationStage?: string;
+  details?: string;
   path: string | null;
   authInfo: {
     emailVerified?: boolean | null;
@@ -114,13 +115,14 @@ export function handleFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null,
-  options?: { operationStage?: string }
+  options?: { operationStage?: string; details?: string }
 ): never {
   const { errInfo, wasAlreadyWrapped } = buildOrPreserveFirestoreErrorInfo({
     error,
     fallbackOperationType: operationType,
     fallbackPath: path,
     fallbackOperationStage: options?.operationStage,
+    fallbackDetails: options?.details,
     authInfo: {
       emailVerified: auth.currentUser?.emailVerified ?? null,
       isAnonymous: auth.currentUser?.isAnonymous ?? null,
@@ -140,6 +142,7 @@ export function handleFirestoreError(
         errorMessage: errInfo.error,
         operationType: errInfo.operationType,
         operationStage: errInfo.operationStage ?? 'unknown',
+        ...(errInfo.details ? { details: errInfo.details } : {}),
         path: errInfo.path,
         isOnline: typeof navigator === 'undefined' ? true : navigator.onLine,
         emailVerified: errInfo.authInfo.emailVerified ?? null,

@@ -221,6 +221,7 @@ export interface DiagnosticFirestoreErrorInfo<Op extends string = string> {
   code?: string;
   operationType: Op;
   operationStage?: string;
+  details?: string;
   path: string | null;
   authInfo: {
     emailVerified?: boolean | null;
@@ -258,6 +259,7 @@ export function buildOrPreserveFirestoreErrorInfo<Op extends string>(params: {
   fallbackOperationType: Op;
   fallbackPath: string | null;
   fallbackOperationStage?: string;
+  fallbackDetails?: string;
   authInfo: { emailVerified?: boolean | null; isAnonymous?: boolean | null };
   extraUids?: Array<string | null | undefined>;
 }): { errInfo: DiagnosticFirestoreErrorInfo<Op>; wasAlreadyWrapped: boolean } {
@@ -307,6 +309,11 @@ export function buildOrPreserveFirestoreErrorInfo<Op extends string>(params: {
       | { emailVerified?: boolean | null; isAnonymous?: boolean | null }
       | undefined;
 
+    const innerDetails =
+      typeof wrappedPayload.details === 'string' && wrappedPayload.details.trim().length > 0
+        ? sanitizeSafeErrorMessage(wrappedPayload.details.trim(), params.extraUids).slice(0, 160)
+        : undefined;
+
     return {
       wasAlreadyWrapped: true,
       errInfo: {
@@ -314,6 +321,7 @@ export function buildOrPreserveFirestoreErrorInfo<Op extends string>(params: {
         ...(innerCode ? { code: innerCode } : {}),
         operationType: innerOp || params.fallbackOperationType,
         ...(innerStage ? { operationStage: innerStage } : {}),
+        ...(innerDetails ? { details: innerDetails } : {}),
         path: innerPath,
         authInfo: {
           emailVerified:
@@ -334,6 +342,11 @@ export function buildOrPreserveFirestoreErrorInfo<Op extends string>(params: {
     params.fallbackOperationStage.trim().length > 0
       ? params.fallbackOperationStage.trim().slice(0, 64)
       : undefined;
+  const safeDetails =
+    typeof params.fallbackDetails === 'string' &&
+    params.fallbackDetails.trim().length > 0
+      ? sanitizeSafeErrorMessage(params.fallbackDetails.trim(), params.extraUids).slice(0, 160)
+      : undefined;
 
   return {
     wasAlreadyWrapped: false,
@@ -342,6 +355,7 @@ export function buildOrPreserveFirestoreErrorInfo<Op extends string>(params: {
       ...(rawCode ? { code: rawCode } : {}),
       operationType: params.fallbackOperationType,
       ...(safeStage ? { operationStage: safeStage } : {}),
+      ...(safeDetails ? { details: safeDetails } : {}),
       path: redactDiagnosticPath(params.fallbackPath),
       authInfo: {
         emailVerified: params.authInfo.emailVerified ?? null,

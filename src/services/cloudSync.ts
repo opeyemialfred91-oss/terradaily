@@ -2080,13 +2080,40 @@ export async function syncDailySnapshotSafely(
   let lastStage:
     | 'ownership_check'
     | 'dailySnapshots:tx.get'
-    | 'dailySnapshots:tx.set' = 'ownership_check';
+    | 'dailySnapshots:tx.set:create'
+    | 'dailySnapshots:tx.set:update_rebased'
+    | 'dailySnapshots:tx.set:update' = 'ownership_check';
   let lastOpType: OperationType = OperationType.GET;
+  let lastTxDetails: string | undefined;
+
+  const buildTxDetails = (
+    payload: ReturnType<typeof sanitizeDailySnapshot>,
+    existingDocExists: boolean,
+    existingMissingOwnerOrDate?: boolean
+  ): string => {
+    const hourlyLengths = [
+      Array.isArray(payload.hourlySteps) ? payload.hourlySteps.length : -1,
+      Array.isArray(payload.hourlyScreenMinutes) ? payload.hourlyScreenMinutes.length : -1,
+      Array.isArray(payload.hourlyMobileDataMb) ? payload.hourlyMobileDataMb.length : -1,
+    ].join(',');
+    const parts = [
+      `exists=${existingDocExists}`,
+      ...(existingMissingOwnerOrDate !== undefined
+        ? [`missingId=${existingMissingOwnerOrDate}`]
+        : []),
+      `keys=${Object.keys(payload).length}`,
+      `hourly=${hourlyLengths}`,
+      `ownerOk=${payload.ownerId === uid}`,
+      `dateOk=${payload.dateKey === cleanSnap.dateKey}`,
+    ];
+    return parts.join(' ');
+  };
 
   const executeTx = async (): Promise<TxOutcome> =>
     runTransaction(db, async (tx) => {
       lastStage = 'dailySnapshots:tx.get';
       lastOpType = OperationType.GET;
+      lastTxDetails = undefined;
       const existingDoc = await tx.get(snapRef);
       if (!existingDoc.exists()) {
         const localIsZeroScaffold =
@@ -2102,8 +2129,9 @@ export async function syncDailySnapshotSafely(
             cloudUpdatedAtMs: null,
           };
         }
-        lastStage = 'dailySnapshots:tx.set';
+        lastStage = 'dailySnapshots:tx.set:create';
         lastOpType = OperationType.WRITE;
+        lastTxDetails = buildTxDetails(cleanSnap, false);
         tx.set(snapRef, cleanSnap);
         return {
           status: 'written' as const,
@@ -2114,6 +2142,8 @@ export async function syncDailySnapshotSafely(
       }
 
       const existingData = existingDoc.data();
+      const existingMissingOwnerOrDate =
+        !('ownerId' in existingData) || !('dateKey' in existingData);
       const cloudSnap = normalizeSnapshotRecord(
         { ...existingData, dateKey: cleanSnap.dateKey, ownerId: uid },
         uid
@@ -2155,8 +2185,9 @@ export async function syncDailySnapshotSafely(
           };
         }
         const toWrite = sanitizeDailySnapshot(reconciled.resolvedSnap ?? cleanSnap, uid);
-        lastStage = 'dailySnapshots:tx.set';
+        lastStage = 'dailySnapshots:tx.set:update_rebased';
         lastOpType = OperationType.WRITE;
+        lastTxDetails = buildTxDetails(toWrite, true, existingMissingOwnerOrDate);
         tx.set(snapRef, toWrite);
         return {
           status:
@@ -2169,8 +2200,9 @@ export async function syncDailySnapshotSafely(
         };
       }
 
-      lastStage = 'dailySnapshots:tx.set';
+      lastStage = 'dailySnapshots:tx.set:update';
       lastOpType = OperationType.WRITE;
+      lastTxDetails = buildTxDetails(cleanSnap, true, existingMissingOwnerOrDate);
       tx.set(snapRef, cleanSnap);
       return {
         status: 'written' as const,
@@ -2199,6 +2231,7 @@ export async function syncDailySnapshotSafely(
       }
       handleFirestoreError(error, lastOpType, snapPath, {
         operationStage: lastStage,
+        ...(lastTxDetails ? { details: lastTxDetails } : {}),
       });
     },
   });
